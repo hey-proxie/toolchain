@@ -47,11 +47,17 @@ import { pathToFileURL } from "node:url";
 
 const SEMVER = /^(\d+)\.(\d+)\.(\d+)$/;
 const RELEASE_BUMP = /:\s*(major|minor|patch)\s*$/;
+/** The most a git command may print, 256 MiB. */
+export const GIT_OUTPUT_LIMIT = 256 * 1024 * 1024;
 const COMMITTER = ["-c", "user.name=github-actions[bot]", "-c", "user.email=41898282+github-actions[bot]@users.noreply.github.com"];
 
-/** @param {string} cwd @param {string[]} args */
-function git(cwd: string, args: string[]) {
-  return execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+/**
+ * What a git command printed. A released CHANGELOG is read back whole (`git show <tag>:CHANGELOG.md`), and a long-lived package's passes the 1 MiB
+ * `execFileSync` keeps by default (hey-proxie/atomaut's v0.382.0 is 1,048,849 bytes): past it the read fails with ENOBUFS and no release is cut, so the
+ * buffer is GIT_OUTPUT_LIMIT, which no CHANGELOG comes near.
+ */
+export function git(cwd: string, args: string[]) {
+  return execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: GIT_OUTPUT_LIMIT });
 }
 
 /** @param {string} a @param {string} b @returns {number} */

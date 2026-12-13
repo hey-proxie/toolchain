@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
-import { afterVersionCommand, assertWorkflowsHeld, buildRelease, changelogEntry, loneDirOf, namesARelease, parseReleaseTag, releaseAssets, requirementNames, sbomCheck, sbomPlan, unreleasedChangesets, workflowsTree } from "./release-per-merge.ts";
+import { GIT_OUTPUT_LIMIT, afterVersionCommand, git as releaseGit, assertWorkflowsHeld, buildRelease, changelogEntry, loneDirOf, namesARelease, parseReleaseTag, releaseAssets, requirementNames, sbomCheck, sbomPlan, unreleasedChangesets, workflowsTree } from "./release-per-merge.ts";
 import { declareModule, TYPE_STRIPPING_ENV } from "./node-with-types.ts";
 
 // WHAT THIS PINS, AND HOW IT READS THE WORKFLOW. `release-per-merge.yml` is read as YAML and judged on STRUCTURE (keys, permissions, `needs`,
@@ -999,4 +999,19 @@ test("the version job plans the SBOM files for npm releases only, and exports th
   const plan = (jobs.version.steps ?? []).find((step) => /release-per-merge\.ts sbom-plan/.test(step.run ?? ""));
   assert.match(plan?.if ?? "", /inputs\.kind == 'npm'/);
   assert.equal((jobs.version as { outputs?: Record<string, string> }).outputs?.packages, "${{ steps.sboms.outputs.packages }}");
+});
+
+test("git reads back a CHANGELOG past the 1 MiB execFileSync keeps by default", () => {
+  const dir = mkdtempSync(join(tmpdir(), "release-git-buffer-"));
+  try {
+    execFileSync("git", ["init", "-q"], { cwd: dir });
+    const changelog = "- an entry\n".repeat(200_000);
+    writeFileSync(join(dir, "CHANGELOG.md"), changelog);
+    execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", "add", "CHANGELOG.md"], { cwd: dir });
+    execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "c"], { cwd: dir });
+    assert.ok(changelog.length > 1024 * 1024 && changelog.length < GIT_OUTPUT_LIMIT);
+    assert.equal(releaseGit(dir, ["show", "HEAD:CHANGELOG.md"]), changelog);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
