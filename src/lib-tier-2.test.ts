@@ -1,5 +1,5 @@
 /**
- * a11ign/a11ign#4586 (epic #4425, phase 3, row 2): THE SEVEN HELPERS THIS PACKAGE PUBLISHES AS `./lib/<stem>` THAT IMPORT THE TEN OF ROW 1
+ * a11ign/a11ign#4586 (epic #4425, phase 3, row 2): THE SEVEN HELPERS THIS PACKAGE PUBLISHES AS `./lib/<stem>` THAT IMPORT THE ELEVEN OF ROW 1
  * (`lib-tier-1.test.ts`). Each names a sibling under `src/lib/` (`./git-env.ts`, `./cli-flags.ts`, `./npm-cli-executable.ts`,
  * `./walk-scope-declaration.ts`) where the core's original reached for `../../../scripts/`, so importing it from source is already a proof
  * the import resolves INSIDE this package. This file is the list of the seven and that proof plus the manifest entry; that each exported
