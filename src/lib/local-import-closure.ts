@@ -14,6 +14,7 @@
 // different shape is not the same defect and is not merged here.
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import { blankComments, isJsxFile } from "./blank-comments.ts";
 
 /**
  * `text` with every `//` line comment and every slash-star block comment blanked to whitespace of the
@@ -74,13 +75,13 @@ export function stripComments(text: string): string {
  * Every local (relative) import/dynamic-import a module names, resolved to absolute file paths that
  * exist on disk. Bare specifiers (package imports) are out of scope -- they are not part of a repo-local
  * closure walk, and `.mjs`/`.ts`/`.js`/`index.ts` are tried in that order for an extensionless specifier.
- * Comments are stripped before scanning -- see `stripComments`'s own header for why that is load-bearing
- * here, not merely tidy.
+ * Comments are blanked before scanning, by `blankComments`: the `stripComments` above takes a `/*` inside a string for a comment and hid every
+ * import up to the next closer (A11-615). Why blanking is load-bearing here is in `stripComments`'s own header.
  * @param {string} file
  * @returns {string[]}
  */
 export function localImports(file: string): string[] {
-  const src = stripComments(readFileSync(file, "utf8"));
+  const src = blankComments(readFileSync(file, "utf8"), { jsx: isJsxFile(file) });
   const out = /** @type {string[]} */ ([]);
   for (const m of src.matchAll(/(?:from|import)\s*\(?\s*['"](\.[^'"]+)['"]/g)) {
     const raw = resolve(dirname(file), m[1]);
@@ -126,7 +127,7 @@ function namesFromClause(clause: string): string[] {
  * @returns {string[]}
  */
 export function importedNamesFor(file: string, target: string): string[] {
-  const src = stripComments(readFileSync(file, "utf8"));
+  const src = blankComments(readFileSync(file, "utf8"), { jsx: isJsxFile(file) });
   const names = /** @type {string[]} */ ([]);
   // `[^;]*?` -- NEVER `[\s\S]*?` -- for the clause: a bare-specifier statement earlier in the file
   // (`import { test } from "node:test";`) fails the later `.startsWith(".")` check below, and an
