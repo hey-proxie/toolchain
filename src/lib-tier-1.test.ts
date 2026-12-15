@@ -1,8 +1,10 @@
 /**
- * a11ign/a11ign#4585 (epic #4425, phase 3, row 1): THE TEN LEAF HELPERS THIS PACKAGE PUBLISHES AS `./lib/<stem>`. A leaf is a helper with no
+ * a11ign/a11ign#4585 (epic #4425, phase 3, row 1): THE ELEVEN LEAF HELPERS THIS PACKAGE PUBLISHES AS `./lib/<stem>`. A leaf is a helper with no
  * local import among the copies a consumer carries today, so a consumer can take it at a declared version instead of copying it. This file
- * is the list of the ten and the proof that each is IMPORTABLE from its source and EXPORTED by the manifest; that each exported subpath is
+ * is the list of the eleven and the proof that each is IMPORTABLE from its source and EXPORTED by the manifest; that each exported subpath is
  * also BUILT (and each built entry exported) is `entries.test.ts`'s, in both directions.
+ *
+ * A11-615: `blank-comments` joined the row as the eleventh. It imports nothing, so it is a leaf, and `local-import-closure` (row 2) reads through it.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -15,13 +17,13 @@ const LIB = fileURLToPath(new URL("./lib/", import.meta.url));
 const manifest = JSON.parse(readFileSync(`${PACKAGE}package.json`, "utf8")) as PackageExports;
 
 const TIER_1 = [
-  "cli-flags", "fixture-symbols", "git-env", "npm-cli-executable", "product-home",
+  "blank-comments", "cli-flags", "fixture-symbols", "git-env", "npm-cli-executable", "product-home",
   "sandbox-exhaustion", "source-text", "walk-scope-declaration", "walk-scope-discovery", "worktree-resolution",
 ] as const;
 
-test("the list is the ten, and each has a source under src/lib/ (that no source is unlisted is lib-tier-2.test.ts's, over both tiers)", () => {
+test("the list is the eleven, and each has a source under src/lib/ (that no source is unlisted is lib-tier-2.test.ts's, over both tiers)", () => {
   const sources = new Set(readdirSync(LIB).filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts")).map((name) => name.replace(/\.ts$/, "")));
-  assert.equal(TIER_1.length, 10, "positive control: the row names ten");
+  assert.equal(TIER_1.length, 11, "positive control: the row names eleven");
   assert.deepEqual(TIER_1.filter((stem) => !sources.has(stem)), []);
 });
 

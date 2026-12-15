@@ -62,6 +62,10 @@
       "types": "./dist/refusal-owners-are-open.d.ts",
       "default": "./dist/refusal-owners-are-open.mjs"
     },
+    "./lib/blank-comments": {
+      "types": "./dist/lib/blank-comments.d.ts",
+      "default": "./dist/lib/blank-comments.mjs"
+    },
     "./lib/changed-files": {
       "types": "./dist/lib/changed-files.d.ts",
       "default": "./dist/lib/changed-files.mjs"
