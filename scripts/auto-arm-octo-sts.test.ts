@@ -28,7 +28,7 @@ type Policy = { issuer: string; subject_pattern: string; claim_pattern: Record<s
 type Claims = { sub: string; job_workflow_ref: string; event_name: string };
 
 const REPOSITORY_SUB = "repo:a11ign@320310787/toolchain@1405342348";
-const WORKFLOW = "a11ign/toolchain/.github/workflows/auto-arm.yml";
+const WORKFLOW = "hey-proxie/toolchain/.github/workflows/auto-arm.yml";
 
 const policyText = read(".github/chainguard/auto-arm.sts.yaml");
 const POLICY = parseYaml(policyText) as Policy;
@@ -58,7 +58,7 @@ test("a11ign/a11ign#4199 (A11-536): the policy mints for the two runs of main's 
   for (const [label, claims] of accepted) assert.ok(mints(POLICY, claims), `${label} must mint`);
 
   const refused = [
-    ["another workflow in this repository", { sub: sub("ref:refs/heads/main"), job_workflow_ref: "a11ign/toolchain/.github/workflows/ci.yml@refs/heads/main", event_name: "push" }],
+    ["another workflow in this repository", { sub: sub("ref:refs/heads/main"), job_workflow_ref: "hey-proxie/toolchain/.github/workflows/ci.yml@refs/heads/main", event_name: "push" }],
     ["a dispatch on another branch", { sub: sub("ref:refs/heads/agent/x"), job_workflow_ref: `${WORKFLOW}@refs/heads/agent/x`, event_name: "workflow_dispatch" }],
     // THE GAP a11ign/a11ign#4287's REVIEW CLOSED: a branch's own copy of the file must not mint, whatever its sub says.
     ["pull_request, the branch's copy of the file", { sub: sub("pull_request"), job_workflow_ref: `${WORKFLOW}@refs/pull/12/merge`, event_name: "pull_request" }],
