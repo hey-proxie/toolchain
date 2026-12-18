@@ -72,6 +72,23 @@ export function stripComments(text: string): string {
 }
 
 /**
+ * `file` read with its comments blanked, or `null` where `blankComments` throws on it (A11-690): the file is skipped, with a warning that names it and the error (code `A11Y_LOCAL_IMPORTS_SKIPPED`),
+ * so one file it cannot read does not stop a walk. Only the blanking is caught: a file that cannot be read still throws. The text is not returned unblanked: a closure read through comments follows
+ * a commented-out import, the error A11-615 fixed.
+ * @param {string} file
+ * @returns {string | null}
+ */
+function blankedOrNull(file: string): string | null {
+  const text = readFileSync(file, "utf8");
+  try {
+    return blankComments(text, { jsx: isJsxFile(file) });
+  } catch (error) {
+    process.emitWarning(`local-import-closure: skipped ${file}: ${error instanceof Error ? error.message : String(error)}`, { code: "A11Y_LOCAL_IMPORTS_SKIPPED" });
+    return null;
+  }
+}
+
+/**
  * Every local (relative) import/dynamic-import a module names, resolved to absolute file paths that
  * exist on disk. Bare specifiers (package imports) are out of scope -- they are not part of a repo-local
  * closure walk, and `.mjs`/`.ts`/`.js`/`index.ts` are tried in that order for an extensionless specifier.
@@ -81,7 +98,8 @@ export function stripComments(text: string): string {
  * @returns {string[]}
  */
 export function localImports(file: string): string[] {
-  const src = blankComments(readFileSync(file, "utf8"), { jsx: isJsxFile(file) });
+  const src = blankedOrNull(file);
+  if (src === null) return [];
   const out = /** @type {string[]} */ ([]);
   for (const m of src.matchAll(/(?:from|import)\s*\(?\s*['"](\.[^'"]+)['"]/g)) {
     const raw = resolve(dirname(file), m[1]);
@@ -127,7 +145,8 @@ function namesFromClause(clause: string): string[] {
  * @returns {string[]}
  */
 export function importedNamesFor(file: string, target: string): string[] {
-  const src = blankComments(readFileSync(file, "utf8"), { jsx: isJsxFile(file) });
+  const src = blankedOrNull(file);
+  if (src === null) return [];
   const names = /** @type {string[]} */ ([]);
   // `[^;]*?` -- NEVER `[\s\S]*?` -- for the clause: a bare-specifier statement earlier in the file
   // (`import { test } from "node:test";`) fails the later `.startsWith(".")` check below, and an
