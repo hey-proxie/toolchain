@@ -9,7 +9,7 @@
  *   4. runs `rstest run` on a one-test project that calls `defineToolchainConfig`, and requires the VERDICT line it prints.
  *
  * `tsx scripts/clean-consumer.ts` packs THIS tree (build first: `pnpm run consumer-check` does); `tsx scripts/clean-consumer.ts
- * @a11ign/toolchain@0.1.0` installs a PUBLISHED version from the registry instead, which is what a release is accepted against.
+ * @hey-proxie/toolchain@0.1.0` installs a PUBLISHED version from the registry instead, which is what a release is accepted against.
  * `npm pack` runs with `--ignore-scripts`: its `prepack` is a build, which npm 11 lets print to the stdout that `--json` is read from (it did on CI's
  * runner, and not on the npm that ships with the agent host's Node), and `consumer-check` has built already.
  * Imports of the package are by NAME on purpose: a relative import would resolve inside this repository and prove nothing.
@@ -21,7 +21,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const PACKAGE_NAME = "@a11ign/toolchain";
+const PACKAGE_NAME = "@hey-proxie/toolchain";
 const PACKAGE_DIR = fileURLToPath(new URL("../", import.meta.url));
 /** The peers a consumer installs beside the package; the ranges are the package's own, read below, never retyped. */
 const PEERS = ["@rstest/core", "@rstest/coverage-v8", "@rslib/core"];

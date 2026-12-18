@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-// THE README'S ONE LINE RESOLVES ON A COLD CACHE (a11ign/a11ign#4346). `npx --yes --package @a11ign/toolchain layout-check` installs the package
+// THE README'S ONE LINE RESOLVES ON A COLD CACHE (a11ign/a11ign#4346). `npx --yes --package @hey-proxie/toolchain layout-check` installs the package
 // and, because npm 9 also installs an optional peer when another peer's range reaches it, `typescript`: `@rslib/core` declares
 // `peerOptional typescript "^5 || ^6 || ^7"`, npm takes the HIGHEST version that range admits (7.x), and a toolchain peer of `^6.0.3` excludes it.
 // npm exits 1 with ERESOLVE from 0.2.0 (which added the `typescript` peer) on, so the line failed at `latest` for everyone with a cold `~/.npm/_npx`.
@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 // row's Acceptance command and cannot run in a unit test; this is the arithmetic that command exercises.
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-const ONE_LINE = "npx --yes --package @a11ign/toolchain layout-check";
+const ONE_LINE = "npx --yes --package @hey-proxie/toolchain layout-check";
 const CONFLICT_HIDING_FLAGS = ["--legacy-peer-deps", "--force", "--strict-peer-deps=false"];
 
 type Manifest = { peerDependencies?: Record<string, string> };
@@ -53,7 +53,7 @@ function collisions(toolchainTypescript: string, others: Record<string, string>)
 
 /** The README's `run:` lines that call the layout check, as written. */
 function oneLinersIn(readme: string): string[] {
-  return readme.split("\n").filter((line) => line.includes("@a11ign/toolchain layout-check") || line.includes("--package @a11ign/toolchain layout-check"));
+  return readme.split("\n").filter((line) => line.includes("@hey-proxie/toolchain layout-check") || line.includes("--package @hey-proxie/toolchain layout-check"));
 }
 
 const manifest = readJson(join(ROOT, "package.json"));

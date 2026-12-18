@@ -1,5 +1,5 @@
 ---
-"@a11ign/toolchain": minor
+"@hey-proxie/toolchain": minor
 ---
 
 `release-per-merge.yml` makes a CycloneDX SBOM for every package a `kind: npm` release publishes, and refuses a release that has none (A11-546). The `publish` job lays each package's production dependency tree down with `pnpm deploy --legacy --prod` and reads it with syft (`v1.57.0`, its action pinned by commit), before `changeset publish`, so a package whose SBOM is missing, empty, not CycloneDX, or without one of its direct `dependencies` stops the release with nothing published. The `tag` job checks again before it pushes a tag and attaches each package's `<name>-<version>.cdx.json` to its GitHub Release. A new `attest` job fetches each published tarball back from the registry and runs `actions/attest-sbom` on it, so `gh attestation verify <tarball> --owner <org> --predicate-type https://cyclonedx.org/bom` passes on what a consumer installs.

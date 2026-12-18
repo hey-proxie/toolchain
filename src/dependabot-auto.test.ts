@@ -24,7 +24,7 @@ import { evaluate, jobOf, withJob, type Call, type Context, type JobRun, type Ro
 const FIXTURES = fileURLToPath(new URL("./dependabot-auto.fixtures/", import.meta.url));
 const fixture = (name: string): string => readFileSync(`${FIXTURES}${name}`, "utf8");
 
-const REPO = "a11ign/toolchain";
+const REPO = "hey-proxie/toolchain";
 const HEAD = "a".repeat(40);
 const json = (value: unknown): string => JSON.stringify(value);
 
@@ -349,7 +349,7 @@ test("a real failure is commented on the pull request once, with the failing job
   assert.match(comment.line, new RegExp(`^pr comment 5 --repo ${REPO} --body-file `));
   const body = bodyOf(run);
   assert.ok(body.startsWith(`<!-- dependabot-auto:red ${HEAD} ${RUN_ID}/1 -->\n`), "the marker stops the same run being commented twice");
-  assert.match(body, /### `checks`: \[the log\]\(https:\/\/github\.com\/a11ign\/toolchain\/actions\/runs\/900\/job\/11\)/);
+  assert.match(body, /### `checks`: \[the log\]\(https:\/\/github\.com\/hey-proxie\/toolchain\/actions\/runs\/900\/job\/11\)/);
   assert.match(body, /^FAIL src\/a\.test\.ts > adds$/m, "colour codes and the runner's timestamp are gone");
   assert.match(body, /^AssertionError: expected 3 to equal 4 /m);
   assert.doesNotMatch(body, /WARN deprecated|Process completed with exit code|##\[group\]|\d{4}-\d\d-\d\dT/, "the log's noise is not quoted");

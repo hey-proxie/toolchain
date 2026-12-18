@@ -1,7 +1,7 @@
 /**
  * THE PACK-CONTENT CHECK (a11ign/a11ign#4310): a tarball that does not hold every file the manifest points at is refused.
  *
- * `@a11ign/toolchain@0.1.6` was published with 4 files where 0.1.5 had 22. #4213 flattened the package to the repository root and dropped its
+ * `@hey-proxie/toolchain@0.1.6` was published with 4 files where 0.1.5 had 22. #4213 flattened the package to the repository root and dropped its
  * `prepack`, so the release packed an unbuilt tree: every `exports` target and the `layout-check` bin pointed into a `dist` the tarball did not hold,
  * and the release and its consumer-check were green, because the consumer-check builds first and packs nothing from the registry.
  *

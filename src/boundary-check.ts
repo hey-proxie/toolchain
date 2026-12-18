@@ -26,7 +26,7 @@
  * A BASELINE (`--baseline=<json>`: `[{ "from": "<file>", "to": "<reached path>" }]`, or `{ "accepted": [...] }`) marks a matching
  * crossing ACCEPTED and lists a baseline line that matches nothing as STALE: the listing is what lets a baseline only shrink.
  *
- * ONE LINE FOR A CONSUMER'S `ci.yml`: `npx --yes --package @a11ign/toolchain boundary-check --root=.` (exit 0 whatever it found, 2 when
+ * ONE LINE FOR A CONSUMER'S `ci.yml`: `npx --yes --package @hey-proxie/toolchain boundary-check --root=.` (exit 0 whatever it found, 2 when
  * the tree or the baseline is unreadable or the tree is empty). `--out=<file>` also writes the JSON report.
  */
 

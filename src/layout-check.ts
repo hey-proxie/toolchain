@@ -21,7 +21,7 @@
  * directory into that map (`git ls-files` in a working tree, a walk elsewhere) and an EMPTY tree is red, never a pass: a reader that
  * found nothing would otherwise report a clean layout.
  *
- * ONE LINE FOR A CONSUMER'S `ci.yml`: `npx --yes --package @a11ign/toolchain layout-check` (exit 0 clean, 1 a layout failure, 2 unreadable).
+ * ONE LINE FOR A CONSUMER'S `ci.yml`: `npx --yes --package @hey-proxie/toolchain layout-check` (exit 0 clean, 1 a layout failure, 2 unreadable).
  */
 
 import { execFileSync } from "node:child_process";
