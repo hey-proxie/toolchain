@@ -1,7 +1,7 @@
 {
-  "name": "@a11ign/toolchain",
+  "name": "@hey-proxie/toolchain",
   "version": "0.1.0",
-  "description": "The one test and build toolchain every a11ign repository shares: the rstest config (node:test shim, run record, verdict line), the Rslib presets, and the TypeScript base.",
+  "description": "A ready-made test, build and release toolchain for TypeScript repositories: rstest config, Rslib presets, a TS base, per-merge releases, auto-arm, generated Dependabot config and ratchets.",
   "license": "Apache-2.0",
   "type": "module",
   "packageManager": "pnpm@10.34.5",
@@ -182,9 +182,12 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/a11ign/toolchain.git"
+    "url": "git+https://github.com/hey-proxie/toolchain.git"
   },
-  "homepage": "https://github.com/a11ign/toolchain",
+  "homepage": "https://github.com/hey-proxie/toolchain#readme",
+  "bugs": {
+    "url": "https://github.com/hey-proxie/toolchain/issues"
+  },
   "keywords": [
     "rstest",
     "rslib",

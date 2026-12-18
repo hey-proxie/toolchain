@@ -1,4 +1,4 @@
-# `@a11ign/toolchain`
+# `@hey-proxie/toolchain`
 
 The one test and build toolchain every a11ign repository shares ([ADR 0043](https://github.com/a11ign/a11ign/blob/main/docs/adr/0043-one-toolchain-for-every-repository.md)):
 the rstest config as a function of what differs per repository, the `node:test` shim that lets an existing suite run on rstest unedited, the run
@@ -12,7 +12,7 @@ is an optional peer, for `merge-child-coverage` only.
 
 ```js
 // rstest.config.mjs
-import { defineToolchainConfig } from "@a11ign/toolchain/rstest-config";
+import { defineToolchainConfig } from "@hey-proxie/toolchain/rstest-config";
 
 export default defineToolchainConfig({
   root: import.meta.dirname,
@@ -32,7 +32,7 @@ is a BUILT `.mjs` entry in `exports`: Node refuses to strip types under `node_mo
 ```ts
 // rslib.config.ts
 import { defineConfig } from "@rslib/core";
-import { libraryPreset } from "@a11ign/toolchain/rslib-presets";
+import { libraryPreset } from "@hey-proxie/toolchain/rslib-presets";
 import pkg from "./package.json" with { type: "json" };
 
 export default defineConfig(libraryPreset(pkg, { dir: import.meta.dirname }));
@@ -54,7 +54,7 @@ one test its existing `test` command already runs, so no workflow file is touche
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
-import { checkMjsRatchet } from "@a11ign/toolchain/mjs-ratchet";
+import { checkMjsRatchet } from "@hey-proxie/toolchain/mjs-ratchet";
 
 test("the .mjs count only goes down", () => {
   const result = checkMjsRatchet({ from: fileURLToPath(import.meta.url) });
@@ -75,7 +75,7 @@ check reads the same in a checkout and in a copy laid under another project. A t
 - `files` is the multiset of **basenames**, so a layout move does not edit it. A basename absent from it, or present more often than listed, fails and names the file(s). **A drop passes** and says the baseline can be lowered.
 - `exceptions` is for a file whose tool reads only that name. An entry without a `why` fails, and so does an entry naming a path the tree no longer holds (so the allowance cannot outlive the file). Exceptions are not counted.
 - At zero, `files` is `[]` and **any** such file fails: no standing allowance but the named exceptions.
-- `writeLoweredBaseline({ from })` rewrites the baseline to what the tree holds now, and **throws instead of raising** it. A repository adds it as a script, e.g. `"mjs-ratchet:lower": "tsx -e \"import { writeLoweredBaseline } from '@a11ign/toolchain/mjs-ratchet'; console.log(writeLoweredBaseline({ from: process.cwd() }))\""`; this repository's is `pnpm run mjs-ratchet:lower`.
+- `writeLoweredBaseline({ from })` rewrites the baseline to what the tree holds now, and **throws instead of raising** it. A repository adds it as a script, e.g. `"mjs-ratchet:lower": "tsx -e \"import { writeLoweredBaseline } from '@hey-proxie/toolchain/mjs-ratchet'; console.log(writeLoweredBaseline({ from: process.cwd() }))\""`; this repository's is `pnpm run mjs-ratchet:lower`.
 
 ## The layout check
 
@@ -91,7 +91,7 @@ A single-package repository has its package at the ROOT (one README, one `packag
 **The one line a consumer's `ci.yml` runs** (exit `0` clean, `1` a layout failure, `2` nothing could be read; an empty tree is `2`, never a pass):
 
 ```yaml
-- run: npx --yes --package @a11ign/toolchain layout-check
+- run: npx --yes --package @hey-proxie/toolchain layout-check
 ```
 
 It resolves on a cold npm cache with no flag: `typescript` is an optional peer that admits `^6.0.3 || ^7.0.0`, because `@rslib/core` peers `^5 || ^6 || ^7` and npm takes the newest, so a `^6.0.3` peer made `npx` exit 1 with `ERESOLVE` from 0.2.0 to 0.3.0 (`scripts/npx-one-liner.test.ts` pins the two together). With the package installed, `pnpm exec layout-check [directory]` is the same. The directory defaults to the working directory and is read with `git ls-files` in a working tree, else by a walk, both ignoring `node_modules`. A failure reads:
@@ -105,10 +105,10 @@ It does not read `lerna.json`'s own `packages` as a workspace, and it does not y
 
 ## The boundary check
 
-`@a11ign/toolchain` is the one thing every repository consumes, so it is where a repository learns what it reaches into ANOTHER repository (epic a11ign/a11ign#4425, phase 2). **The one line** for a consumer's `ci.yml`:
+`@hey-proxie/toolchain` is the one thing every repository consumes, so it is where a repository learns what it reaches into ANOTHER repository (epic a11ign/a11ign#4425, phase 2). **The one line** for a consumer's `ci.yml`:
 
 ```yaml
-- run: npx --yes --package @a11ign/toolchain boundary-check --root=.
+- run: npx --yes --package @hey-proxie/toolchain boundary-check --root=.
 ```
 
 It LISTS and never fails a build for what it lists: the exit code is `0` whatever it found, and `2` only when the tree or the baseline is unreadable or the tree is EMPTY (an empty tree is never a clean report). It prints one line per crossing with the file, the line and the reached path, and `--out=<file>` also writes the JSON report. Three kinds:
@@ -126,7 +126,7 @@ It LISTS and never fails a build for what it lists: the exit code is `0` whateve
 JSDoc source becomes TypeScript by a script, and an agent fixes only what the script reports as residue (ADR 0043). **The one line** (run it from the repository root; it needs `typescript` 6.x in the repository, which it loads from there because `npx` does not install an optional peer; with none, it exits `2` and names `npm install --save-dev typescript@^6.0.3`):
 
 ```
-npx --yes --package @a11ign/toolchain js-to-ts [directory] [--exclude <path>]... [--dry-run] [--json]
+npx --yes --package @hey-proxie/toolchain js-to-ts [directory] [--exclude <path>]... [--dry-run] [--json]
 ```
 
 It renames every `.mjs`/`.cjs`/`.js` source outside `node_modules`, `dist` and `build` to `.ts` (`git mv`, so history follows), applies TypeScript's `annotateWithTypeFromJSDoc` fix to each (an optional `@param {T} [x]` becomes `x?: T`), rewrites every path that names a renamed file to its new name (an import becomes `./x.ts`), runs the repository's own `tsc --noEmit`, and prints the **residue**: each file still failing, with its error codes and counts. Chosen over `ts-migrate`, which writes `x: any` for every parameter so the project typechecks and the types are gone (measured 2026-10-09 in the source header).
@@ -148,7 +148,7 @@ pnpm exec dependabot-config --check [--root <dir>]   # exit 0 in step, 1 drift o
 
 **What every ecosystem gets**, and a repository cannot change: weekly on Monday at 05:23 UTC (off the hour, because on the hour is when every scheduled job on GitHub queues); ONE group, `<ecosystem>-minor-and-patch`, for patch and minor updates, so a major matches no group and is its own pull request; `commit-message.prefix: deps`; `cooldown.default-days: 7`; `open-pull-requests-limit: 10`; and no `labels:`, so Dependabot applies `dependencies` and the ecosystem's own label (`javascript`, `github_actions`, `python`) and creates them. The ecosystems are read from the tree: `npm` at `/` when a root `package.json` exists, `pip` for each directory holding a `requirements*.txt` or `pyproject.toml` (not under `fixtures`, `*.fixtures` or a virtual environment), `github-actions` at `/` when `.github/workflows/` holds a file, plus the directory of each local composite action (`.github/actions/<name>/action.yml`), because Dependabot reads a local action's `uses:` only when its directory is named; they are `directories:` of the one entry. The file carries no toolchain version, so a toolchain release changes it only when the template does.
 
-**The npm `ignore` list** is `FROZEN` (`@a11ign/toolchain/dependabot-frozen`: the packages whose versions policy freezes, each with its reason), then the workspace's own packages and the root's, then the repository's extras. A name appears once. To freeze a package, add it to `FROZEN` and release: the next `--write` carries it everywhere. A test in control fails when a `layers.*.package` of `deploy-pins.json` is not in `FROZEN`; the NVDA pick (`@guidepup/guidepup`, `@guidepup/setup`) is not written as a package name in that manifest, so its reason is stated in `FROZEN` instead.
+**The npm `ignore` list** is `FROZEN` (`@hey-proxie/toolchain/dependabot-frozen`: the packages whose versions policy freezes, each with its reason), then the workspace's own packages and the root's, then the repository's extras. A name appears once. To freeze a package, add it to `FROZEN` and release: the next `--write` carries it everywhere. A test in control fails when a `layers.*.package` of `deploy-pins.json` is not in `FROZEN`; the NVDA pick (`@guidepup/guidepup`, `@guidepup/setup`) is not written as a package name in that manifest, so its reason is stated in `FROZEN` instead.
 
 **Extras** are `.github/dependabot-extra.json`, keyed by ecosystem, and only for what a repository owns alone. Any other key is refused, so no repository can opt out of the schedule, the groups or the freeze:
 
@@ -164,7 +164,7 @@ pnpm exec dependabot-config --check [--root <dir>]   # exit 0 in step, 1 drift o
 
 **What a consumer runs**: the check in its own tests or `ci.yml`, from the toolchain version it installs. When a release changes the template, that toolchain bump fails the check until `--write` regenerates the file; an ordinary bump of any other package passes.
 
-**The conventions A11-254 and A11-255 rely on**, exported by `@a11ign/toolchain/dependabot-config` (`DEPENDABOT_GROUP_SUFFIX = "-minor-and-patch"`, `DEPENDABOT_COMMIT_PREFIX = "deps"`, `dependabotGroupName(ecosystem)`):
+**The conventions A11-254 and A11-255 rely on**, exported by `@hey-proxie/toolchain/dependabot-config` (`DEPENDABOT_GROUP_SUFFIX = "-minor-and-patch"`, `DEPENDABOT_COMMIT_PREFIX = "deps"`, `dependabotGroupName(ecosystem)`):
 
 - the author is `dependabot[bot]`;
 - the title starts `deps:`. Dependabot writes the next word as `bump` in some repositories and `Bump` in others, so match it without regard to case;
@@ -193,7 +193,7 @@ If the approval reads `REVIEW_REQUIRED` and not `APPROVED`, the App's review did
 ## The TypeScript base
 
 ```json
-{ "extends": "@a11ign/toolchain/tsconfig.base.json" }
+{ "extends": "@hey-proxie/toolchain/tsconfig.base.json" }
 ```
 
 `strict`, NodeNext, `declaration`; `declarationMap` and `sourceMap` off for a published package; no `composite`, `outDir` or `rootDir`.
@@ -202,7 +202,7 @@ If the approval reads `REVIEW_REQUIRED` and not `APPROVED`, the App's review did
 
 Ten helpers with no local import, published so a repository can take them at a declared version instead of copying them (epic a11ign/a11ign#4425, phase 3):
 `cli-flags`, `fixture-symbols`, `git-env`, `npm-cli-executable`, `product-home`, `sandbox-exhaustion`, `source-text`, `walk-scope-declaration`,
-`walk-scope-discovery` and `worktree-resolution`, each at `@a11ign/toolchain/lib/<stem>`. They are MOVED from a11ign/a11ign, not rewritten: the code is
+`walk-scope-discovery` and `worktree-resolution`, each at `@hey-proxie/toolchain/lib/<stem>`. They are MOVED from a11ign/a11ign, not rewritten: the code is
 the original's, and the only edits are the two imports that named a sibling by its old package (`walk-scope-declaration` reads `./source-text.ts`).
 Four tests of `worktree-resolution` stayed behind because they exercise a11ign/a11ign's own caller, not the leaf; `source-text`'s ordinary-file control
 reads this package's `scripts/release-per-merge.ts` instead of core's `verify.ts`. `product-home` reads its default repository root from where it is
@@ -229,7 +229,7 @@ Everything runs from the repository root (`pnpm install` first). The package IS 
 | `pnpm run typecheck` | `tsc --noEmit` (`tsconfig.json`) over every `.ts` in the repository, tests included; the declarations Rslib emits come from `tsconfig.build.json`, which leaves the tests out (builds first: the repository's own `rstest.config.ts` imports the built package). |
 | `pnpm run lint` | ESLint, the Clean Code limits. |
 | `pnpm test` | `rstest run` on this repository's own config, which is `defineToolchainConfig` from the BUILT package. |
-| `pnpm run consumer-check` | packs the tarball, installs it into an empty project, imports every `exports` specifier, runs a consumer `tsc` with `skipLibCheck` false, and runs `rstest run` on a one-test project, which must print `VERDICT pass`. `pnpm exec tsx scripts/clean-consumer.ts @a11ign/toolchain@<version>` does the same against a published version. |
+| `pnpm run consumer-check` | packs the tarball, installs it into an empty project, imports every `exports` specifier, runs a consumer `tsc` with `skipLibCheck` false, and runs `rstest run` on a one-test project, which must print `VERDICT pass`. `pnpm exec tsx scripts/clean-consumer.ts @hey-proxie/toolchain@<version>` does the same against a published version. |
 
 CI's one required job, `gate`, runs all five and the published `layout-check` on this repository's own tree. A release is a changeset (`pnpm exec changeset`), the **Version packages** pull request `release.yml` opens
 for it, and that pull request's merge, which publishes with npm trusted publishing (OIDC) and provenance: no token is stored anywhere.

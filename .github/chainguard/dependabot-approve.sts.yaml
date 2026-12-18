@@ -19,9 +19,9 @@
 # IF THE APPROVAL READS REVIEW_REQUIRED AND NOT APPROVED, the App's review did not count under the ruleset. Measure before widening: approve a scratch
 # Dependabot pull request and read `reviewDecision`; then add `contents: read` here, in `--check`'s expected permissions, and measure again.
 issuer: https://token.actions.githubusercontent.com
-subject: repo:a11ign@320310787/toolchain@1405342348:ref:refs/heads/main
+subject: repo:hey-proxie@365637711/toolchain@1405342348:ref:refs/heads/main
 claim_pattern:
-  job_workflow_ref: a11ign/toolchain/\.github/workflows/dependabot-auto\.yml@refs/heads/main
+  job_workflow_ref: hey-proxie/toolchain/\.github/workflows/dependabot-auto\.yml@refs/heads/main
   event_name: workflow_run
   actor_id: "49699333"
   actor: dependabot\[bot\]

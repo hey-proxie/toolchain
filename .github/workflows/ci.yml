@@ -60,9 +60,9 @@ jobs:
       # pass. 0.1.6 was published with 4 files because #4213 dropped `prepack` and the release packed an unbuilt tree; `gate`, which the release waits for, now
       # stands behind this step.
       - run: pnpm run pack-check
-      # The layout check this package publishes, run from the BUILD of this tree (`pack-check` has just rebuilt it). It was `pnpm dlx @a11ign/toolchain`, the
+      # The layout check this package publishes, run from the BUILD of this tree (`pack-check` has just rebuilt it). It was `pnpm dlx @hey-proxie/toolchain`, the
       # registry's `latest`, and that made every pull request's gate depend on the last release: 0.1.6 had no `dist`, so the fix for it could not go green.
-      # The registry's package is accepted by `consumer-check`'s `@a11ign/toolchain@<version>` form, which a release is checked against.
+      # The registry's package is accepted by `consumer-check`'s `@hey-proxie/toolchain@<version>` form, which a release is checked against.
       - run: node dist/layout-check.mjs
 
   # A PULL REQUEST THAT CHANGES HOW THIS TREE INSTALLS DRY-RUNS THE RELEASE'S VERSION STEP (a11ign/a11ign#5062; chairman, a11ign/agent-org#885 class 3 and #888). a11ign/agent-org#871 changed the

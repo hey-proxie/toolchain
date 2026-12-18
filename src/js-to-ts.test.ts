@@ -188,12 +188,12 @@ test("in a git repository the rename is a git mv, so history follows", () => {
   assert.equal(renames.length, 2, `git sees two renames: ${renames.join(" | ")}`);
 });
 
-// THE ONE LINE ON A COLD CACHE (a11ign/a11ign#4348). `npx --package @a11ign/toolchain js-to-ts` puts the package alone in `_npx/<hash>/node_modules`,
+// THE ONE LINE ON A COLD CACHE (a11ign/a11ign#4348). `npx --package @hey-proxie/toolchain js-to-ts` puts the package alone in `_npx/<hash>/node_modules`,
 // and `typescript` is an OPTIONAL peer that npx does not install, so a static `import ts from "typescript"` exited ERR_MODULE_NOT_FOUND. The registry
 // run is the row's hand-run; this is the same shape offline: the PACKED tarball unpacked under a temp directory with no `typescript` on any path
 // above it, run as its bin against a repository that has (or has not) its own `typescript`.
 
-/** The packed tarball of this package, unpacked to `<scratch>/node_modules/@a11ign/toolchain`, and the bin inside it. Built once: `pnpm test` builds `dist` first. */
+/** The packed tarball of this package, unpacked to `<scratch>/node_modules/@hey-proxie/toolchain`, and the bin inside it. Built once: `pnpm test` builds `dist` first. */
 let installedBin: string | undefined;
 function packedBin(): string {
   if (installedBin !== undefined) return installedBin;
@@ -201,7 +201,7 @@ function packedBin(): string {
   made.push(scratch);
   const packageDir = join(dirname(fileURLToPath(import.meta.url)), "..");
   const [packed] = JSON.parse(execFileSync("npm", ["pack", "--ignore-scripts", "--json", "--pack-destination", scratch], { cwd: packageDir, encoding: "utf8" })) as { filename: string }[];
-  const installed = join(scratch, "node_modules", "@a11ign", "toolchain");
+  const installed = join(scratch, "node_modules", "@hey-proxie", "toolchain");
   mkdirSync(installed, { recursive: true });
   execFileSync("tar", ["-xzf", join(scratch, packed.filename), "--strip-components=1", "-C", installed]);
   installedBin = join(installed, "dist", "js-to-ts.mjs");

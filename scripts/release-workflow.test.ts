@@ -13,6 +13,8 @@ import { declareModule, TYPE_STRIPPING_ENV } from "./node-with-types.ts";
 
 type Step = { uses?: string; run?: string; if?: string; with?: Record<string, unknown> };
 type Job = {
+  needs?: string | string[];
+  if?: string;
   uses?: string;
   with?: Record<string, unknown>;
   permissions?: Record<string, string>;
@@ -22,13 +24,16 @@ type Job = {
 };
 type Workflow = { on?: Record<string, { branches?: string[] }>; jobs?: Record<string, Job> };
 
-const REUSABLE = /^a11ign\/toolchain\/\.github\/workflows\/release-per-merge\.yml@[0-9a-f]{40}$/;
+const REUSABLE = /^hey-proxie\/toolchain\/\.github\/workflows\/release-per-merge\.yml@[0-9a-f]{40}$/;
 // What opens a branch or a pull request from a workflow: the action's own inputs, the permission, the CLI, or a push that is not of tags.
 const BRANCH_WRITING_RUN = /gh pr create|git (checkout|switch) +-[bBcC]\b|git push(?!.*--tags)/;
 const PULL_REQUEST_INPUTS = ["pr-title", "commit-message", "version-script", "branch"];
 
 const jobsOf = (workflow: Workflow): Job[] => Object.values(workflow.jobs ?? {});
 const stepsOf = (workflow: Workflow): Step[] => jobsOf(workflow).flatMap((job) => job.steps ?? []);
+const NOTICE_TITLE = "npm publishing is not set up";
+const gateRun = (workflow: Workflow): string => (workflow.jobs?.["npm-ready"]?.steps ?? []).map((step) => step.run ?? "").join("\n");
+
 const callers = (workflow: Workflow): Job[] => jobsOf(workflow).filter((job) => REUSABLE.test(job.uses ?? ""));
 
 function createsABranchOrPullRequest(workflow: Workflow): boolean {
@@ -53,6 +58,22 @@ const PROPERTIES: { name: string; holds: (workflow: Workflow, text: string) => b
     holds: (w) => callers(w).some((job) => job.concurrency?.["cancel-in-progress"] === false),
   },
   { name: "has no workflow_dispatch", holds: (w) => !("workflow_dispatch" in (w.on ?? {})) },
+  {
+    name: "has an npm-ready gate job that holds no permission and reads vars.NPM_TRUSTED_PUBLISHING",
+    holds: (w) => {
+      const gate = w.jobs?.["npm-ready"];
+      return JSON.stringify(gate?.permissions) === "{}" && JSON.stringify(gate?.steps ?? []).includes("vars.NPM_TRUSTED_PUBLISHING");
+    },
+  },
+  {
+    name: "the gate says why nothing is published, in a notice and in the step summary, and exits 0",
+    holds: (w) => gateRun(w).includes(`::notice title=${NOTICE_TITLE}::`) && gateRun(w).includes("$GITHUB_STEP_SUMMARY") && !/exit [1-9]/.test(gateRun(w)),
+  },
+  {
+    name: "the calling job needs the gate and is skipped, not failed, until it is ready",
+    holds: (w) => callers(w).some((job) => [job.needs].flat().includes("npm-ready") && job.if === "needs.npm-ready.outputs.ready == 'true'"),
+  },
+  { name: "holds no token and no secret", holds: (w) => !/NPM_TOKEN|NODE_AUTH_TOKEN|secrets\./.test(JSON.stringify(w)) },
   {
     name: "triggers on a push to main and nothing else",
     holds: (w) => JSON.stringify(Object.keys(w.on ?? {})) === '["push"]' && JSON.stringify(w.on?.push?.branches) === '["main"]',
@@ -82,6 +103,10 @@ test("CONTROL: the version-pull-request workflow it replaced is refused for each
     "the calling job holds id-token: write",
     "the calling job publishes to the registry (kind: npm)",
     "the calling job never cancels a release in flight",
+    "has an npm-ready gate job that holds no permission and reads vars.NPM_TRUSTED_PUBLISHING",
+    "the gate says why nothing is published, in a notice and in the step summary, and exits 0",
+    "the calling job needs the gate and is skipped, not failed, until it is ready",
+    "holds no token and no secret",
   ]);
 });
 
@@ -96,7 +121,7 @@ function mutated(edit: (workflow: Workflow) => void): string[] {
 const MUTATIONS: { breaks: string; edit: (workflow: Workflow) => void }[] = [
   {
     breaks: "calls the reusable per-merge workflow, pinned by full sha",
-    edit: (w) => void (callers(w)[0].uses = "a11ign/toolchain/.github/workflows/release-per-merge.yml@main"),
+    edit: (w) => void (callers(w)[0].uses = "hey-proxie/toolchain/.github/workflows/release-per-merge.yml@main"),
   },
   {
     breaks: "has no changesets/action step",
@@ -117,6 +142,10 @@ const MUTATIONS: { breaks: string; edit: (workflow: Workflow) => void }[] = [
   { breaks: "the calling job holds id-token: write", edit: (w) => void delete callers(w)[0].permissions!["id-token"] },
   { breaks: "the calling job publishes to the registry (kind: npm)", edit: (w) => void (callers(w)[0].with!.kind = "tag") },
   { breaks: "the calling job never cancels a release in flight", edit: (w) => void (callers(w)[0].concurrency!["cancel-in-progress"] = true) },
+  { breaks: "has an npm-ready gate job that holds no permission and reads vars.NPM_TRUSTED_PUBLISHING", edit: (w) => void (w.jobs!["npm-ready"].permissions = { contents: "read" }) },
+  { breaks: "the gate says why nothing is published, in a notice and in the step summary, and exits 0", edit: (w) => void (w.jobs!["npm-ready"].steps![0].run = "exit 1") },
+  { breaks: "the calling job needs the gate and is skipped, not failed, until it is ready", edit: (w) => void delete callers(w)[0].if },
+  { breaks: "holds no token and no secret", edit: (w) => void (callers(w)[0].with = { ...callers(w)[0].with, token: "${{ secrets.NPM_TOKEN }}" }) },
   { breaks: "has no workflow_dispatch", edit: (w) => void (w.on!.workflow_dispatch = {}) },
   { breaks: "triggers on a push to main and nothing else", edit: (w) => void (w.on!.push!.branches = ["main", "agent/x"]) },
 ];

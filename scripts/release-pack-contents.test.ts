@@ -4,14 +4,14 @@ import { readFileSync } from "node:fs";
 import { parse } from "yaml";
 import { listedPaths, packRefusals, promisedPaths, type Manifest } from "./release-pack-contents.ts";
 
-// WHAT THIS PINS (a11ign/a11ign#4310): `@a11ign/toolchain@0.1.6` was published with the 4 files below, every `exports` target and the bin pointing into
+// WHAT THIS PINS (a11ign/a11ign#4310): `@hey-proxie/toolchain@0.1.6` was published with the 4 files below, every `exports` target and the bin pointing into
 // a `dist` it did not hold. `packRefusals` is the judgment, run here over listings this file writes in the shape `npm pack --dry-run --json` prints;
 // `pnpm run pack-check` runs it over the real one, in CI's `checks` job, which the release waits for.
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 const manifest = JSON.parse(read("../package.json")) as Manifest & { scripts: Record<string, string> };
 
-const listing = (paths: string[], before = "") => `${before}${JSON.stringify([{ id: "@a11ign/toolchain@0.1.7", files: paths.map((path) => ({ path, size: 1 })) }], null, 2)}\n`;
+const listing = (paths: string[], before = "") => `${before}${JSON.stringify([{ id: "@hey-proxie/toolchain@0.1.7", files: paths.map((path) => ({ path, size: 1 })) }], null, 2)}\n`;
 
 const SHIPPED_BY_0_1_6 = ["LICENSE", "README.md", "package.json", "tsconfig.base.json"];
 const COMPLETE = [...SHIPPED_BY_0_1_6, ...promisedPaths(manifest), "dist/an-internal-chunk.mjs"];
@@ -70,7 +70,7 @@ test("a manifest promising nothing is REFUSED, because nothing could be checked 
 });
 
 test("a listing that a prepack build printed before is read, accepted when whole and refused when not", () => {
-  const build = "> @a11ign/toolchain@0.1.7 prepack\n> rslib build\n\n  ready   built in 1.20 s\n[note] not a listing\n";
+  const build = "> @hey-proxie/toolchain@0.1.7 prepack\n> rslib build\n\n  ready   built in 1.20 s\n[note] not a listing\n";
   assert.deepEqual(listedPaths(listing(COMPLETE, build)), COMPLETE);
   assert.deepEqual(packRefusals(listing(COMPLETE, build), manifest), []);
   assert.equal(packRefusals(listing(SHIPPED_BY_0_1_6, build), manifest).length, promisedPaths(manifest).length - 1);
@@ -85,5 +85,5 @@ test("ci.yml runs pack-check in `checks`, and no step there reads the registry's
   const workflow = parse(read("../.github/workflows/ci.yml")) as { jobs: { checks: { steps: { run?: string }[] } } };
   const runs = workflow.jobs.checks.steps.map((step) => step.run ?? "");
   assert.ok(runs.includes("pnpm run pack-check"), "the release waits for `gate`, which waits for this job");
-  assert.deepEqual(runs.filter((run) => run.includes("dlx @a11ign/toolchain")), [], "a green PR must not depend on what the registry's latest happens to hold");
+  assert.deepEqual(runs.filter((run) => run.includes("dlx @hey-proxie/toolchain")), [], "a green PR must not depend on what the registry's latest happens to hold");
 });

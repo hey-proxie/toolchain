@@ -9,8 +9,12 @@
 #                      check to have SUCCEEDED on this exact sha and never re-runs it
 #   access is public   the called workflow's `publish` job reads `.changeset/config.json` before it sends anything
 #   npm 11.5.1 or up   the same job installs it and refuses a lower one, because trusted publishing needs it
-# The file name below is the one npm's trusted-publisher entry for `@a11ign/toolchain` names (repository `a11ign/toolchain`, workflow
+# The file name below is the one npm's trusted-publisher entry for `@hey-proxie/toolchain` names (repository `hey-proxie/toolchain`, workflow
 # `release.yml`, environment `npm-publish`): the OIDC token names the CALLING file, so renaming this file breaks the publish.
+#
+# NOTHING PUBLISHES UNTIL NPM IS SET UP. The npm organisation `hey-proxie` and that trusted publisher are created by the person who owns the
+# organisation, not by this repository. The `npm-ready` job reads the repository variable `NPM_TRUSTED_PUBLISHING`; until it is `ready`, `release` is
+# SKIPPED (not failed, so `main` stays green) and the run says why. The changesets on `main` stay unconsumed and release together on the first run after.
 #
 # NO STORED REGISTRY TOKEN AND NO `A11IGN_BOT_TOKEN`: there is no pull request to open, so nothing here needs the bot. The publish
 # authenticates with the OIDC token the called workflow's `publish` job is minted in the `npm-publish` environment (limited to `main`),
@@ -25,7 +29,29 @@ on:
     branches: [main]
 
 jobs:
+  # THE PUBLISH GATE. It holds no permission and reads one repository variable, which the owner sets to `ready` once the npm organisation and the
+  # trusted publisher exist. A registry probe would not do: a trusted publisher cannot be read without credentials.
+  npm-ready:
+    runs-on: ubuntu-latest
+    permissions: {}
+    outputs:
+      ready: ${{ steps.gate.outputs.ready }}
+    steps:
+      - id: gate
+        env:
+          NPM_TRUSTED_PUBLISHING: ${{ vars.NPM_TRUSTED_PUBLISHING }}
+        run: |
+          if [ "$NPM_TRUSTED_PUBLISHING" = "ready" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "ready=false" >> "$GITHUB_OUTPUT"
+          message='@hey-proxie/toolchain is not released: the npm org `hey-proxie` and its trusted publisher (repository hey-proxie/toolchain, workflow release.yml, environment npm-publish) are not set up yet. The chairman sets them up, then sets the repository variable NPM_TRUSTED_PUBLISHING=ready. Nothing is published by hand or with a token. The changesets on main stay unconsumed and release together on the first run after that.'
+          echo "::notice title=npm publishing is not set up::${message}"
+          echo "$message" >> "$GITHUB_STEP_SUMMARY"
   release:
+    needs: npm-ready
+    if: needs.npm-ready.outputs.ready == 'true'
     permissions:
       contents: write
       checks: read
@@ -35,7 +61,7 @@ jobs:
     concurrency:
       group: release
       cancel-in-progress: false
-    uses: a11ign/toolchain/.github/workflows/release-per-merge.yml@1aa1808e3b9696625a911fe41840311fb987eeba
+    uses: hey-proxie/toolchain/.github/workflows/release-per-merge.yml@1aa1808e3b9696625a911fe41840311fb987eeba
     with:
       kind: npm
       gate-check: gate

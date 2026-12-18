@@ -31,11 +31,59 @@ function problemsOf(manifest: Manifest): string[] {
   for (const name of ADOPTED) {
     if (manifest.exports?.[`./${name}`] === undefined) problems.push(`exports has no ./${name}, which a repository adopts by name`);
   }
-  if (!manifest.repository?.url?.includes("a11ign/toolchain")) problems.push("repository is not a11ign/toolchain, which npm provenance checks against the trusted publisher");
+  if (!manifest.repository?.url?.includes("hey-proxie/toolchain")) problems.push("repository is not hey-proxie/toolchain, which npm provenance checks against the trusted publisher");
   return problems;
 }
 
 const manifest = readJson("package.json") as Manifest;
+
+/** The `exports` keys of 0.17.4, the last `@a11ign/toolchain`: the rename changes the scope and no subpath (HEY-190). */
+const EXPORTS_OF_0_17_4 = [
+  "./rstest-config",
+  "./verdict-reporter",
+  "./node-test-shim",
+  "./register-node-test-alias",
+  "./merge-child-coverage",
+  "./entries",
+  "./rslib-presets",
+  "./mjs-ratchet",
+  "./layout-check",
+  "./dependabot-config",
+  "./dependabot-frozen",
+  "./boundary-check",
+  "./js-to-ts",
+  "./refusal-owners-are-open",
+  "./lib/blank-comments",
+  "./lib/changed-files",
+  "./lib/changed-packages",
+  "./lib/ci-changed",
+  "./lib/cli-flags",
+  "./lib/fixture-symbols",
+  "./lib/git-env",
+  "./lib/git-sandbox",
+  "./lib/isolation-gate",
+  "./lib/local-import-closure",
+  "./lib/npm-cli-executable",
+  "./lib/product-home",
+  "./lib/sandbox-exhaustion",
+  "./lib/source-text",
+  "./lib/test-memory-cap",
+  "./lib/tree-wide-guard",
+  "./lib/walk-scope",
+  "./lib/walk-scope-declaration",
+  "./lib/walk-scope-discovery",
+  "./lib/worktree-resolution",
+  "./tsconfig.base.json",
+];
+
+test("the package is @hey-proxie/toolchain, with its repository, homepage and bugs URLs, and the exports of 0.17.4", () => {
+  const named = manifest as Manifest & { name?: string; homepage?: string; bugs?: { url?: string } };
+  assert.equal(named.name, "@hey-proxie/toolchain");
+  assert.equal(named.repository?.url, "git+https://github.com/hey-proxie/toolchain.git");
+  assert.equal(named.homepage, "https://github.com/hey-proxie/toolchain#readme");
+  assert.equal(named.bugs?.url, "https://github.com/hey-proxie/toolchain/issues");
+  assert.deepEqual(Object.keys(manifest.exports ?? {}), EXPORTS_OF_0_17_4);
+});
 
 test("the real manifest keeps every promise", () => {
   assert.ok(Object.keys(manifest.exports ?? {}).length > 0, "positive control: the manifest exports something, so 'no problems' is not 'nothing was read'");
@@ -51,7 +99,7 @@ test("CONTROL: each promise, broken alone, is named", () => {
   assert.match(problemsOf({ ...manifest, exports: withoutRatchet }).join(), /no \.\/mjs-ratchet/);
   const withoutLayout = Object.fromEntries(Object.entries(manifest.exports ?? {}).filter(([subpath]) => subpath !== "./layout-check"));
   assert.match(problemsOf({ ...manifest, exports: withoutLayout }).join(), /no \.\/layout-check/);
-  assert.match(problemsOf({ ...manifest, repository: { url: "git+https://github.com/a11ign/a11ign.git" } }).join(), /not a11ign\/toolchain/);
+  assert.match(problemsOf({ ...manifest, repository: { url: "git+https://github.com/hey-proxie/other.git" } }).join(), /not hey-proxie\/toolchain/);
 });
 
 test("the package's LICENSE file is the Apache one the manifest names", () => {
@@ -80,7 +128,7 @@ const READER_EXPORTS = [
 
 test("the refusal-owner subpath, imported BY NAME from the build, reads a refusal and asks its owner's state as the reader does", async () => {
   // Imported by the package's own name, so the `exports` map is what resolves it; `pretest` has built `dist`, which the map names.
-  const reader = await import("@a11ign/toolchain/refusal-owners-are-open");
+  const reader = await import("@hey-proxie/toolchain/refusal-owners-are-open");
   assert.deepEqual(Object.keys(reader).sort(), READER_EXPORTS, "the subpath exports the eight names and nothing else");
   const refusal = { file: "package.json", where: 'script "gate:lab-held"', kind: "REFUSED" as const, text: " held by a11ign/a11ign#5179." };
   assert.deepEqual(reader.ownersOf(refusal.text), [{ repo: "a11ign/a11ign", number: 5179 }]);

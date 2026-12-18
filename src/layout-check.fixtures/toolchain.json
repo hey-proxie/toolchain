@@ -1,5 +1,5 @@
 {
- "repository": "a11ign/toolchain",
+ "repository": "hey-proxie/toolchain",
  "commit": "e7f0affdc3fa975c9c82ea5d66d2d6e9b760c63b",
  "reading": "git ls-tree -r --name-only <commit>: every path, content kept only for package.json (trimmed to name, private, version, workspaces), pnpm-workspace.yaml and lerna.json. The tree listing, not the code.",
  "tree": {
@@ -23,7 +23,7 @@
   "packages/toolchain/CHANGELOG.md": "",
   "packages/toolchain/LICENSE": "",
   "packages/toolchain/README.md": "",
-  "packages/toolchain/package.json": "{\"name\":\"@a11ign/toolchain\",\"version\":\"0.1.0\"}",
+  "packages/toolchain/package.json": "{\"name\":\"@hey-proxie/toolchain\",\"version\":\"0.1.0\"}",
   "packages/toolchain/rslib.config.ts": "",
   "packages/toolchain/src/entries.test.ts": "",
   "packages/toolchain/src/entries.ts": "",
