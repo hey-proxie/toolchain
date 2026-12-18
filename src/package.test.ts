@@ -37,7 +37,7 @@ function problemsOf(manifest: Manifest): string[] {
 
 const manifest = readJson("package.json") as Manifest;
 
-/** The `exports` keys of 0.17.4, the last `@a11ign/toolchain`: the rename changes the scope and no subpath (HEY-190). */
+/** The `exports` keys of the v0.17.4 tag, the last `@a11ign/toolchain`: the rename changes the scope and no subpath (HEY-190). */
 const EXPORTS_OF_0_17_4 = [
   "./rstest-config",
   "./verdict-reporter",
