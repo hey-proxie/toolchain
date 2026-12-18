@@ -1,5 +1,5 @@
 {
- "repository": "a11ign/agent-org",
+ "repository": "example-org/agent-org",
  "commit": "c9fa379203ebef03005558a0b34b453080078a5b",
  "reading": "git ls-tree -r --name-only <commit>, kept to the paths dependabot-config reads: package.json (trimmed to name, private, workspaces), pnpm-workspace.yaml, requirements*.txt, pyproject.toml and .github/workflows/*. The extras file is the one the consumer pull request adds. The tree listing, not the code.",
  "tree": {

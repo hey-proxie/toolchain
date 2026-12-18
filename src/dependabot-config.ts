@@ -21,10 +21,14 @@
  * `requirements*.txt` or a `pyproject.toml`, `github-actions` at `/` when `.github/workflows/` holds a file, plus the directory of each `.github/actions/<name>/action.yml` (a local composite action: Dependabot reads its `uses:` only when its directory is named).
  *
  * THE npm `ignore` LIST is three things, each written with the reason above it:
- *   1. `FROZEN` (`dependabot-frozen.ts`): the packages whose versions policy freezes. In every repository.
+ *   1. the packages the repository freezes by policy: `FROZEN` (`dependabot-frozen.ts`, empty: the toolchain freezes none itself), then the
+ *      `frozen` list of the ecosystem in `.github/dependabot-extra.json`. Each is written as `FROZEN: <reason>`.
  *   2. the workspace's own packages, and the root's: pnpm links them, and `changeset version` owns their versions.
  *   3. `.github/dependabot-extra.json`, for what a repository owns alone. Its schema refuses every other key, so no repository can opt out of the
- *      schedule, the groups or the freeze.
+ *      schedule or the groups.
+ *
+ * THE EXTRAS FILE ALSO NAMES THE OWNER (`owner: { login, id }`): the organisation or user whose repository takes the Octo STS policies, with its
+ * immutable id. `--check` then requires both policies to name exactly it. With no `owner`, the policies are read as they are, and must agree.
  *
  * THE FILE CARRIES NO TOOLCHAIN VERSION. It would change with every release of this package, and a toolchain bump is an ordinary grouped update
  * that must pass the check: the file differs only when the TEMPLATE does.
@@ -42,7 +46,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { readLayoutTree, workspacePackageNames, type LayoutTree, type Output } from "./layout-check.ts";
 import { FROZEN, type FrozenPackage } from "./dependabot-frozen.ts";
-import { DEPENDABOT_AUTO_FILE, autoProblems, generateDependabotAuto, readAutoFiles } from "./dependabot-auto.ts";
+import { DEPENDABOT_AUTO_FILE, autoProblems, generateDependabotAuto, readAutoFiles, type PolicyOwner } from "./dependabot-auto.ts";
 
 export type DependabotEcosystem = "npm" | "pip" | "github-actions";
 
@@ -65,15 +69,17 @@ export type VersioningStrategy = (typeof VERSIONING_STRATEGIES)[number];
 
 export type ExtraIgnore = { name: string; reason: string };
 /** What a repository may say about an ecosystem. Nothing else is accepted. */
-export type EcosystemExtras = { ignore?: ExtraIgnore[]; directories?: string[]; "versioning-strategy"?: VersioningStrategy };
-export type DependabotExtras = Partial<Record<DependabotEcosystem, EcosystemExtras>>;
+export type EcosystemExtras = { ignore?: ExtraIgnore[]; frozen?: ExtraIgnore[]; directories?: string[]; "versioning-strategy"?: VersioningStrategy };
+/** The extras file: one object per ecosystem, and the `owner` the approval's policies must name. */
+export type DependabotExtras = Partial<Record<DependabotEcosystem, EcosystemExtras>> & { owner?: PolicyOwner };
 
 /** The keys each ecosystem's extras may hold: `directories` and `versioning-strategy` are npm's, where a repository's layout differs. */
 const ALLOWED_KEYS: Record<DependabotEcosystem, readonly string[]> = {
-  npm: ["ignore", "directories", "versioning-strategy"],
-  pip: ["ignore"],
-  "github-actions": ["ignore"],
+  npm: ["ignore", "frozen", "directories", "versioning-strategy"],
+  pip: ["ignore", "frozen"],
+  "github-actions": ["ignore", "frozen"],
 };
+const OWNER_KEY = "owner";
 const ECOSYSTEMS = Object.keys(ALLOWED_KEYS) as DependabotEcosystem[];
 /** An absolute directory written plainly: no `..`, no empty segment, and nothing YAML would read as a comment or a mapping. */
 const DIRECTORY = /^\/(?:[\w.@-]+(?:\/[\w.@-]+)*)?$/;
@@ -83,6 +89,18 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
 const refuse = (message: string): never => {
   throw new Error(`dependabot-config: ${DEPENDABOT_EXTRA_FILE}: ${message}`);
 };
+
+const LOGIN = /^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?$/;
+
+function ownerOf(value: unknown): PolicyOwner {
+  if (!isRecord(value)) return refuse('owner must be { "login": "<organisation or user>", "id": "<its numeric id>" }');
+  const extraKey = Object.keys(value).find((key) => key !== "login" && key !== "id");
+  if (extraKey !== undefined) return refuse(`owner has the key "${extraKey}", which is not accepted (only login and id)`);
+  const { login, id } = value;
+  if (typeof login !== "string" || !LOGIN.test(login)) return refuse("owner.login must be the organisation's or user's login");
+  if (typeof id !== "string" || !/^\d+$/.test(id)) return refuse('owner.id must be its numeric id as a string, as `gh api users/<login> --jq .id` prints it');
+  return { login, id };
+}
 
 function ignoreOf(value: unknown, where: string): ExtraIgnore[] {
   if (!Array.isArray(value)) return refuse(`${where} must be an array of { name, reason }`);
@@ -112,6 +130,7 @@ function ecosystemExtras(ecosystem: DependabotEcosystem, value: unknown): Ecosys
   if (extraKey !== undefined) return refuse(`${ecosystem} has the key "${extraKey}", which is not accepted (allowed: ${ALLOWED_KEYS[ecosystem].join(", ")})`);
   const extras: EcosystemExtras = {};
   if ("ignore" in value) extras.ignore = ignoreOf(value.ignore, `${ecosystem}.ignore`);
+  if ("frozen" in value) extras.frozen = ignoreOf(value.frozen, `${ecosystem}.frozen`);
   if ("directories" in value) extras.directories = directoriesOf(value.directories, `${ecosystem}.directories`);
   if ("versioning-strategy" in value) {
     const strategy = VERSIONING_STRATEGIES.find((candidate) => candidate === value["versioning-strategy"]);
@@ -128,10 +147,14 @@ export function parseExtras(text: string): DependabotExtras {
   } catch (cause) {
     throw new Error(`dependabot-config: ${DEPENDABOT_EXTRA_FILE} is not JSON`, { cause });
   }
-  if (!isRecord(parsed)) return refuse("must be an object keyed by ecosystem (npm, pip, github-actions)");
-  const notAnEcosystem = Object.keys(parsed).find((key) => !ECOSYSTEMS.includes(key as DependabotEcosystem));
-  if (notAnEcosystem !== undefined) return refuse(`has the key "${notAnEcosystem}", which is not an ecosystem (npm, pip, github-actions)`);
-  return Object.fromEntries(Object.entries(parsed).map(([ecosystem, value]) => [ecosystem, ecosystemExtras(ecosystem as DependabotEcosystem, value)]));
+  if (!isRecord(parsed)) return refuse("must be an object keyed by ecosystem (npm, pip, github-actions), with an optional owner");
+  const notAnEcosystem = Object.keys(parsed).find((key) => key !== OWNER_KEY && !ECOSYSTEMS.includes(key as DependabotEcosystem));
+  if (notAnEcosystem !== undefined) return refuse(`has the key "${notAnEcosystem}", which is not an ecosystem (npm, pip, github-actions) or owner`);
+  const { [OWNER_KEY]: owner, ...ecosystems } = parsed;
+  return {
+    ...Object.fromEntries(Object.entries(ecosystems).map(([ecosystem, value]) => [ecosystem, ecosystemExtras(ecosystem as DependabotEcosystem, value)])),
+    ...(OWNER_KEY in parsed ? { owner: ownerOf(owner) } : {}),
+  };
 }
 
 type Ignored = { name: string; reason: string };
@@ -182,9 +205,9 @@ function onceEach(ignored: Ignored[]): Ignored[] {
   });
 }
 
-/** The ignore list in the order it is written: frozen, then the workspace's own (npm only: they are npm packages), then the repository's extras. */
+/** The ignore list in the order it is written: frozen (the toolchain's, then the repository's), the workspace's own (npm only: they are npm packages), then the repository's extras. */
 function ignoresFor(ecosystem: DependabotEcosystem, tree: LayoutTree, extras: DependabotExtras): Ignored[] {
-  const frozen: readonly FrozenPackage[] = ecosystem === "npm" ? FROZEN : [];
+  const frozen: readonly FrozenPackage[] = [...(ecosystem === "npm" ? FROZEN : []), ...(extras[ecosystem]?.frozen ?? [])];
   const linked = ecosystem === "npm" ? workspacePackageNames(tree).map((name) => ({ name, reason: "a workspace package: pnpm links it and `changeset version` owns its version" })) : [];
   const own = extras[ecosystem]?.ignore ?? [];
   return onceEach([...frozen.map(({ name, reason }) => ({ name, reason: `FROZEN: ${reason}` })), ...linked, ...own]);
@@ -324,7 +347,7 @@ function driftOf({ root, file, generated }: { root: string; file: string; genera
 
 /** What is wrong with the approval's policies and the other workflows, one line each; they are hand-written, so there is no `--write` for them. */
 const approvalFailures = (root: string): string[] =>
-  autoProblems(readAutoFiles(root)).map(({ file, message }) => `dependabot-config: FAIL ${file}: ${message}`);
+  autoProblems(readAutoFiles(root), { owner: extrasOf(readTree(root)).owner }).map(({ file, message }) => `dependabot-config: FAIL ${file}: ${message}`);
 
 /**
  * Whether the committed files are exactly the generated ones (`dependabot.yml` and `dependabot-auto.yml`; a missing file is drift), and whether the

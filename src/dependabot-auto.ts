@@ -18,7 +18,7 @@
  * EVERY JOB RUNS ON `workflow_run`, NEVER `pull_request_target` (A11-534). Since 2026-12-04 GitHub refuses to start `pull_request_target` on a
  * public repository unless an Actions policy allows it, and every such run ended `startup_failure` with no job. `workflow_run` runs `main`'s copy
  * of this file, presents the `ref:refs/heads/main` subject, and carries the triggering `ci` run's actor, so a `ci` run Dependabot started
- * mints as dependabot[bot] (measured on a11ign/agent-org run 47400743809: `actor` dependabot[bot], id 49699333).
+ * mints as dependabot[bot] (measured on Actions run 47400743809: `actor` dependabot[bot], id 49699333).
  *
  * THE APPROVAL IDENTITY CAN APPROVE NOTHING ELSE, BY TWO WALLS. The policy `dependabot-approve.sts.yaml` mints only for a run of `main`'s copy of
  * `dependabot-auto.yml` triggered by dependabot[bot] (its `actor_id`), so no branch's copy and no other actor can hold the token. And the
@@ -43,14 +43,15 @@ export const AUTO_ARM_FILE = ".github/workflows/auto-arm.yml";
 /** dependabot[bot]'s account id, read from the `user.id` of a Dependabot pull request (a11ign/a11ign#5709). Octo STS pins the approval to it. */
 export const DEPENDABOT_ACTOR_ID = "49699333";
 /**
- * The organisations whose repositories take these policies, each with its immutable id as it appears in an OIDC `sub`. A `sub` written with a login
- * that is not here, or with another id beside a login that is, is refused. hey-proxie holds atomaut, the tool transferred from a11ign/agent-org.
+ * The owner a repository pins its policies to: its login and its immutable id, as they appear in an OIDC `sub`. A repository says it in the `owner`
+ * key of `.github/dependabot-extra.json`; when it does, a `sub` that names another login, or another id beside that login, is refused. When it says
+ * nothing, the owner is read from the policies themselves, and the two must agree.
  */
-export const OWNER_IDS: Readonly<Record<string, string>> = { a11ign: "320310787", "hey-proxie": "365637711" };
-/** The a11ign organisation's immutable id, as it appears in an OIDC `sub`. */
-export const OWNER_ID = OWNER_IDS.a11ign;
+export type PolicyOwner = { login: string; id: string };
+/** What `verifyPolicies` and `autoProblems` take besides the files. */
+export type PolicyOptions = { owner?: PolicyOwner };
 
-// Pinned by SHA, as every a11ign workflow pins an action it cannot review.
+// Pinned by SHA, as every workflow here pins an action it cannot review.
 const OCTO_STS = "octo-sts/action@f603d3be9d8dd9871a265776e625a27b00effe05 # v1.1.1";
 
 const HEADER = [
@@ -296,7 +297,7 @@ const fieldProblem = (file: string, field: string, found: string | undefined, wa
 const OWNED_SUBJECT = /^repo:([\w-]+)@(\d+)\/([\w.-]+)@(\d+)(:.*)$/;
 
 /** The subject: which key holds it, the owner and its id, and the tail. The repository it names, as `owner/name`, is the one the claims are checked against. */
-function subjectProblems(kind: PolicyKind, policy: Policy): { repo: string; problems: AutoProblem[] } {
+function subjectProblems(kind: PolicyKind, policy: Policy, owner: PolicyOwner | undefined): { repo: string; problems: AutoProblem[] } {
   const { file, subjectKey } = kind;
   const other = subjectKey === "subject" ? "subject_pattern" : "subject";
   const subject = policy.top[subjectKey];
@@ -305,14 +306,14 @@ function subjectProblems(kind: PolicyKind, policy: Policy): { repo: string; prob
   const unknown = Object.keys(policy.top).filter((key) => ![subjectKey, "issuer", other].includes(key)).map((key) => ({ file, message: `has the key ${key}, which this policy does not take` }));
   if (named === null) {
     const shown = subject === undefined ? "missing" : JSON.stringify(subject);
-    return { repo: "a11ign/<repo>", problems: [...misplaced, ...unknown, { file, message: `${subjectKey} is ${shown}, expected repo:a11ign@${OWNER_ID}/<repo>@<repository id>${kind.subjectTail}` }] };
+    const wantedOwner = owner === undefined ? "<owner>@<owner id>" : `${owner.login}@${owner.id}`;
+    return { repo: "<owner>/<repo>", problems: [...misplaced, ...unknown, { file, message: `${subjectKey} is ${shown}, expected repo:${wantedOwner}/<repo>@<repository id>${kind.subjectTail}` }] };
   }
   const [, login, id, name, , tail] = named;
-  const wantedId = OWNER_IDS[login];
-  const owner = wantedId === undefined
-    ? [{ file, message: `subject owner is ${JSON.stringify(login)}, expected one of ${Object.keys(OWNER_IDS).join(", ")}` }]
-    : fieldProblem(file, "subject owner id", id, wantedId);
-  return { repo: `${login}/${name}`, problems: [...misplaced, ...unknown, ...owner, ...fieldProblem(file, `${subjectKey} tail`, tail, kind.subjectTail)] };
+  const pinned = owner === undefined ? [] : login === owner.login
+    ? fieldProblem(file, "subject owner id", id, owner.id)
+    : [{ file, message: `subject owner is ${JSON.stringify(login)}, expected ${JSON.stringify(owner.login)}` }];
+  return { repo: `${login}/${name}`, problems: [...misplaced, ...unknown, ...pinned, ...fieldProblem(file, `${subjectKey} tail`, tail, kind.subjectTail)] };
 }
 
 /** The claims: main's copy of this workflow, the event, and for the approving policy dependabot[bot]'s id and login; no claim this policy does not take. */
@@ -331,9 +332,9 @@ function claimProblems(kind: PolicyKind, claims: Record<string, string>, repo: s
 }
 
 /** What is wrong with one policy, by field. `[]` is a policy that binds what it must. */
-function policyProblems(kind: PolicyKind, text: string | undefined): AutoProblem[] {
+function policyProblems(kind: PolicyKind, text: string | undefined, owner: PolicyOwner | undefined): AutoProblem[] {
   const { file } = kind;
-  if (text === undefined) return [{ file, message: `does not exist. Write it with the repository's id (\`gh api repos/a11ign/<repo> --jq .id\`); the README's "Dependency updates" section shows it` }];
+  if (text === undefined) return [{ file, message: `does not exist. Write it with the repository's id (\`gh api repos/<owner>/<repo> --jq .id\`); the README's "Dependency updates" section shows it` }];
   let policy: Policy;
   try {
     policy = parsePolicy(text);
@@ -341,7 +342,7 @@ function policyProblems(kind: PolicyKind, text: string | undefined): AutoProblem
     if (cause instanceof PolicyUnreadable) return [{ file, message: cause.message }];
     throw cause;
   }
-  const { repo, problems } = subjectProblems(kind, policy);
+  const { repo, problems } = subjectProblems(kind, policy, owner);
   const permissions = policy.maps.permissions ?? {};
   return [
     ...fieldProblem(file, "issuer", policy.top.issuer, ISSUER),
@@ -351,19 +352,27 @@ function policyProblems(kind: PolicyKind, text: string | undefined): AutoProblem
   ];
 }
 
-/** The repository the two policies name must be one: a subject for one repository beside a workflow ref for another would never mint. */
+/**
+ * The repository the two policies name must be one, with the same owner id and repository id: a subject for one repository beside a workflow ref for
+ * another would never mint. Every part is read from the policies, so it holds with no `owner` key too.
+ */
 function sameRepositoryProblems(files: AutoFiles): AutoProblem[] {
-  const named = [APPROVE_POLICY_FILE, GUARD_POLICY_FILE].map((file) => /repo:([\w-]+)@\d+\/([\w.-]+)@/.exec(files[file] ?? ""));
-  const sameOwner = named[0]?.[1] === named[1]?.[1];
-  const [approve, guard] = named.map((match) => match === null ? undefined : sameOwner ? match[2] : `${match[1]}/${match[2]}`);
-  return approve !== undefined && guard !== undefined && approve !== guard
-    ? [{ file: GUARD_POLICY_FILE, message: `names the repository ${guard}, but ${APPROVE_POLICY_FILE} names ${approve}` }]
-    : [];
+  const [approve, guard] = [APPROVE_POLICY_FILE, GUARD_POLICY_FILE].map((file) => /repo:([\w-]+)@(\d+)\/([\w.-]+)@(\d+)/.exec(files[file] ?? ""));
+  if (!approve || !guard) return [];
+  const sameOwner = approve[1] === guard[1];
+  const shown = (match: RegExpExecArray): string => (sameOwner ? match[3] : `${match[1]}/${match[3]}`);
+  if (!sameOwner || approve[3] !== guard[3]) {
+    return [{ file: GUARD_POLICY_FILE, message: `names the repository ${shown(guard)}, but ${APPROVE_POLICY_FILE} names ${shown(approve)}` }];
+  }
+  const ids = (match: RegExpExecArray): string => `repo:${match[1]}@${match[2]}/${match[3]}@${match[4]}`;
+  return approve[2] === guard[2] && approve[4] === guard[4]
+    ? []
+    : [{ file: GUARD_POLICY_FILE, message: `names ${ids(guard)}, but ${APPROVE_POLICY_FILE} names ${ids(approve)}: the owner id and the repository id must match` }];
 }
 
 /** What `--check` says about the two policies. */
-export function verifyPolicies(files: AutoFiles): AutoProblem[] {
-  return [...policyProblems(APPROVE, files[APPROVE_POLICY_FILE]), ...policyProblems(GUARD, files[GUARD_POLICY_FILE]), ...sameRepositoryProblems(files)];
+export function verifyPolicies(files: AutoFiles, { owner }: PolicyOptions = {}): AutoProblem[] {
+  return [...policyProblems(APPROVE, files[APPROVE_POLICY_FILE], owner), ...policyProblems(GUARD, files[GUARD_POLICY_FILE], owner), ...sameRepositoryProblems(files)];
 }
 
 // ---- no other workflow approves ----------------------------------------------------------------------------------------------------------
@@ -394,8 +403,8 @@ export function armProblems(files: AutoFiles): AutoProblem[] {
 }
 
 /** Everything `--check` reads about the approval besides the generated workflow itself. */
-export function autoProblems(files: AutoFiles): AutoProblem[] {
-  return [...verifyPolicies(files), ...findOtherApprovers(files), ...armProblems(files)];
+export function autoProblems(files: AutoFiles, options: PolicyOptions = {}): AutoProblem[] {
+  return [...verifyPolicies(files, options), ...findOtherApprovers(files), ...armProblems(files)];
 }
 
 /** The files `autoProblems` reads, from disk: the policies, `auto-arm.yml` and each workflow. */
