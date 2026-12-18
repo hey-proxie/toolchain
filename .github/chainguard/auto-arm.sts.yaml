@@ -21,9 +21,9 @@
 #
 # `sub` carries IMMUTABLE ids (`repo:<owner>@<id>/<repo>@<id>`), so `repo:a11ign/toolchain:...` never matches.
 issuer: https://token.actions.githubusercontent.com
-subject_pattern: repo:a11ign@320310787/toolchain@1405342348:ref:refs/heads/main
+subject_pattern: repo:hey-proxie@365637711/toolchain@1405342348:ref:refs/heads/main
 claim_pattern:
-  job_workflow_ref: a11ign/toolchain/\.github/workflows/auto-arm\.yml@refs/heads/main
+  job_workflow_ref: hey-proxie/toolchain/\.github/workflows/auto-arm\.yml@refs/heads/main
   event_name: push|workflow_dispatch
 permissions:
   pull_requests: write

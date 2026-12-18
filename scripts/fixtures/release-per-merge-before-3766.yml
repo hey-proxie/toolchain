@@ -11,7 +11,7 @@
 #       needs: [<the caller's own guards>]        # WHAT a repository checks before it publishes is the caller's, never this file's
 #       permissions: { contents: write, checks: read, id-token: write }    # a called workflow can only keep or reduce these
 #       concurrency: { group: release, cancel-in-progress: false }
-#       uses: a11ign/toolchain/.github/workflows/release-per-merge.yml@<full sha>
+#       uses: hey-proxie/toolchain/.github/workflows/release-per-merge.yml@<full sha>
 #       with: { kind: npm, gate-check: gate }
 #
 # THE ORDER, AND WHY EACH JOB HOLDS WHAT IT HOLDS:

@@ -9,7 +9,7 @@
 #                      check to have SUCCEEDED on this exact sha and never re-runs it
 #   access is public   the called workflow's `publish` job reads `.changeset/config.json` before it sends anything
 #   npm 11.5.1 or up   the same job installs it and refuses a lower one, because trusted publishing needs it
-# The file name below is the one npm's trusted-publisher entry for `@a11ign/toolchain` names (repository `a11ign/toolchain`, workflow
+# The file name below is the one npm's trusted-publisher entry for `@a11ign/toolchain` names (repository `hey-proxie/toolchain`, workflow
 # `release.yml`, environment `npm-publish`): the OIDC token names the CALLING file, so renaming this file breaks the publish.
 #
 # NO STORED REGISTRY TOKEN AND NO `A11IGN_BOT_TOKEN`: there is no pull request to open, so nothing here needs the bot. The publish
@@ -35,7 +35,7 @@ jobs:
     concurrency:
       group: release
       cancel-in-progress: false
-    uses: a11ign/toolchain/.github/workflows/release-per-merge.yml@1aa1808e3b9696625a911fe41840311fb987eeba
+    uses: hey-proxie/toolchain/.github/workflows/release-per-merge.yml@1aa1808e3b9696625a911fe41840311fb987eeba
     with:
       kind: npm
       gate-check: gate

@@ -27,8 +27,8 @@ const fullMatch = (pattern: string, value: string) => new RegExp(`^(?:${pattern}
 type Policy = { issuer: string; subject_pattern: string; claim_pattern: Record<string, string>; permissions: Record<string, string> };
 type Claims = { sub: string; job_workflow_ref: string; event_name: string };
 
-const REPOSITORY_SUB = "repo:a11ign@320310787/toolchain@1405342348";
-const WORKFLOW = "a11ign/toolchain/.github/workflows/auto-arm.yml";
+const REPOSITORY_SUB = "repo:hey-proxie@365637711/toolchain@1405342348";
+const WORKFLOW = "hey-proxie/toolchain/.github/workflows/auto-arm.yml";
 
 const policyText = read(".github/chainguard/auto-arm.sts.yaml");
 const POLICY = parseYaml(policyText) as Policy;
@@ -58,7 +58,7 @@ test("a11ign/a11ign#4199 (A11-536): the policy mints for the two runs of main's 
   for (const [label, claims] of accepted) assert.ok(mints(POLICY, claims), `${label} must mint`);
 
   const refused = [
-    ["another workflow in this repository", { sub: sub("ref:refs/heads/main"), job_workflow_ref: "a11ign/toolchain/.github/workflows/ci.yml@refs/heads/main", event_name: "push" }],
+    ["another workflow in this repository", { sub: sub("ref:refs/heads/main"), job_workflow_ref: "hey-proxie/toolchain/.github/workflows/ci.yml@refs/heads/main", event_name: "push" }],
     ["a dispatch on another branch", { sub: sub("ref:refs/heads/agent/x"), job_workflow_ref: `${WORKFLOW}@refs/heads/agent/x`, event_name: "workflow_dispatch" }],
     // THE GAP a11ign/a11ign#4287's REVIEW CLOSED: a branch's own copy of the file must not mint, whatever its sub says.
     ["pull_request, the branch's copy of the file", { sub: sub("pull_request"), job_workflow_ref: `${WORKFLOW}@refs/pull/12/merge`, event_name: "pull_request" }],
@@ -72,10 +72,10 @@ test("a11ign/a11ign#4199 (A11-536): the policy mints for the two runs of main's 
     ["main's copy on a workflow_run", { sub: sub("ref:refs/heads/main"), job_workflow_ref: `${WORKFLOW}@refs/heads/main`, event_name: "workflow_run" }],
     ["main's copy on a pull_request_target that presented main's ref", { sub: sub("ref:refs/heads/main"), job_workflow_ref: `${WORKFLOW}@refs/heads/main`, event_name: "pull_request_target" }],
     ["a pull-request subject on main's copy, whatever the event", { sub: sub("pull_request"), job_workflow_ref: `${WORKFLOW}@refs/heads/main`, event_name: "push" }],
-    ["another repository's id", { sub: "repo:a11ign@320310787/other@1:ref:refs/heads/main", job_workflow_ref: `${WORKFLOW}@refs/heads/main`, event_name: "push" }],
-    ["the name-form subject, which never matches (a11ign/a11ign#4191)", { sub: "repo:a11ign/toolchain:ref:refs/heads/main", job_workflow_ref: `${WORKFLOW}@refs/heads/main`, event_name: "push" }],
+    ["another repository's id", { sub: "repo:hey-proxie@365637711/other@1:ref:refs/heads/main", job_workflow_ref: `${WORKFLOW}@refs/heads/main`, event_name: "push" }],
+    ["the name-form subject, which never matches (a11ign/a11ign#4191)", { sub: "repo:hey-proxie/toolchain:ref:refs/heads/main", job_workflow_ref: `${WORKFLOW}@refs/heads/main`, event_name: "push" }],
     ["a workflow file merely ending the same way", { sub: sub("ref:refs/heads/main"), job_workflow_ref: `${WORKFLOW}.evil@refs/heads/main`, event_name: "push" }],
-    ["a workflow file whose dot is any character (the dots are escaped)", { sub: sub("ref:refs/heads/main"), job_workflow_ref: "a11ign/toolchain/xgithub/workflows/auto-arm.yml@refs/heads/main", event_name: "push" }],
+    ["a workflow file whose dot is any character (the dots are escaped)", { sub: sub("ref:refs/heads/main"), job_workflow_ref: "hey-proxie/toolchain/xgithub/workflows/auto-arm.yml@refs/heads/main", event_name: "push" }],
   ] as const;
   for (const [label, claims] of refused) assert.ok(!mints(POLICY, claims), `${label} must NOT mint`);
 });
