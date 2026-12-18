@@ -1,7 +1,7 @@
 /** `productHome` reads the product's homepage from a manifest the caller may name, and from the root `package.json` when it does not. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PRODUCT_HOME_SOURCE, productHome } from "./product-home.ts";
@@ -36,4 +36,10 @@ test("a manifest with no homepage gives null, never a fallback", () => {
     writeFileSync(join(root, "packages", "cli", "package.json"), JSON.stringify({ name: "example" }));
     assert.equal(productHome(root, { manifest: "packages/cli/package.json" }), null);
   });
+});
+
+test("with no arguments the root is the package's own, two levels above src/lib (or dist/lib), and its package.json is read", () => {
+  const own = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")) as { homepage?: string };
+  assert.equal(productHome(), own.homepage ?? null);
+  assert.equal(typeof productHome(), "string", "positive control: this package states a homepage");
 });
