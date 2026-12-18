@@ -154,6 +154,7 @@
     "dist",
     "tsconfig.base.json",
     "README.md",
+    "MIGRATION.md",
     "LICENSE"
   ],
   "sideEffects": false,

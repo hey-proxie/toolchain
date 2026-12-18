@@ -15,6 +15,7 @@ const listing = (paths: string[], before = "") => `${before}${JSON.stringify([{ 
 
 const SHIPPED_BY_0_1_6 = ["LICENSE", "README.md", "package.json", "tsconfig.base.json"];
 const COMPLETE = [...SHIPPED_BY_0_1_6, ...promisedPaths(manifest), "dist/an-internal-chunk.mjs"];
+const PROMISED_AND_SHIPPED_BY_0_1_6 = promisedPaths(manifest).filter((path) => SHIPPED_BY_0_1_6.includes(path));
 
 test("the promised paths are read off the manifest, types and bin included", () => {
   const promised = promisedPaths(manifest);
@@ -37,7 +38,8 @@ test("a tarball missing dist/rstest-config.mjs is REFUSED, and names it", () => 
 test("a tarball with only the 4 files of 0.1.6 is REFUSED, dist/layout-check.mjs among the paths it names", () => {
   const refused = packRefusals(listing(SHIPPED_BY_0_1_6), manifest);
   assert.ok(refused.includes("the tarball is missing dist/layout-check.mjs, which package.json points at"));
-  assert.equal(refused.length, promisedPaths(manifest).length - 1, "every promised path but tsconfig.base.json, which 0.1.6 did ship");
+  assert.equal(refused.length, promisedPaths(manifest).length - PROMISED_AND_SHIPPED_BY_0_1_6.length, "every promised path but the ones 0.1.6 did ship");
+  assert.ok(refused.includes("the tarball is missing MIGRATION.md, which package.json points at"), "a document of `files` is promised too");
 });
 
 test("a tarball missing only the bin is REFUSED", () => {
@@ -73,7 +75,7 @@ test("a listing that a prepack build printed before is read, accepted when whole
   const build = "> @hey-proxie/toolchain@0.1.7 prepack\n> rslib build\n\n  ready   built in 1.20 s\n[note] not a listing\n";
   assert.deepEqual(listedPaths(listing(COMPLETE, build)), COMPLETE);
   assert.deepEqual(packRefusals(listing(COMPLETE, build), manifest), []);
-  assert.equal(packRefusals(listing(SHIPPED_BY_0_1_6, build), manifest).length, promisedPaths(manifest).length - 1);
+  assert.equal(packRefusals(listing(SHIPPED_BY_0_1_6, build), manifest).length, promisedPaths(manifest).length - PROMISED_AND_SHIPPED_BY_0_1_6.length);
 });
 
 test("package.json packs a built dist: a prepack that runs the build", () => {
