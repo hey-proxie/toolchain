@@ -207,7 +207,7 @@
   "devDependencies": {
     "@changesets/cli": "3.1.0",
     "@eslint/js": "^10.0.1",
-    "@rslib/core": "1.1.1",
+    "@rslib/core": "1.1.2",
     "@rstest/core": "0.12.6",
     "@rstest/coverage-v8": "0.12.6",
     "@types/node": "^26.6.4",
