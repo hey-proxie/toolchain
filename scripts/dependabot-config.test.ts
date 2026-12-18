@@ -22,7 +22,7 @@ test("this repository's approving policy pins dependabot[bot] and main's dependa
   assert.deepEqual(verifyPolicies(files), []);
   const approve = files[APPROVE_POLICY_FILE];
   assert.match(approve, /^ {2}actor_id: "49699333"$/m);
-  assert.match(approve, /^ {2}job_workflow_ref: a11ign\/toolchain\/\\\.github\/workflows\/dependabot-auto\\\.yml@refs\/heads\/main$/m);
+  assert.match(approve, /^ {2}job_workflow_ref: hey-proxie\/toolchain\/\\\.github\/workflows\/dependabot-auto\\\.yml@refs\/heads\/main$/m);
   assert.match(approve, /^subject: repo:a11ign@320310787\/toolchain@1405342348:ref:refs\/heads\/main$/m);
   assert.match(approve, /^ {2}event_name: workflow_run$/m, "workflow_run, not pull_request_target, which GitHub refuses to start here by default (A11-534)");
 });
