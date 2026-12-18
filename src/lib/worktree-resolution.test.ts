@@ -1,5 +1,5 @@
 /**
- * #2181: a worktree whose `@a11ign/*` resolve somewhere else measures THAT checkout, and one command says so.
+ * #2181: a worktree whose `@example-org/*` resolve somewhere else measures THAT checkout, and one command says so.
  *
  * Measured 2026-09-23: 42 of 56 worktrees on the agent host read the PRIMARY's `packages/`, so
  * `npm run test:all` gave 7,253 passed at a head CI was failing. **The symlink was a cost-saving choice and
@@ -9,7 +9,7 @@
  * CONSTRUCTED TREES, real symlinks: the classifier's whole content is what `realpath` returns, so a
  * fake filesystem would test the string handling and leave the resolution untouched.
  *
- * FOUR TESTS STAYED IN a11ign/a11ign (#4585): the two `#3447` ones call `memberScopeLister`, `#2218 THE CALLER` runs a copy of
+ * FOUR TESTS STAYED IN THE SOURCE REPOSITORY (a11ign/a11ign#4585): the two `#3447` ones call `memberScopeLister`, `#2218 THE CALLER` runs a copy of
  * `assert-glob-not-empty.ts`, and `#2181 THE CALLER` spawns the `agent-org` CLI (on the agent host's PATH, not in CI), so they test the CALLER
  * and not this leaf. They move with the caller.
  */
@@ -34,13 +34,14 @@ function withScratch(body: (base: string) => void) {
 function checkout(base: string, name: string) {
   const root = join(base, name);
   mkdirSync(join(root, "packages", PACKAGE), { recursive: true });
+  writeFileSync(join(root, "package.json"), JSON.stringify({ name: "@example-org/root", private: true }));
   return root;
 }
 
-/** Make `tree/node_modules/@a11ign/agent-org` a symlink to `target`. */
+/** Make `tree/node_modules/@example-org/agent-org` a symlink to `target`. */
 function linkScope(tree: string, target: string) {
-  mkdirSync(join(tree, "node_modules", "@a11ign"), { recursive: true });
-  symlinkSync(target, join(tree, "node_modules", "@a11ign", PACKAGE));
+  mkdirSync(join(tree, "node_modules", "@example-org"), { recursive: true });
+  symlinkSync(target, join(tree, "node_modules", "@example-org", PACKAGE));
 }
 
 test("#2181 OWN PACKAGES: a tree linked to its own packages/ reads SAFE, and says a run measures this branch", () => {
@@ -53,21 +54,21 @@ test("#2181 OWN PACKAGES: a tree linked to its own packages/ reads SAFE, and say
   });
 });
 
-test("#2300 PNPM: an own-install tree links @a11ign/* by RELATIVE path into its own packages/ and reads SAFE", () => {
+test("#2300 PNPM: an own-install tree links @example-org/* by RELATIVE path into its own packages/ and reads SAFE", () => {
   // The layout `pnpm install --frozen-lockfile` writes (read off a real install: `evidence -> ../../packages/evidence`),
   // not the absolute link the other tests build. Paired with the same relative shape aimed OUTSIDE, because a
   // classifier that called every relative link safe would pass the first half and be the defect this file exists for.
   withScratch((base) => {
     const primary = checkout(base, "primary");
     const own = checkout(base, "wt-pnpm");
-    mkdirSync(join(own, "node_modules", "@a11ign"), { recursive: true });
-    symlinkSync(`../../packages/${PACKAGE}`, join(own, "node_modules", "@a11ign", PACKAGE));
+    mkdirSync(join(own, "node_modules", "@example-org"), { recursive: true });
+    symlinkSync(`../../packages/${PACKAGE}`, join(own, "node_modules", "@example-org", PACKAGE));
     assert.equal(worktreeResolution(own).kind, RESOLUTION.OWN_PACKAGES);
     assert.deepEqual(suiteStartVerdict(own, { env: {} }), { action: "proceed", line: null });
 
     const symlinked = checkout(base, "wt-symlinked");
-    mkdirSync(join(symlinked, "node_modules", "@a11ign"), { recursive: true });
-    symlinkSync(`../../../primary/packages/${PACKAGE}`, join(symlinked, "node_modules", "@a11ign", PACKAGE));
+    mkdirSync(join(symlinked, "node_modules", "@example-org"), { recursive: true });
+    symlinkSync(`../../../primary/packages/${PACKAGE}`, join(symlinked, "node_modules", "@example-org", PACKAGE));
     const control = worktreeResolution(symlinked);
     assert.equal(control.kind, RESOLUTION.OTHER_CHECKOUT, "control: a link into another checkout is still reported");
     assert.deepEqual(control.checkouts, [primary]);
@@ -106,7 +107,7 @@ test("#2181 OTHER CHECKOUT: a tree linked to another checkout's packages/ names 
 test("#2181 STALE COPY: a copy under the tree's own node_modules/ is NOT safe -- the wt-1315 shape", () => {
   withScratch((base) => {
     const tree = checkout(base, "wt-copy");
-    const copy = join(tree, "node_modules", "@a11ign", PACKAGE);
+    const copy = join(tree, "node_modules", "@example-org", PACKAGE);
     mkdirSync(copy, { recursive: true });
     writeFileSync(join(copy, "index.mjs"), "// frozen at install time\n");
     const result = worktreeResolution(tree);
@@ -120,7 +121,7 @@ test("#2181 STALE COPY: a copy under the tree's own node_modules/ is NOT safe --
 
 test("#2181: node_modules is asked BEFORE containment -- the order is the content of classifyResolvedPath", () => {
   // Both paths are under the worktree; only the `node_modules` question tells them apart.
-  assert.equal(classifyResolvedPath("/w", "/w/node_modules/@a11ign/x").kind, RESOLUTION.STALE_COPY);
+  assert.equal(classifyResolvedPath("/w", "/w/node_modules/@example-org/x").kind, RESOLUTION.STALE_COPY);
   assert.equal(classifyResolvedPath("/w", "/w/packages/x").kind, RESOLUTION.OWN_PACKAGES);
   // A sibling that shares the prefix is not inside it. The decoy sits AT the segment boundary, because a
   // bare startsWith is only fooled by `/w/packages-old`, not by a different worktree's longer name.
@@ -133,7 +134,7 @@ test("#2181: the MOST SEVERE kind wins, and a tree with no links is NOT called s
     const primary = checkout(base, "primary");
     const tree = checkout(base, "wt-mixed");
     linkScope(tree, join(tree, "packages", PACKAGE));
-    symlinkSync(join(primary, "packages", PACKAGE), join(tree, "node_modules", "@a11ign", "other"));
+    symlinkSync(join(primary, "packages", PACKAGE), join(tree, "node_modules", "@example-org", "other"));
     assert.equal(worktreeResolution(tree).kind, RESOLUTION.OTHER_CHECKOUT,
       "one lying package answers 'may I trust a suite run here'");
 
@@ -174,7 +175,7 @@ test("#2218 THE GREEN DIRECTION: a tree wired to another checkout REFUSES, and a
 test("#2218: a stale COPY refuses too -- inside the tree is not the tree's source", () => {
   withScratch((base) => {
     const tree = checkout(base, "wt-copy");
-    mkdirSync(join(tree, "node_modules", "@a11ign", PACKAGE), { recursive: true });
+    mkdirSync(join(tree, "node_modules", "@example-org", PACKAGE), { recursive: true });
     assert.equal(suiteStartVerdict(tree, { env: {} }).action, "refuse");
   });
 });
@@ -197,4 +198,25 @@ test("#2218: a tree with NOTHING linked proceeds -- the runner cannot start ther
   withScratch((base) => {
     assert.equal(suiteStartVerdict(checkout(base, "wt-fresh"), { env: {} }).action, "proceed");
   });
+});
+
+test("the scope is the root package.json's by default, the `scope` option instead, and a root with neither throws", () => {
+  withScratch((base) => {
+    const tree = checkout(base, "wt-scope");
+    linkScope(tree, join(tree, "packages", PACKAGE));
+    mkdirSync(join(tree, "node_modules", "@elsewhere"), { recursive: true });
+    symlinkSync(join(tree, "packages", PACKAGE), join(tree, "node_modules", "@elsewhere", "other"));
+    const own = worktreeResolution(tree);
+    assert.equal(own.scope, "@example-org");
+    assert.deepEqual(own.entries.map((entry) => entry.name), [PACKAGE], "only the root's scope is read");
+    assert.deepEqual(worktreeResolution(tree, { scope: "@elsewhere" }).entries.map((entry) => entry.name), ["other"]);
+    assert.match(resolutionLine(tree, worktreeResolution(tree, { scope: "@elsewhere" })), /1 @elsewhere\/\* resolve to this worktree's own/);
+    writeFileSync(join(tree, "package.json"), JSON.stringify({ name: "unscoped-root" }));
+    assert.throws(() => worktreeResolution(tree), /worktree-resolution needs `scope`: the root package.json name has none/);
+    assert.equal(worktreeResolution(tree, { scope: "@example-org" }).kind, RESOLUTION.OWN_PACKAGES);
+  });
+});
+
+test("the override variable is TOOLCHAIN_ALLOW_FOREIGN_RESOLUTION", () => {
+  assert.equal(OVERRIDE_ENV, "TOOLCHAIN_ALLOW_FOREIGN_RESOLUTION");
 });

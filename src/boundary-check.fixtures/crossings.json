@@ -3,6 +3,6 @@
   "src/a.ts": "import { other } from \"../../other-repo/src/other.ts\";\nexport const a = other;\n",
   "src/b.ts": "import { readFileSync } from \"node:fs\";\nimport { a } from \"./a.ts\";\nexport const b = [a, readFileSync];\n",
   "scripts/load.mjs": "const root = process.cwd();\nconst gate = await import(\"file://\" + process.env.AGENT_ORG_TOOL + \"/src/gate.ts\");\nexport { root, gate };\n",
-  "layers.json": "{\n  \"layers\": {\n    \"lab\": {\n      \"path\": \"packages/lab\",\n      \"remote\": \"https://github.com/a11ign/lab.git\"\n    }\n  }\n}\n",
+  "layers.json": "{\n  \"layers\": {\n    \"lab\": {\n      \"path\": \"packages/lab\",\n      \"remote\": \"https://github.com/example-org/lab.git\"\n    }\n  }\n}\n",
   ".gitignore": "node_modules\ndist\n"
 }

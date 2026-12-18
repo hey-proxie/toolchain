@@ -1,5 +1,5 @@
 {
- "repository": "a11ign/screenreader-fleet",
+ "repository": "example-org/screenreader-fleet",
  "commit": "ed16dd26043e46ea3c2a0cda6b2f233ea08d439e",
  "reading": "git ls-tree -r --name-only <commit>: every path, content kept only for package.json (trimmed to name, private, version, workspaces), pnpm-workspace.yaml and lerna.json. The tree listing, not the code.",
  "tree": {
@@ -26,7 +26,7 @@
   "packages/worker-fleet/LICENSE": "",
   "packages/worker-fleet/README.md": "",
   "packages/worker-fleet/isolation-smoke.mjs": "",
-  "packages/worker-fleet/package.json": "{\"name\":\"@a11ign/screenreader-fleet\",\"version\":\"0.1.0\"}",
+  "packages/worker-fleet/package.json": "{\"name\":\"@example-org/screenreader-fleet\",\"version\":\"0.1.0\"}",
   "packages/worker-fleet/rslib.config.mjs": "",
   "packages/worker-fleet/src/built-package.test.ts": "",
   "packages/worker-fleet/src/capture-async.test.ts": "",

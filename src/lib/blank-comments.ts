@@ -1,11 +1,11 @@
 /**
- * TAKEN FROM agent-org's `src/lib/blank-comments.ts` (HEY-81, HEY-88, HEY-99; a11ign/toolchain A11-615). Its copy there is the tick's own, which runs before any install.
+ * TAKEN FROM agent-org's `src/lib/blank-comments.ts` (HEY-81, HEY-88, HEY-99; A11-615). Its copy there is the tick's own, which runs before any install.
  *
  * module: comments blanked to spaces by a scanner that reads strings, template literals and regex literals (HEY-81)
  *
  * A `/*` or a `//` inside a literal is not a comment. A stripper that cannot tell blanks the code after it, and a guard that reads through it passes on a file it never fully read: one string
  * holding `/*` blanked 190 lines of a test. A regex that skips strings only fails the other way round: a backtick inside a regex literal opens a template literal that was never written, and
- * every real comment up to the next backtick stays. So the previous token decides whether a `/` begins a regex literal: the rule of `@a11ign/toolchain/lib/source-text`'s tokenizer, with TypeScript's `!`, JSX's `</`, the `)` of a control statement's head and a block's `}` read as well.
+ * every real comment up to the next backtick stays. So the previous token decides whether a `/` begins a regex literal: the rule of `@example-org/toolchain/lib/source-text`'s tokenizer, with TypeScript's `!`, JSX's `</`, the `)` of a control statement's head and a block's `}` read as well.
  *
  * WHY `local-import-closure.ts` READS THROUGH THIS MODULE (A11-615): its `localImports` and `importedNamesFor` blanked comments with `stripComments`, one regex that cannot tell a string from code. A `/*` inside a string
  * (`const glob = "agent/*";`) opened a "comment" that ran to the next real block-comment closer, so every import between them was blanked and the walk reported a closure that was too small. `stripComments` keeps its regex and its export:

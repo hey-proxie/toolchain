@@ -30,7 +30,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, appendFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { changedFiles } from "./changed-files.ts";
-// RELATIVE, NOT `@a11ign/screenreader-fleet/cli-flags` — every other root script uses the package
+// RELATIVE, NOT `@example-org/screenreader-fleet/cli-flags` — every other root script uses the package
 // specifier, and every other root script runs after `npm run build`. This one gates whether ANYTHING
 // else in the workflow builds at all, so it cannot depend on a build having already happened; the file
 // itself is plain JS with no TypeScript syntax, so importing straight from `src` costs nothing.
@@ -184,7 +184,7 @@ export function reachesPacked(packed: Set<string>, candidates: string[]): boolea
 }
 
 /**
- * #4136: THE SAME GLOB THE SHARED `changeset-required` CHECK USES (a11ign/toolchain, `scripts/changeset-required.mjs`, #4127): a test is not
+ * #4136: THE SAME GLOB THE SHARED `changeset-required` CHECK USES (this toolchain's `scripts/changeset-required.mjs`, #4127): a test is not
  * shipped, so a test-only change releases nothing. One definition of "does this path count", not a second one that differs silently.
  */
 const TEST_FILE = /\.(test|spec)\.[^/]*$/;
@@ -209,7 +209,7 @@ const NO_RELEASE_PLACEHOLDER = "<reason>";
 
 /**
  * #4136: `no-release: <reason>` in a pull request body says nothing should ship, and settles a refusal here exactly as it does in the shared
- * check (`noReleaseReason` in a11ign/toolchain's `scripts/changeset-required.mjs`): the first such line with a non-empty reason that is not the
+ * check (`noReleaseReason` in this toolchain's `scripts/changeset-required.mjs`): the first such line with a non-empty reason that is not the
  * template's own `<reason>` placeholder. Two vocabularies would be two rules, so `ci-changed.test.ts` pins the cases that parser pins.
  * @param {string} body
  * @returns {string | null} the reason, or null when no line carries one

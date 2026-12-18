@@ -8,7 +8,7 @@
  * WHAT IS READ. Every `REFUSED` string in `package.json` scripts, and in `.github/workflows/release.yml` every line carrying `REFUSED` or `::error`:
  * the text after the marker to the end of the string (or line) is the refusal. A bare `#<n>` in it is the owner the refusal sends a reader to.
  *
- * A QUALIFIED `owner/repo#<n>` IS AN OWNER IN THAT REPOSITORY: `a11ign/lab`'s `gate:core-held` names `a11ign/a11ign#5179`, and a reader that saw only
+ * A QUALIFIED `owner/repo#<n>` IS AN OWNER IN THAT REPOSITORY: `example-org/lab`'s `gate:core-held` names `example-org/core#5179`, and a reader that saw only
  * a bare `#n` would have passed the very string this row was filed for. A `path/to/file.md#12` reads the same way and comes back `CANNOT_TELL`:
  * a loud false red on a path fragment, which is the direction to be wrong in.
  *
@@ -19,7 +19,7 @@
  * ONE VERDICT PER OWNER, and only `OPEN` passes. An issue that could not be read is `CANNOT_TELL`, never open (absence is not proof): the reader takes
  * the state through `readState`, so a test drives it on fixtures and the live read is `readIssueState`, which the caller runs with its own repository.
  *
- * PUBLISHED from `@a11ign/toolchain` (a11ign/agent-org#1415, decision (a) of #5361), so the core and `a11ign/lab` import it rather than keep copies.
+ * PUBLISHED from `@example-org/toolchain` (example-org/agent-org#1415, decision (a) of #5361), so the core and `example-org/lab` import it rather than keep copies.
  * A tool names no project (ADR 0045 rule 4): nothing here assumes a repository. The caller passes its own to `readIssueState`, and a bare `#n`
  * in a refusal means that repository.
  */

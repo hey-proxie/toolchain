@@ -1,9 +1,9 @@
-// ESLint flat config — the MECHANICAL half of the Clean Code limits, the same as a11ign/a11ign's `eslint.config.js` and
-// screenreader-worker's (a11ign/a11ign#3578).
+// ESLint flat config — the MECHANICAL half of the Clean Code limits, the same as the source repository's `eslint.config.js` and
+// its sibling's (a11ign/a11ign#3578).
 //
-// Errors block CI. The five limits below are a11ign/a11ign's, at the same values; what is NOT carried over, and why:
+// Errors block CI. The five limits below are the source repository's, at the same values; what is NOT carried over, and why:
 //   - the four `local/*` rules (`bounded-window-reads`, `uncontrolled-emptiness`, `git-spawn-scrubbed`,
-//     `max-physical-lines-per-function`) import a11ign/a11ign's own guard modules, and the first three police that
+//     `max-physical-lines-per-function`) import that repository's own guard modules, and the first three police that
 //     repository's tree (merge-queue rollup reads, its test corpus, its git spawns), none of which exists here.
 //   - `no-magic-numbers` is a non-blocking warning there, so it would gate nothing here either.
 import js from "@eslint/js";

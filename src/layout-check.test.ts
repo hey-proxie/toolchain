@@ -34,32 +34,32 @@ const published = (name: string) => manifest({ name, version: "1.0.0" });
 const privateRoot = manifest({ name: "x-root", private: true });
 
 test("a workspace of one package fails, naming workspace-of-one and the workspace file", () => {
-  const viaPnpm = { "package.json": privateRoot, "pnpm-workspace.yaml": pnpm("packages/*"), "packages/foo/package.json": published("@a11ign/foo") };
+  const viaPnpm = { "package.json": privateRoot, "pnpm-workspace.yaml": pnpm("packages/*"), "packages/foo/package.json": published("@example-org/foo") };
   assert.deepEqual(reported(viaPnpm), ["workspace-of-one pnpm-workspace.yaml"]);
-  const viaField = { "package.json": manifest({ name: "x-root", private: true, workspaces: ["packages/*"] }), "packages/foo/package.json": published("@a11ign/foo") };
+  const viaField = { "package.json": manifest({ name: "x-root", private: true, workspaces: ["packages/*"] }), "packages/foo/package.json": published("@example-org/foo") };
   assert.deepEqual(reported(viaField), ["workspace-of-one package.json"]);
   const viaObjectField = { ...viaField, "package.json": manifest({ name: "x-root", private: true, workspaces: { packages: ["packages/*"] } }) };
   assert.deepEqual(reported(viaObjectField), ["workspace-of-one package.json"]);
 });
 
 test("a workspace of one package fails when the file names the root: the root is counted", () => {
-  const rootAndOne = { "package.json": published("@a11ign/foo"), "pnpm-workspace.yaml": pnpm(".", "packages/*"), "packages/foo-extra/package.json": published("@a11ign/foo-extra") };
+  const rootAndOne = { "package.json": published("@example-org/foo"), "pnpm-workspace.yaml": pnpm(".", "packages/*"), "packages/foo-extra/package.json": published("@example-org/foo-extra") };
   assert.deepEqual(reported(rootAndOne), [], "positive control: the root and one published member are TWO packages, which is multi-package");
-  const onlyRoot = { "package.json": published("@a11ign/foo"), "pnpm-workspace.yaml": pnpm(".") };
+  const onlyRoot = { "package.json": published("@example-org/foo"), "pnpm-workspace.yaml": pnpm(".") };
   assert.deepEqual(reported(onlyRoot), ["workspace-of-one pnpm-workspace.yaml"]);
 });
 
 test("a workspace of one package fails when the other members publish nothing (ADR 0043: a private member does not count)", () => {
   const withPrivate = {
-    "package.json": published("@a11ign/foo"), "pnpm-workspace.yaml": pnpm(".", "packages/*"),
-    "packages/speech/package.json": manifest({ name: "@a11ign/speech", private: true }),
+    "package.json": published("@example-org/foo"), "pnpm-workspace.yaml": pnpm(".", "packages/*"),
+    "packages/speech/package.json": manifest({ name: "@example-org/speech", private: true }),
   };
   assert.deepEqual(reported(withPrivate), ["workspace-of-one pnpm-workspace.yaml"]);
-  assert.match(checkLayoutTree(withPrivate).message, /publishes one package, @a11ign\/foo, beside members that publish nothing/);
+  assert.match(checkLayoutTree(withPrivate).message, /publishes one package, @example-org\/foo, beside members that publish nothing/);
 });
 
 test("CONTROL: a workspace of two published packages is multi-package and passes, with or without a private shell root", () => {
-  const members = { "packages/a/package.json": published("@a11ign/a"), "packages/b/package.json": published("@a11ign/b") };
+  const members = { "packages/a/package.json": published("@example-org/a"), "packages/b/package.json": published("@example-org/b") };
   assert.deepEqual(reported({ "package.json": privateRoot, "pnpm-workspace.yaml": pnpm("packages/*"), ...members }), []);
   assert.deepEqual(reported({ "package.json": manifest({ name: "x-workspace", private: true }), "pnpm-workspace.yaml": pnpm("packages/*"), ...members }), []);
 });
@@ -67,35 +67,35 @@ test("CONTROL: a workspace of two published packages is multi-package and passes
 test("a package directory not named for its package fails, naming directory-name and the directory", () => {
   const tree = {
     "package.json": privateRoot, "pnpm-workspace.yaml": pnpm("packages/*"),
-    "packages/pdf/package.json": published("@a11ign/documents"), "packages/other/package.json": published("@a11ign/other"),
+    "packages/pdf/package.json": published("@example-org/documents"), "packages/other/package.json": published("@example-org/other"),
   };
   assert.deepEqual(reported(tree), ["directory-name packages/pdf"]);
-  assert.match(checkLayoutTree(tree).message, /packages\/pdf holds @a11ign\/documents, so its directory should be named "documents"/);
+  assert.match(checkLayoutTree(tree).message, /packages\/pdf holds @example-org\/documents, so its directory should be named "documents"/);
 });
 
 test("CONTROL: directories named for their packages pass, scoped or not; a directory with no workspace around it is not a package directory", () => {
   const tree = {
     "package.json": privateRoot, "pnpm-workspace.yaml": pnpm("packages/*"),
-    "packages/documents/package.json": published("@a11ign/documents"), "packages/plain/package.json": published("plain"),
-    "docs/examples/odd-name/package.json": published("@a11ign/unrelated"),
+    "packages/documents/package.json": published("@example-org/documents"), "packages/plain/package.json": published("plain"),
+    "docs/examples/odd-name/package.json": published("@example-org/unrelated"),
   };
   assert.deepEqual(reported(tree), []);
 });
 
 test("a second README for one package fails, naming second-readme and the package's README", () => {
   const tree = {
-    "package.json": published("@a11ign/foo"), "README.md": "# foo", "pnpm-workspace.yaml": pnpm("packages/*"),
-    "packages/foo/package.json": published("@a11ign/foo"), "packages/foo/README.md": "# foo", "packages/bar/package.json": published("@a11ign/bar"),
+    "package.json": published("@example-org/foo"), "README.md": "# foo", "pnpm-workspace.yaml": pnpm("packages/*"),
+    "packages/foo/package.json": published("@example-org/foo"), "packages/foo/README.md": "# foo", "packages/bar/package.json": published("@example-org/bar"),
   };
   assert.deepEqual(reported(tree), ["second-readme packages/foo/README.md"]);
 });
 
 test("CONTROL: a README inside a SUBDIRECTORY documents a part and is not a second README", () => {
-  const flat = { "package.json": published("@a11ign/foo"), "README.md": "# foo", "src/provisioning/README.md": "# a part", ".changeset/README.md": "# changesets" };
+  const flat = { "package.json": published("@example-org/foo"), "README.md": "# foo", "src/provisioning/README.md": "# a part", ".changeset/README.md": "# changesets" };
   assert.deepEqual(reported(flat), []);
   const nested = {
-    "package.json": published("@a11ign/foo"), "README.md": "# foo", "pnpm-workspace.yaml": pnpm("packages/*"),
-    "packages/foo/package.json": published("@a11ign/foo"), "packages/foo/src/provisioning/README.md": "# a part", "packages/bar/package.json": published("@a11ign/bar"),
+    "package.json": published("@example-org/foo"), "README.md": "# foo", "pnpm-workspace.yaml": pnpm("packages/*"),
+    "packages/foo/package.json": published("@example-org/foo"), "packages/foo/src/provisioning/README.md": "# a part", "packages/bar/package.json": published("@example-org/bar"),
   };
   assert.deepEqual(reported(nested), []);
 });
@@ -103,25 +103,25 @@ test("CONTROL: a README inside a SUBDIRECTORY documents a part and is not a seco
 test("CONTROL: a root README beside a README for a DIFFERENT package passes (each package of a multi-package repository has its own)", () => {
   const tree = {
     "package.json": manifest({ name: "x-workspace", private: true }), "README.md": "# the repository", "pnpm-workspace.yaml": pnpm("packages/*"),
-    "packages/a/package.json": published("@a11ign/a"), "packages/a/README.md": "# a",
-    "packages/b/package.json": published("@a11ign/b"), "packages/b/README.md": "# b",
+    "packages/a/package.json": published("@example-org/a"), "packages/a/README.md": "# a",
+    "packages/b/package.json": published("@example-org/b"), "packages/b/README.md": "# b",
   };
   assert.deepEqual(reported(tree), []);
 });
 
 test("a leftover lerna.json fails, naming leftover and the file", () => {
-  const tree = { "package.json": published("@a11ign/foo"), "lerna.json": '{ "packages": ["packages/*"] }' };
+  const tree = { "package.json": published("@example-org/foo"), "lerna.json": '{ "packages": ["packages/*"] }' };
   assert.deepEqual(reported(tree), ["leftover lerna.json"]);
 });
 
 test("a private -workspace root that only holds a workspace fails, naming leftover and the manifest", () => {
-  const tree = { "package.json": manifest({ name: "foo-workspace", private: true }), "packages/foo/package.json": published("@a11ign/foo") };
+  const tree = { "package.json": manifest({ name: "foo-workspace", private: true }), "packages/foo/package.json": published("@example-org/foo") };
   assert.deepEqual(reported(tree), ["leftover package.json"]);
   assert.match(checkLayoutTree(tree).message, /foo-workspace is a private -workspace root/);
 });
 
 test("CONTROL: a root that is merely named -workspace but is published, or is not private, is a package and not a shell", () => {
-  assert.deepEqual(reported({ "package.json": manifest({ name: "@a11ign/foo-workspace", version: "1.0.0" }) }), []);
+  assert.deepEqual(reported({ "package.json": manifest({ name: "@example-org/foo-workspace", version: "1.0.0" }) }), []);
   assert.deepEqual(reported({ "package.json": manifest({ name: "tooling", private: true }) }), []);
 });
 
@@ -135,8 +135,8 @@ test("the workspace patterns are read from block and flow lists, comments and qu
 });
 
 test("a glob member needs a manifest, `**` crosses directories, `!` excludes, and node_modules is never a member", () => {
-  const two = { "packages/a/package.json": published("@a11ign/a"), "tools/deep/b/package.json": published("@a11ign/b") };
-  const base = { "package.json": privateRoot, ...two, "packages/empty/README.md": "", "packages/node_modules/c/package.json": published("@a11ign/c") };
+  const two = { "packages/a/package.json": published("@example-org/a"), "tools/deep/b/package.json": published("@example-org/b") };
+  const base = { "package.json": privateRoot, ...two, "packages/empty/README.md": "", "packages/node_modules/c/package.json": published("@example-org/c") };
   assert.deepEqual(reported({ ...base, "pnpm-workspace.yaml": pnpm("packages/*", "tools/**") }), [], "a, b: two published; the empty dir and node_modules are not members");
   assert.deepEqual(reported({ ...base, "pnpm-workspace.yaml": pnpm("packages/*", "tools/**", "!tools/deep/*") }), ["workspace-of-one pnpm-workspace.yaml"]);
   assert.throws(() => reported({ "package.json": privateRoot, "pnpm-workspace.yaml": pnpm("packages/*"), "packages/a/package.json": "{" }), /packages\/a\/package.json is not a JSON object/);
@@ -214,8 +214,8 @@ function onDisk(tree: LayoutTree, reader: Reader, body: (root: string) => void):
   }
 }
 
-const DEFECTIVE = { "package.json": manifest({ name: "foo-workspace", private: true }), "README.md": "#", "pnpm-workspace.yaml": pnpm("packages/*"), "packages/pdf/package.json": published("@a11ign/foo"), "packages/pdf/README.md": "#" };
-const CLEAN = { "package.json": published("@a11ign/foo"), "README.md": "#", "LICENSE": "x", "node_modules/dep/package.json": published("dep"), "src/index.ts": "" };
+const DEFECTIVE = { "package.json": manifest({ name: "foo-workspace", private: true }), "README.md": "#", "pnpm-workspace.yaml": pnpm("packages/*"), "packages/pdf/package.json": published("@example-org/foo"), "packages/pdf/README.md": "#" };
+const CLEAN = { "package.json": published("@example-org/foo"), "README.md": "#", "LICENSE": "x", "node_modules/dep/package.json": published("dep"), "src/index.ts": "" };
 
 for (const reader of ["git", "walk"] as Reader[]) {
   test(`read from a ${reader === "git" ? "git working tree" : "bare directory"}, a defective tree fails and a flat one passes, node_modules ignored`, () => {

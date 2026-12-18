@@ -2,7 +2,7 @@
 // THE WORKSPACE IMPORT CLOSURE, for `walk-scope.ts` -- #3573.
 //
 // `sourceClosure` answers "which SOURCE files does this one file reach, by relative import or workspace-package
-// specifier, transitively", and `packageIndex` is the table that resolves a bare `@a11ign/*` specifier back to a source
+// specifier, transitively", and `packageIndex` is the table that resolves a bare `<scope>/*` specifier back to a source
 // file rather than the `dist/*.js` its `exports` field points a real resolution at. `walk-scope.ts` asks it what a
 // declaring guard's WALK_SCOPE may read. It was written for the hand-built test selector and lives there still:
 // #3573 deletes the selector (`rstest --changed` replaced it), and these two have a live importer, so they move here
@@ -12,6 +12,29 @@
 // imported a workspace package would need a second edit there.
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+
+/**
+ * Which bare specifiers are workspace packages: every `<scope>/*` package (`scope`, e.g. `"@acme"`; default: the scope of the root `package.json`'s
+ * name) and each unscoped package named in `names` (default none).
+ */
+export type WorkspaceNames = { scope?: string; names?: string[]; };
+
+/**
+ * The scope the helper works in: the `scope` option (`"@acme"`), else the scope of the root `package.json`'s `name`. NEVER A GUESS: an unscoped root
+ * with no option throws, because a helper that silently matched no package would pass a repository it never looked at.
+ */
+function rootScope(root: string, scope?: string): string {
+  if (scope !== undefined) return scope;
+  const name = (JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as { name?: unknown }).name;
+  const found = typeof name === "string" ? /^(@[^/]+)\//.exec(name)?.[1] : undefined;
+  if (found === undefined) throw new Error("walk-scope-discovery needs `scope`: the root package.json name has none");
+  return found;
+}
+
+/** The names a specifier may carry to count as a workspace package, with the scope settled. */
+function workspaceNames(repoRoot: string, options: WorkspaceNames): { scope: string; names: string[]; } {
+  return { scope: rootScope(repoRoot, options.scope), names: options.names ?? [] };
+}
 
 /**
  * `import ... from "<spec>"` specifiers, in source order -- identical regex to
@@ -31,18 +54,21 @@ function specifiersOf(source: string): string[] {
 }
 
 /**
- * Every `@a11ign/*` (and the unscoped `a11ign`) package's own name -> { dir, exportsMap }, so a bare
+ * Every `<scope>/*` package (and each unscoped one in `names`) own name -> { dir, exportsMap }, so a bare
  * workspace specifier can be resolved back to a SOURCE file rather than the `dist/*.js` its own
  * `exports` field actually points a real Node resolution at -- this walk answers "what does a test
  * import", which for a workspace package means its SOURCE, not its build output.
  * @param {string} repoRoot
  * @param {string[]} packageDirs
+ * @param {{ scope?: string, names?: string[] }} [options] which names count as workspace packages
  * @returns {Map<string, { dir: string, exportsMap: Record<string, unknown> }>}
  */
-export function packageIndex(repoRoot: string, packageDirs: string[]): Map<string, { dir: string; exportsMap: Record<string, unknown>; }> {
+export function packageIndex(repoRoot: string, packageDirs: string[], options: WorkspaceNames = {}): Map<string, { dir: string; exportsMap: Record<string, unknown>; }> {
+  const { scope, names } = workspaceNames(repoRoot, options);
   const index = new Map();
   for (const dir of packageDirs) {
     const manifest = JSON.parse(readFileSync(join(repoRoot, "packages", dir, "package.json"), "utf8"));
+    if (typeof manifest.name === "string" && !manifest.name.startsWith(`${scope}/`) && !names.includes(manifest.name)) continue;
     index.set(manifest.name, { dir, exportsMap: manifest.exports ?? {} });
   }
   return index;
@@ -99,7 +125,7 @@ function resolveRelative(spec: string, fromFile: string): string | null {
 }
 
 /**
- * One BARE `@a11ign/*` (or unscoped `a11ign`) specifier, with an optional subpath, to a source file --
+ * One BARE `<scope>/*` (or listed unscoped) specifier, with an optional subpath, to a source file --
  * `.` for the package root, `./x` for `exports["./x"]`. Any other bare specifier (a real npm dependency)
  * is not a workspace file and returns null.
  * @param {string} spec

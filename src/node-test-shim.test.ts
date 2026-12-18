@@ -1,5 +1,5 @@
 /**
- * MOVED HERE FROM a11ign's `packages/lab/src/packaging/node-test-shim-options.test.ts` (a11ign/a11ign#3578), the test follows the code.
+ * MOVED HERE FROM the source repository's `packages/lab/src/packaging/node-test-shim-options.test.ts` (a11ign/a11ign#3578), the test follows the code.
  *
  * #1383: the node:test shim (`node-test-shim.ts`, #1318) REFUSES an option it cannot map, by name --
  * never drops it. From worker-judge's review of #1380: `describe(name, options, fn)` discarded its options, and the

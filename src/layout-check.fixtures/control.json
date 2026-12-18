@@ -1,5 +1,5 @@
 {
- "repository": "a11ign/control",
+ "repository": "example-org/control",
  "commit": "8a322e4f1b2a4977c591382b8240e74fe3e9560b",
  "reading": "git ls-tree -r --name-only <commit>: every path, content kept only for package.json (trimmed to name, private, version, workspaces), pnpm-workspace.yaml and lerna.json. The tree listing, not the code.",
  "tree": {
@@ -130,7 +130,7 @@
   "packages/control/ansible/vars/lab-catalogue.yml": "",
   "packages/control/ansible/wake.yml": "",
   "packages/control/layers.json": "",
-  "packages/control/package.json": "{\"name\":\"@a11ign/control\",\"private\":true}",
+  "packages/control/package.json": "{\"name\":\"@example-org/control\",\"private\":true}",
   "packages/control/src/boot-order-default.test.ts": "",
   "packages/control/src/bootstrap-playbooks-are-declared.test.ts": "",
   "packages/control/src/busy-worker-guard.test.ts": "",

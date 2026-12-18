@@ -1,5 +1,5 @@
 /**
- * MOVED HERE FROM a11ign's `packages/lab/src/packaging/rstest-child-coverage.test.ts` (a11ign/a11ign#3578), the test follows the code.
+ * MOVED HERE FROM the source repository's `packages/lab/src/packaging/rstest-child-coverage.test.ts` (a11ign/a11ign#3578), the test follows the code.
  *
  * #1350, rstest F2: coverage of a script a test runs as a CHILD `node` process, merged into rstest's own report.
  *
@@ -134,7 +134,7 @@ test("#1350: childCoverageEntries keeps repo scripts only -- no node: internals,
 });
 
 test("#1350: the population is `.c8rc.json`'s own, passed on rstest's command line, one flag per pattern", () => {
-  // A repository's own `.c8rc.json`, parsed, was read here in a11ign; this repository has none, so the shape is written out (several patterns of each kind).
+  // A repository's own `.c8rc.json`, parsed, was read here in the source repository; this repository has none, so the shape is written out (several patterns of each kind).
   const c8rc = { include: ["packages/*/src/**/*.ts", "scripts/**/*.mjs"], exclude: ["**/*.test.ts", "**/dist/**", "**/node_modules/**"] };
   const options = coverageOptionsFromC8rc(c8rc, "/tmp/report");
   assert.deepEqual(options.include, c8rc.include, "read, never retyped");
