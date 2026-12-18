@@ -25,10 +25,10 @@ const PROVENANCE = /a11ign\/[A-Za-z0-9._-]+#\d+|A11-\d+/gi;
 
 const ORGANISATION = /a11ign/i;
 
-export type Offence = { file: string; line: number; text: string };
+type Offence = { file: string; line: number; text: string };
 
 /** Every line of a tree, outside the records, that names the organisation other than as a provenance citation. */
-export function offences(tree: Record<string, string>): Offence[] {
+function offences(tree: Record<string, string>): Offence[] {
   return Object.entries(tree)
     .filter(([file]) => !RECORDS.some((record) => record.test(file)))
     .flatMap(([file, text]) =>

@@ -11,13 +11,13 @@ const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.ur
 const WORKFLOWS = ["release-per-merge.yml", "changeset-required.yml", "auto-arm.yml"];
 
 /** The names of the `workflow_call` inputs of a workflow file's text. */
-export function callInputs(workflow: string): string[] {
+function callInputs(workflow: string): string[] {
   const inputs = (parse(workflow) as { on?: { workflow_call?: { inputs?: Record<string, unknown> } } }).on?.workflow_call?.inputs;
   return Object.keys(inputs ?? {});
 }
 
 /** The inputs a README does not name as a code span (`` `name` ``). */
-export function undocumented(inputs: string[], readme: string): string[] {
+function undocumented(inputs: string[], readme: string): string[] {
   return inputs.filter((name) => !readme.includes(`\`${name}\``));
 }
 
