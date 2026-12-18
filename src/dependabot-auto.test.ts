@@ -16,7 +16,7 @@ import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
 import {
   APPROVE_POLICY_FILE, AUTO_ARM_FILE, DEPENDABOT_ACTOR_ID, DEPENDABOT_AUTO_FILE, GUARD_POLICY_FILE, autoProblems, findOtherApprovers, generateDependabotAuto,
-  readAutoFiles, verifyPolicies, type AutoFiles,
+  readAutoFiles, verifyPolicies, type AutoFiles, type PolicyOptions, type PolicyOwner,
 } from "./dependabot-auto.ts";
 import { APPROVAL_MARKER, LOG_PATTERNS } from "./dependabot-auto-scripts.ts";
 import { evaluate, jobOf, withJob, type Call, type Context, type JobRun, type Route } from "./dependabot-auto.fixtures/harness.ts";
@@ -553,15 +553,14 @@ test("the approving policy is refused, naming the field, unless it pins dependab
     [edit(APPROVE_POLICY_FILE, / {2}actor: .*\n/, ""), /claim_pattern\.actor is missing/],
     [edit(APPROVE_POLICY_FILE, / {2}pull_requests: write\n/, "  pull_requests: write\n  contents: write\n"), /permissions are .*contents.*expected exactly {"pull_requests":"write"}/],
     [edit(APPROVE_POLICY_FILE, / {2}pull_requests: write\n/, "  pull_requests: read\n"), /permissions are/],
-    [edit(APPROVE_POLICY_FILE, ".yml@refs/heads/main", ".yml@refs/heads/dependabot-auto"), /job_workflow_ref is .*expected "a11ign\/lab\/\\\\.github\/workflows\/dependabot-auto\\\\.yml@refs\/heads\/main"/],
+    [edit(APPROVE_POLICY_FILE, ".yml@refs/heads/main", ".yml@refs/heads/dependabot-auto"), /job_workflow_ref is .*expected "example-org\/widget\/\\\\.github\/workflows\/dependabot-auto\\\\.yml@refs\/heads\/main"/],
     [edit(APPROVE_POLICY_FILE, "dependabot-auto", "auto-arm"), /job_workflow_ref/],
-    [edit(APPROVE_POLICY_FILE, "a11ign/lab/", "a11ign/other/"), /job_workflow_ref/],
+    [edit(APPROVE_POLICY_FILE, "example-org/widget/", "example-org/other/"), /job_workflow_ref/],
     [edit(APPROVE_POLICY_FILE, "event_name: workflow_run", "event_name: pull_request_target"), /event_name is "pull_request_target", expected "workflow_run"/],
     [edit(APPROVE_POLICY_FILE, "event_name: workflow_run", "event_name: workflow_run|pull_request_target"), /event_name is "workflow_run\|pull_request_target", expected "workflow_run"/],
-    [edit(APPROVE_POLICY_FILE, "lab@777:ref:refs/heads/main", "lab@777:pull_request"), /subject tail is ":pull_request", expected ":ref:refs\/heads\/main"/],
-    [edit(APPROVE_POLICY_FILE, "subject: repo:a11ign@320310787/lab@777:ref:refs/heads/main", "subject_pattern: repo:a11ign@320310787/lab@777:.*"), /has subject_pattern, expected subject/],
-    [edit(APPROVE_POLICY_FILE, "@320310787", "@1"), /subject owner id is "1"/],
-    [edit(APPROVE_POLICY_FILE, "lab@777", "lab"), /subject is "repo:a11ign@320310787\/lab:ref:refs\/heads\/main", expected repo:a11ign@320310787\/<repo>@<repository id>:ref:refs\/heads\/main/],
+    [edit(APPROVE_POLICY_FILE, "widget@200000002:ref:refs/heads/main", "widget@200000002:pull_request"), /subject tail is ":pull_request", expected ":ref:refs\/heads\/main"/],
+    [edit(APPROVE_POLICY_FILE, "subject: repo:example-org@100000001/widget@200000002:ref:refs/heads/main", "subject_pattern: repo:example-org@100000001/widget@200000002:.*"), /has subject_pattern, expected subject/],
+    [edit(APPROVE_POLICY_FILE, "widget@200000002", "widget"), /subject is "repo:example-org@100000001\/widget:ref:refs\/heads\/main", expected repo:<owner>@<owner id>\/<repo>@<repository id>:ref:refs\/heads\/main/],
     [edit(APPROVE_POLICY_FILE, "issuer: https://token.actions.githubusercontent.com", "issuer: https://example.com"), /issuer is "https:\/\/example\.com"/],
     [edit(APPROVE_POLICY_FILE, /permissions:/, "audience: x\npermissions:"), /has the key audience/],
     [edit(APPROVE_POLICY_FILE, / {2}actor: /, "  ref: .*\n  actor: "), /claim_pattern has the claim ref/],
@@ -577,8 +576,8 @@ test("the guard policy is refused unless it is main's copy of this workflow with
   const refused: [AutoFiles, RegExp][] = [
     [edit(GUARD_POLICY_FILE, / {2}actions: write\n/, ""), /permissions are/],
     [edit(GUARD_POLICY_FILE, / {2}actions: write\n/, "  actions: write\n  contents: write\n"), /permissions are/],
-    [edit(GUARD_POLICY_FILE, "lab@777:ref:refs/heads/main", "lab@777:ref:refs/heads/x"), /subject_pattern tail/],
-    [edit(GUARD_POLICY_FILE, "lab@777:ref:refs/heads/main", "lab@777:(pull_request|ref:refs/heads/main)"), /subject_pattern tail is ":\(pull_request\|ref:refs\/heads\/main\)", expected ":ref:refs\/heads\/main"/],
+    [edit(GUARD_POLICY_FILE, "widget@200000002:ref:refs/heads/main", "widget@200000002:ref:refs/heads/x"), /subject_pattern tail/],
+    [edit(GUARD_POLICY_FILE, "widget@200000002:ref:refs/heads/main", "widget@200000002:(pull_request|ref:refs/heads/main)"), /subject_pattern tail is ":\(pull_request\|ref:refs\/heads\/main\)", expected ":ref:refs\/heads\/main"/],
     [edit(GUARD_POLICY_FILE, "event_name: workflow_run", "event_name: pull_request_target|workflow_run"), /event_name is "pull_request_target\|workflow_run", expected "workflow_run"/],
     [edit(GUARD_POLICY_FILE, "@refs/heads/main", "@refs/heads/x"), /job_workflow_ref/],
     [edit(GUARD_POLICY_FILE, "event_name: workflow_run", "event_name: workflow_dispatch"), /event_name is "workflow_dispatch"/],
@@ -590,24 +589,49 @@ test("the guard policy is refused unless it is main's copy of this workflow with
   }
 });
 
-test("a policy of a repository in hey-proxie (atomaut, transferred from a11ign/agent-org) binds what it must; an unknown owner, a wrong id or a mixed pair is refused", () => {
-  const moved = (files: AutoFiles): AutoFiles => Object.fromEntries(Object.entries(files).map(([file, text]) => [file,
-    file === APPROVE_POLICY_FILE || file === GUARD_POLICY_FILE ? text?.replaceAll("a11ign@320310787/lab@777", "hey-proxie@365637711/atomaut@777").replaceAll("a11ign/lab/", "hey-proxie/atomaut/") : text]));
-  const heyProxie = moved(GOOD);
-  assert.deepEqual(messages(heyProxie), []);
-  const approveOnly = (files: AutoFiles) => messages(files).filter((line) => line.startsWith(APPROVE_POLICY_FILE));
-  assert.ok(approveOnly({ ...heyProxie, [APPROVE_POLICY_FILE]: heyProxie[APPROVE_POLICY_FILE]?.replace("@365637711", "@320310787") }).some((line) => /subject owner id is "320310787", expected "365637711"/.test(line)));
-  assert.ok(approveOnly({ ...heyProxie, [APPROVE_POLICY_FILE]: heyProxie[APPROVE_POLICY_FILE]?.replace("repo:hey-proxie@", "repo:someone@") }).some((line) => /subject owner is "someone", expected one of a11ign, hey-proxie/.test(line)));
-  assert.ok(approveOnly({ ...heyProxie, [APPROVE_POLICY_FILE]: heyProxie[APPROVE_POLICY_FILE]?.replace("hey-proxie/atomaut/", "a11ign/atomaut/") }).some((line) => /job_workflow_ref is .*expected "hey-proxie\/atomaut\//.test(line)));
-  const mixed = { ...GOOD, [GUARD_POLICY_FILE]: heyProxie[GUARD_POLICY_FILE] };
-  assert.match(messages(mixed).join("\n"), /dependabot-guard\.sts\.yaml: names the repository hey-proxie\/atomaut, but .*dependabot-approve\.sts\.yaml names a11ign\/lab/);
+const moveTo = (files: AutoFiles, from: [string, string], to: [string, string]): AutoFiles => Object.fromEntries(Object.entries(files).map(([file, text]) => [file,
+  file === APPROVE_POLICY_FILE || file === GUARD_POLICY_FILE ? text.replaceAll(from[0], to[0]).replaceAll(from[1], to[1]) : text]));
+const approveOnly = (files: AutoFiles, options?: PolicyOptions): string[] =>
+  autoProblems(files, options).map(({ file, message }) => `${file}: ${message}`).filter((line) => line.startsWith(APPROVE_POLICY_FILE));
+const EXAMPLE_OWNER: PolicyOwner = { login: "example-org", id: "100000001" };
+
+test("with no owner given, the policies name their own: any owner and ids bind, and an unparsable subject is told the shape", () => {
+  const other = moveTo(GOOD, ["example-org@100000001/widget@200000002", "example-org/widget/"], ["someone-else@555/gadget@666", "someone-else/gadget/"]);
+  assert.deepEqual(messages(other), [], "negative control: a consistent pair of another owner passes");
+  assert.deepEqual(messages(GOOD), []);
+  const unparsable = edit(APPROVE_POLICY_FILE, "widget@200000002", "widget");
+  assert.ok(approveOnly(unparsable).some((line) => /expected repo:<owner>@<owner id>\/<repo>@<repository id>:ref:refs\/heads\/main/.test(line)));
+  const logins = approveOnly(edit(APPROVE_POLICY_FILE, "repo:example-org@", "repo:someone@"));
+  assert.ok(logins.some((line) => /job_workflow_ref is .*expected "someone\/widget\//.test(line)), "the workflow ref must name the owner the subject names");
+});
+
+test("two policies that name different owners, repositories or ids are refused, naming both", () => {
+  const otherOwner = moveTo(GOOD, ["example-org@100000001/widget@200000002", "example-org/widget/"], ["someone-else@100000001/widget@200000002", "someone-else/widget/"]);
+  assert.match(messages({ ...GOOD, [GUARD_POLICY_FILE]: otherOwner[GUARD_POLICY_FILE] }).join("\n"), /dependabot-guard\.sts\.yaml: names the repository someone-else\/widget, but .*dependabot-approve\.sts\.yaml names example-org\/widget/);
+  const otherOwnerId = edit(GUARD_POLICY_FILE, "@100000001", "@100000009");
+  assert.match(messages(otherOwnerId).join("\n"), /dependabot-guard\.sts\.yaml: names repo:example-org@100000009\/widget@200000002, but .*dependabot-approve\.sts\.yaml names repo:example-org@100000001\/widget@200000002: the owner id and the repository id must match/);
+  const otherRepositoryId = edit(GUARD_POLICY_FILE, "@200000002", "@200000009");
+  assert.match(messages(otherRepositoryId).join("\n"), /names repo:example-org@100000001\/widget@200000009, but .*names repo:example-org@100000001\/widget@200000002/);
+});
+
+test("with an owner given, the policies must name exactly it: its login and its id", () => {
+  assert.deepEqual(autoProblems(GOOD, { owner: EXAMPLE_OWNER }), [], "negative control: the owner the fixtures name passes");
+  const wrongId = approveOnly(GOOD, { owner: { login: "example-org", id: "1" } });
+  assert.ok(wrongId.some((line) => /subject owner id is "100000001", expected "1"/.test(line)), JSON.stringify(wrongId));
+  const wrongLogin = approveOnly(moveTo(GOOD, ["example-org@100000001/widget@200000002", "example-org/widget/"], ["hey-proxie@365637711/atomaut@777", "hey-proxie/atomaut/"]), { owner: EXAMPLE_OWNER });
+  assert.ok(wrongLogin.some((line) => /subject owner is "hey-proxie", expected "example-org"/.test(line)), JSON.stringify(wrongLogin));
+  const onlyWorkflowRef = approveOnly(edit(APPROVE_POLICY_FILE, "example-org/widget/", "other-org/widget/"), { owner: EXAMPLE_OWNER });
+  assert.ok(onlyWorkflowRef.some((line) => /job_workflow_ref is .*expected "example-org\/widget\//.test(line)));
+  const unparsable = approveOnly(edit(APPROVE_POLICY_FILE, "widget@200000002", "widget"), { owner: EXAMPLE_OWNER });
+  assert.ok(unparsable.some((line) => /expected repo:example-org@100000001\/<repo>@<repository id>:ref:refs\/heads\/main/.test(line)));
+  assert.deepEqual(verifyPolicies(GOOD, { owner: EXAMPLE_OWNER }), []);
 });
 
 test("a missing policy is named and says how to write it; two policies for two repositories are refused", () => {
   const without = withoutFile(APPROVE_POLICY_FILE);
   assert.match(messages(without).join("\n"), /dependabot-approve\.sts\.yaml: does not exist\. Write it with the repository's id/);
-  const guardOther = edit(GUARD_POLICY_FILE, /lab/g, "other");
-  assert.match(messages(guardOther).join("\n"), /dependabot-guard\.sts\.yaml: names the repository other, but .*dependabot-approve\.sts\.yaml names lab/);
+  const guardOther = edit(GUARD_POLICY_FILE, /widget/g, "other");
+  assert.match(messages(guardOther).join("\n"), /dependabot-guard\.sts\.yaml: names the repository other, but .*dependabot-approve\.sts\.yaml names widget/);
   assert.match(messages({ ...GOOD, [APPROVE_POLICY_FILE]: "issuer: x\n  nested: list\n" }).join("\n"), /line 2 is indented under a key that has no map/);
 });
 
