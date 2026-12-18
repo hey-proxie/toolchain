@@ -14,8 +14,10 @@
 #   hold-label-prefix  `hold:`         a label that starts with this holds a pull request.
 #   octo-sts-identity  `auto-arm`      the policy file name, without `.sts.yaml`, in the CALLER's `.github/chainguard/`.
 #   caller-workflow    `auto-arm.yml`  the CALLER's file that `relay` dispatches for `arm-approved`.
-#   merge-method       `merge`         `merge`, `squash` or `rebase`: the flag `gh pr merge --auto` is given.
-# A called run reads its own inputs, and a run of this file on its own trigger reads the same defaults, so this repository's runs do not change.
+#   merge-method       `squash`        `merge`, `squash` or `rebase`: the flag `gh pr merge --auto` is given.
+# A called run reads its own inputs, and a run of this file on its own trigger reads the same defaults, so this repository's runs do not change, with ONE exception:
+# `merge-method`. A caller that omits it gets `squash`, but this repository allows merge commits only (repository settings and `merge-queue-main`), so a run on its own
+# trigger falls back to `merge`, the flag this file always passed; `--squash` would fail to arm here.
 #
 #   # the caller's `.github/workflows/auto-arm.yml`: its triggers are the caller's own, because the caller's file is the one an event runs and `relay` dispatches
 #   on:
@@ -124,7 +126,7 @@ on:
       merge-method:
         description: "The method `gh pr merge --auto` is given: merge, squash or rebase"
         type: string
-        default: merge
+        default: squash
 
 env:
   BASE_BRANCH: ${{ inputs.base-branch || 'main' }}

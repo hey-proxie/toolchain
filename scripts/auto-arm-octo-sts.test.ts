@@ -275,6 +275,8 @@ test("a11ign/a11ign#4969: an approving review reaches arming only through `relay
  * trigger has no inputs, so every use of one carries the default as a fallback, and the two must agree or this repository's runs would change under a caller's feet.
  */
 const CALL_INPUTS = { "base-branch": "BASE_BRANCH", "hold-label-prefix": "HOLD_LABEL_PREFIX", "octo-sts-identity": "OCTO_STS_IDENTITY", "caller-workflow": "CALLER_WORKFLOW", "merge-method": "MERGE_METHOD" } as const;
+/** The one input whose own-trigger fallback is not its default: this repository allows merge commits only, so its own runs keep `--merge`, and a caller that omits the input gets the plan's `squash`. */
+const OWN_TRIGGER_FALLBACK: Record<string, string> = { "merge-method": "merge" };
 type CallInput = { type: string; default: string; description: string };
 const callInputs = () => (workflow().on.workflow_call as unknown as { inputs: Record<string, CallInput> }).inputs;
 const workflowEnv = () => (parseYaml(read(".github/workflows/auto-arm.yml")) as { env: Record<string, string> }).env;
@@ -285,11 +287,12 @@ test("HEY-190: workflow_call declares the five inputs, each a described string w
     const declared = callInputs()[input]!;
     assert.equal(declared.type, "string", `${input} is a string`);
     assert.ok(declared.description.length > 20, `${input} is described`);
-    assert.equal(workflowEnv()[variable], `\${{ inputs.${input} || '${declared.default}' }}`, `${variable} falls back to ${input}'s own default`);
+    assert.equal(workflowEnv()[variable], `\${{ inputs.${input} || '${OWN_TRIGGER_FALLBACK[input] ?? declared.default}' }}`, `${variable} falls back to ${OWN_TRIGGER_FALLBACK[input] ? "this repository's own value" : `${input}'s own default`}`);
   }
   assert.deepEqual(Object.fromEntries(Object.entries(callInputs()).map(([name, input]) => [name, input.default])),
-    { "base-branch": "main", "hold-label-prefix": "hold:", "octo-sts-identity": "auto-arm", "caller-workflow": "auto-arm.yml", "merge-method": "merge" },
-    "the defaults are what this repository ran on before the file was callable");
+    { "base-branch": "main", "hold-label-prefix": "hold:", "octo-sts-identity": "auto-arm", "caller-workflow": "auto-arm.yml", "merge-method": "squash" },
+    "the defaults are what this repository ran on before the file was callable, except merge-method, which is the neutral default for a caller");
+  assert.equal(workflowEnv().MERGE_METHOD, "${{ inputs.merge-method || 'merge' }}", "and this repository's own triggers keep the flag the file always passed");
 });
 
 test("HEY-190: a caller's base-branch and hold-label-prefix reach the `if:`s of relay and arm-approved, and the defaults still hold without them", () => {
