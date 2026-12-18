@@ -34,6 +34,11 @@ jobs:
   npm-ready:
     runs-on: ubuntu-latest
     permissions: {}
+    # THE GATE ALONE MAY BE CANCELLED: it holds no permission, publishes nothing and is read again on the next push, whereas `release` below is never cancelled. A
+    # cancelled gate skips `release` for that sha only; the next push's release versions every changeset no tag has consumed, so nothing is lost.
+    concurrency:
+      group: release-npm-ready
+      cancel-in-progress: true
     outputs:
       ready: ${{ steps.gate.outputs.ready }}
     steps:
