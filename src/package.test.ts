@@ -37,7 +37,7 @@ function problemsOf(manifest: Manifest): string[] {
 
 const manifest = readJson("package.json") as Manifest;
 
-/** The `exports` keys of the v0.17.4 tag, the last `@a11ign/toolchain`: the rename changes the scope and no subpath (HEY-190). */
+/** The `exports` keys of the v0.17.4 tag, the last under the old scope: the rename changes the scope and no subpath (HEY-190). */
 const EXPORTS_OF_0_17_4 = [
   "./rstest-config",
   "./verdict-reporter",
@@ -130,10 +130,10 @@ test("the refusal-owner subpath, imported BY NAME from the build, reads a refusa
   // Imported by the package's own name, so the `exports` map is what resolves it; `pretest` has built `dist`, which the map names.
   const reader = await import("@hey-proxie/toolchain/refusal-owners-are-open");
   assert.deepEqual(Object.keys(reader).sort(), READER_EXPORTS, "the subpath exports the eight names and nothing else");
-  const refusal = { file: "package.json", where: 'script "gate:lab-held"', kind: "REFUSED" as const, text: " held by a11ign/a11ign#5179." };
-  assert.deepEqual(reader.ownersOf(refusal.text), [{ repo: "a11ign/a11ign", number: 5179 }]);
+  const refusal = { file: "package.json", where: 'script "gate:lab-held"', kind: "REFUSED" as const, text: " held by example-org/widget#5179." };
+  assert.deepEqual(reader.ownersOf(refusal.text), [{ repo: "example-org/widget", number: 5179 }]);
   const closed = reader.failures(reader.findings([refusal], () => ({ code: "CLOSED", why: "fixture" })));
   assert.equal(closed.length, 1, "positive control: a CLOSED owner fails through the built subpath");
-  assert.equal(reader.describe(closed[0]), 'package.json script "gate:lab-held": REFUSED names a11ign/a11ign#5179 as its owner, and a11ign/a11ign#5179 is CLOSED');
+  assert.equal(reader.describe(closed[0]), 'package.json script "gate:lab-held": REFUSED names example-org/widget#5179 as its owner, and example-org/widget#5179 is CLOSED');
   assert.deepEqual(reader.failures(reader.findings([refusal], () => ({ code: "OPEN", why: "fixture" }))), []);
 });

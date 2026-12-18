@@ -1,4 +1,4 @@
-# Trust policy for `.github/workflows/auto-arm.yml`'s `arm` job (a11ign/a11ign#4199), Octo STS v0.11.2 syntax; the same shape as a11ign/a11ign's
+# Trust policy for `.github/workflows/auto-arm.yml`'s `arm` job (a11ign/a11ign#4199), Octo STS v0.11.2 syntax; the same shape as the policy of every repository that calls it
 # (#4198), which carries the reasoning and the measurements (#4191). Every pattern is matched against the WHOLE claim, so none is anchored here.
 #
 # WHAT IT HOLDS: pull-request write (enable auto-merge), contents write (the merge itself) and workflows write (see below), on THIS repository
@@ -19,7 +19,7 @@
 # `pull_request_target`, which also ran `main`'s copy and presented `sub` = `...:pull_request`, is no longer admitted: GitHub refuses to start it on a
 # public repository by default since 2026-12-04, and the chairman left that default on (2026-12-05, A11-536; a11ign/agent-org#2162 did the same).
 #
-# `sub` carries IMMUTABLE ids (`repo:<owner>@<id>/<repo>@<id>`), so `repo:a11ign/toolchain:...` never matches.
+# `sub` carries IMMUTABLE ids (`repo:<owner>@<id>/<repo>@<id>`), so `repo:<owner>/<repo>:...` never matches.
 issuer: https://token.actions.githubusercontent.com
 subject_pattern: repo:hey-proxie@365637711/toolchain@1405342348:ref:refs/heads/main
 claim_pattern:

@@ -18,16 +18,19 @@ import { fileURLToPath } from "node:url";
 const PACKAGE_DIR = fileURLToPath(new URL("../", import.meta.url));
 
 type Target = string | { [condition: string]: Target };
-export type Manifest = { exports?: Record<string, Target>; bin?: string | Record<string, string> };
+export type Manifest = { exports?: Record<string, Target>; bin?: string | Record<string, string>; files?: string[] };
 
 const leaves = (target: Target): string[] => (typeof target === "string" ? [target] : Object.values(target).flatMap(leaves));
 const packed = (path: string): string => path.replace(/^\.\//, "");
 
-/** Every file the manifest promises: each `exports` target (types and default alike) and each `bin` path, as `npm pack` writes a path. */
+/** The `files` entries that name one file (`README.md`, `MIGRATION.md`), not a directory (`dist`): a file that is listed and missing is a document a consumer is told to read. */
+const fileEntries = (manifest: Manifest): string[] => (manifest.files ?? []).filter((entry) => /\.[^/]+$/.test(entry));
+
+/** Every file the manifest promises: each `exports` target (types and default alike), each `bin` path and each single file of `files`, as `npm pack` writes a path. */
 export function promisedPaths(manifest: Manifest): string[] {
   const fromExports = Object.values(manifest.exports ?? {}).flatMap(leaves);
   const fromBin = typeof manifest.bin === "string" ? [manifest.bin] : Object.values(manifest.bin ?? {});
-  return [...new Set([...fromExports, ...fromBin].map(packed))];
+  return [...new Set([...fromExports, ...fromBin, ...fileEntries(manifest)].map(packed))];
 }
 
 /**
