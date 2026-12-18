@@ -1,7 +1,7 @@
 /**
  * #1318, STEP 2 OF THE RSTEST ADOPTION (#1317): THE SAME FILES `npm run test:ts` RUNS, WITH NONE OF THEM EDITED. Since #3578 (ADR 0043,
- * Decision 3) this is the ONE shared config every a11ign repository calls through `defineToolchainConfig`, parameterised by what differs
- * per repository; a11ign's own `scripts/rstest/rstest.config.mjs` is a thin call into it.
+ * Decision 3) this is the ONE shared config a repository calls through `defineToolchainConfig`, parameterised by what differs
+ * per repository; a consumer's own `scripts/rstest/rstest.config.mjs` is a thin call into it.
  *
  * Every setting below was measured on #1315's spike before it was kept, and the ones that were tried and
  * rejected are recorded here so nobody re-adds them:
@@ -197,7 +197,7 @@ export function defineToolchainConfig(
     root,
     include,
     testEnvironment: "node",
-    // A repository's own preloads follow the hook. a11ign's `walk-scope.mjs` is the example: it is PRELOADED into every worker, for
+    // A repository's own preloads follow the hook. a consumer's `walk-scope.mjs` is the example: it is PRELOADED into every worker, for
     // #1349. It installs its observer on import, and rstest bundles a second copy into each test that imports it. Measured by
     // worker-judge on #1349: named imports such as `readFile` from `node:fs/promises`, `openSync`, `readdir` and `spawnSync`
     // are seen only when a copy loaded before rstest's module graph shares one per-process state with the bundled copies.

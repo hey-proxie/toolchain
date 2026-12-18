@@ -10,7 +10,7 @@
  *   2. THE POSITIVE CONTROLS, so an empty list is not what the enumeration returns for everything: dropping any one name from `NOT_WRAPPED` makes the
  *      enumeration report exactly the functions that name covers, and a function added to a surface is reported.
  *   3. The OTHER arm of the filter is exercised: `node:test`'s `run` is accounted for by being wrapped, and is on no table.
- *   4. WHOSE TREE IS OBSERVED (#4873): `A11IGN_PROJECT_ROOT` names the project, so a consumer can import this module instead of copying it. Each
+ *   4. WHOSE TREE IS OBSERVED (#4873): `TOOLCHAIN_PROJECT_ROOT` names the project, so a consumer can import this module instead of copying it. Each
  *      case runs in its OWN process, because `REPO_ROOT` is fixed when the module is imported and a second import here would measure this process.
  *
  * Nothing here lists Node's exports. The tables are `NOT_WRAPPED`'s own, and the surfaces are read from the process that is running the test.
@@ -115,7 +115,7 @@ test("a WRAPPED function needs no reason: node:test's run is accounted for by is
 });
 
 // ---------------------------------------------------------------------------------------------------------
-// 4. WHOSE TREE IS OBSERVED -- `A11IGN_PROJECT_ROOT`, read once, when the module is imported.
+// 4. WHOSE TREE IS OBSERVED -- `TOOLCHAIN_PROJECT_ROOT`, read once, when the module is imported.
 
 const TOOLCHAIN_ROOT = realpathSync(fileURLToPath(new URL("../../", import.meta.url)));
 /** A read of the toolchain's own tree, so the control has something outside the project to read: its `package.json` is repo-relative `package.json`. */
@@ -142,8 +142,8 @@ interface Observed { status: number | null; stderr: string; root?: string; reads
 /** `projectRoot: undefined` leaves the variable unset, which is the ordinary case and the negative control. */
 function observeIn(projectRoot: string | undefined, reading: string[]): Observed {
   const env = { ...process.env };
-  delete env.A11IGN_PROJECT_ROOT;
-  if (projectRoot !== undefined) env.A11IGN_PROJECT_ROOT = projectRoot;
+  delete env.TOOLCHAIN_PROJECT_ROOT;
+  if (projectRoot !== undefined) env.TOOLCHAIN_PROJECT_ROOT = projectRoot;
   const run = spawnSync(process.execPath, [...CHILD_TARGET.flags, "--input-type=module", "-e", OBSERVE, pathToFileURL(CHILD_TARGET.file).href, ...reading],
     { cwd: tmpdir(), env, encoding: "utf8" });
   const { status, stderr } = run;
@@ -163,7 +163,7 @@ function withProject<T>(body: (project: string, inside: string) => T): T {
   }
 }
 
-test("with A11IGN_PROJECT_ROOT set, a read inside the project is recorded and a read of the toolchain's own tree is not", () => {
+test("with TOOLCHAIN_PROJECT_ROOT set, a read inside the project is recorded and a read of the toolchain's own tree is not", () => {
   withProject((project, inside) => {
     const seen = observeIn(project, [inside, OWN_FILE]);
     assert.equal(seen.status, 0, `the child failed to import the module: ${seen.stderr}`);
@@ -208,7 +208,7 @@ test("a value that names no usable directory throws at import and names the valu
     for (const { named, why } of cases) {
       const seen = observeIn(named, []);
       assert.notEqual(seen.status, 0, `${JSON.stringify(named)} was accepted`);
-      assert.match(seen.stderr, new RegExp(`A11IGN_PROJECT_ROOT=${JSON.stringify(named).replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&")} ${why}`));
+      assert.match(seen.stderr, new RegExp(`TOOLCHAIN_PROJECT_ROOT=${JSON.stringify(named).replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&")} ${why}`));
     }
     // The positive control: the SAME child, pointed at a real directory, imports cleanly -- so the refusals above are the value's, not the harness's.
     assert.equal(observeIn(project, []).status, 0);

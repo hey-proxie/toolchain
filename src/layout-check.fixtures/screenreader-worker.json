@@ -1,5 +1,5 @@
 {
- "repository": "a11ign/screenreader-worker",
+ "repository": "example-org/screenreader-worker",
  "commit": "0b7bc93cbe8b4b5100559dfbe9accd6063c452d2",
  "reading": "git ls-tree -r --name-only <commit>: every path, content kept only for package.json (trimmed to name, private, version, workspaces), pnpm-workspace.yaml and lerna.json. The tree listing, not the code.",
  "tree": {
@@ -21,13 +21,13 @@
   "README.md": "",
   "eslint.config.mjs": "",
   "isolation-smoke.mjs": "",
-  "package.json": "{\"name\":\"@a11ign/screenreader-worker\",\"version\":\"0.1.0\"}",
+  "package.json": "{\"name\":\"@example-org/screenreader-worker\",\"version\":\"0.1.0\"}",
   "packages/nvda-speech/.gitignore": "",
   "packages/nvda-speech/LICENSE": "",
   "packages/nvda-speech/README.md": "",
   "packages/nvda-speech/nvda_speech/labels.py": "",
   "packages/nvda-speech/nvda_speech/symbols.py": "",
-  "packages/nvda-speech/package.json": "{\"name\":\"@a11ign/nvda-speech\",\"private\":true,\"version\":\"0.0.0\"}",
+  "packages/nvda-speech/package.json": "{\"name\":\"@example-org/nvda-speech\",\"private\":true,\"version\":\"0.0.0\"}",
   "packages/nvda-speech/scripts/fetch_reference.py": "",
   "packages/nvda-speech/scripts/generate_labels.py": "",
   "packages/nvda-speech/scripts/measure_announcement_shapes.py": "",

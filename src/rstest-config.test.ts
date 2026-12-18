@@ -1,7 +1,7 @@
 /**
  * The shared config's promises, driven through its injectable `run` (env, clock, pid) so no real rstest run is needed. Moved in part from
- * a11ign's `test-verdict-line.test.ts` and `rstest-run-record-on-disk.test.ts` (a11ign/a11ign#3578): what those pin about the CONFIG lives
- * here, and what they pin about a11ign's own wrapper stays there.
+ * the source repository's `test-verdict-line.test.ts` and `rstest-run-record-on-disk.test.ts` (a11ign/a11ign#3578): what those pin about the CONFIG lives
+ * here, and what they pin about a consumer's own wrapper stays there.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";

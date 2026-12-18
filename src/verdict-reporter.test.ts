@@ -1,6 +1,6 @@
 /**
- * #2541, moved from a11ign (a11ign/a11ign#3578): `verdictLine` reads a run the way rstest's own markdown report does not, and refuses zero.
- * a11ign's `test-verdict-line.test.ts` also drives REAL rstest runs through its shipped config; that half stays with the repository whose
+ * #2541, moved from the source repository (a11ign/a11ign#3578): `verdictLine` reads a run the way rstest's own markdown report does not, and refuses zero.
+ * the source repository's `test-verdict-line.test.ts` also drives REAL rstest runs through its shipped config; that half stays with the repository whose
  * config it is, and `rstest-config.test.ts` here pins where the reporter sits in the list.
  */
 import { test } from "node:test";

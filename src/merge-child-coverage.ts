@@ -31,7 +31,7 @@
  *   `--coverage.exclude` repeat), so the rstest config is unchanged and the two tools cannot drift apart on it.
  *
  * Since #3578 this is a library, not a command: `runChildCoverage` is the whole run, and a repository calls it from its own
- * coverage script (a11ign's is `scripts/coverage.mjs`). Which flag guard to use and how to start rstest are that repository's,
+ * coverage script (one repository's is `scripts/coverage.mjs`). Which flag guard to use and how to start rstest are that repository's,
  * so they are arguments here and not imports.
  */
 import { spawnSync } from "node:child_process";

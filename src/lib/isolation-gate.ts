@@ -26,7 +26,7 @@
 // THE PACK HALF IS pnpm's AND THE CONSUMER HALF IS npm's. The release publishes with `pnpm publish`
 // (changesets picks the tool from the workspace), so what a consumer receives is what `pnpm pack` makes:
 // packing with anything else would check a tarball nobody publishes. But the person who runs
-// `npm install a11ign` is not a pnpm user by assumption, so the tarballs are installed with NPM, into a
+// `npm install <package>` is not a pnpm user by assumption, so the tarballs are installed with NPM, into a
 // directory that is not a workspace. A gate that installed with pnpm would prove the wrong thing: pnpm's
 // stricter resolution is the point of packing with it, and the reason the install must not use it.
 //
@@ -35,7 +35,7 @@
 // alongside actually SATISFIES, read out of the tarball and not out of the source. A `workspace:*` left in
 // a tarball installs for nobody, and npm does say so. A range the sibling does NOT satisfy is worse: npm
 // resolves it from the REGISTRY, silently, and a consumer of the real release would run a different copy
-// of `@a11ign/evidence` than the one this gate just tested (`packedRangeProblems`).
+// of `@example-org/evidence` than the one this gate just tested (`packedRangeProblems`).
 //
 // ## One trap, learned the hard way
 //
@@ -67,7 +67,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 // specifier here dies before the workflow starts.
 import { refuseUnknownFlags } from "./cli-flags.ts";
 // STAYS npm for the consumer half (`no-npm-spawn.test.ts` pins this file by name; the header's "Two package managers, on purpose" says why):
-// the tarballs are installed as `npm install a11ign` would, outside any workspace.
+// the tarballs are installed as `npm install <package>` would, outside any workspace.
 import { npmCliInvocation, pnpmCliInvocation } from "./npm-cli-executable.ts";
 
 export const SMOKE = "isolation-smoke.ts";
@@ -169,7 +169,7 @@ export function satisfies(version: string, range: string): boolean | null {
 }
 
 /**
- * What is wrong with the internal (`@a11ign/*`) ranges in these packed manifests -- READ OUT OF THE TARBALLS
+ * What is wrong with the internal (`<scope>/*`) ranges in these packed manifests -- READ OUT OF THE TARBALLS
  * (`tar -xOf <tarball> package/package.json`), never out of the source, because the source is not what a
  * consumer receives: `workspace:*` is legal in a source manifest and is rewritten (or, when a packer forgets,
  * NOT rewritten) on the way into the tarball.
@@ -178,16 +178,20 @@ export function satisfies(version: string, range: string): boolean | null {
  * - the `workspace:` protocol, which installs for nobody;
  * - a range that is not one of the forms `satisfies` can read, which nobody can check;
  * - a range the sibling packed BESIDE it does not satisfy, which npm answers from the registry without a word.
+ *
+ * `scope` is the scope whose packages are "internal" (`"@acme"`); it defaults to the scope of the first manifest's name, the package under test.
  * @returns {string[]}
  */
-export function packedRangeProblems(manifests: PackedManifest[]): string[] {
+export function packedRangeProblems(manifests: PackedManifest[], options: { scope?: string; } = {}): string[] {
+  if (manifests.length === 0) return [];
+  const scope = options.scope ?? packageScope(manifests[0]);
   const versions = new Map(manifests.map((manifest) => [manifest.name, manifest.version]));
   /** @type {string[]} */
   const problems: string[] = [];
   for (const manifest of manifests) {
     const declared = { ...manifest.dependencies, ...manifest.peerDependencies, ...manifest.optionalDependencies };
     for (const [dependency, range] of Object.entries(declared)) {
-      if (!dependency.startsWith("@a11ign/")) continue;
+      if (!dependency.startsWith(`${scope}/`)) continue;
       const where = `${manifest.name} -> ${dependency}@${range}`;
       const sibling = versions.get(dependency);
       if (range.startsWith("workspace:")) problems.push(`${where}: the workspace: protocol reached the tarball`);
@@ -201,13 +205,34 @@ export function packedRangeProblems(manifests: PackedManifest[]): string[] {
 }
 
 /**
- * The internal ranges one tarball declares, as `@a11ign/x@range`, for the PASS line: "the ranges are fine" is
+ * The scope of a packed package's own name. An unscoped one throws: with no scope there is no "internal" to check, and a gate that checked nothing would pass.
+ */
+function packageScope(manifest: PackedManifest | undefined): string {
+  const scope = /^(@[^/]+)\//.exec(manifest?.name ?? "")?.[1];
+  if (scope === undefined) throw new Error("isolation-gate needs `scope`: the package name has none");
+  return scope;
+}
+/**
+ * The scope the helper works in: the `scope` option (`"@acme"`), else the scope of the root `package.json`'s `name`. NEVER A GUESS: an unscoped root
+ * with no option throws, because a helper that silently matched no package would pass a repository it never looked at.
+ */
+function rootScope(root: string, scope?: string): string {
+  if (scope !== undefined) return scope;
+  const name = (JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as { name?: unknown }).name;
+  const found = typeof name === "string" ? /^(@[^/]+)\//.exec(name)?.[1] : undefined;
+  if (found === undefined) throw new Error("isolation-gate needs `scope`: the root package.json name has none");
+  return found;
+}
+
+
+/**
+ * The internal ranges one tarball declares, as `<scope>/x@range`, for the PASS line: "the ranges are fine" is
  * a claim, and the line that carries it should carry what was read, so a reader can see it was not vacuous.
  * @returns {string}
  */
-function internalRangesNote(manifest: PackedManifest): string {
+function internalRangesNote(manifest: PackedManifest, scope: string): string {
   const declared = { ...manifest.dependencies, ...manifest.peerDependencies, ...manifest.optionalDependencies };
-  const internal = Object.entries(declared).filter(([dependency]) => dependency.startsWith("@a11ign/"))
+  const internal = Object.entries(declared).filter(([dependency]) => dependency.startsWith(`${scope}/`))
     .map(([dependency, range]) => `${dependency}@${range}`);
   return internal.length ? `; tarball ranges: ${internal.join(", ")}` : "; no internal dependencies";
 }
@@ -217,7 +242,7 @@ function tarballManifest(tarball: string): PackedManifest {
 }
 
 /**
- * A caret or tilde range is how a package consumes one that PUBLISHES FROM ANOTHER REPOSITORY (#3125: `cli` takes `@a11ign/documents`
+ * A caret or tilde range is how a package consumes one that PUBLISHES FROM ANOTHER REPOSITORY (#3125: `cli` takes `@example-org/documents`
  * by `^0.1.0`). With no sibling directory here, such a range names nothing to pack and npm fetches it from the
  * registry, where it exists; a sibling that DOES exist is packed and range-checked whatever the range's spelling. A typo'd one still fails, at the gate's install, with the E404 it would give a consumer.
  */
@@ -226,44 +251,47 @@ const REGISTRY_RANGE = /^[\^~]\d/;
 /**
  * Sibling packages this one depends on, as directories, transitively.
  *
- * Only `@a11ign/*` — everything else comes from the registry, which is the point of the gate: a
+ * Only `<scope>/*` — everything else comes from the registry, which is the point of the gate: a
  * dependency npm can actually resolve is not the failure mode being tested.
+ * `scope` (`"@acme"`) defaults to the scope of the root `package.json`, two directories above `packageDir` (`packages/<name>`).
  * @param {string} packageDir
- * @param {Set<string>} [seen]
+ * @param {{ scope?: string, seen?: Set<string> }} [options]
  * @returns {string[]}
  */
-export function internalDependencies(packageDir: string, seen: Set<string> = new Set()): string[] {
+export function internalDependencies(packageDir: string, options: { scope?: string; seen?: Set<string>; } = {}): string[] {
+  const { seen = new Set<string>() } = options;
+  const scope = rootScope(join(resolve(packageDir), "..", ".."), options.scope);
   const manifest = JSON.parse(readFileSync(join(resolve(packageDir), "package.json"), "utf8"));
   const wanted = { ...manifest.dependencies, ...manifest.peerDependencies };
   const optional = manifest.peerDependenciesMeta ?? {};
   /** @type {string[]} */
   const dirs: string[] = [];
   for (const dependency of Object.keys(wanted)) {
-    if (!dependency.startsWith("@a11ign/") || seen.has(dependency)) continue;
-    if (optional[dependency]?.optional && !existsSync(siblingDir(packageDir, dependency))) continue;
+    if (!dependency.startsWith(`${scope}/`) || seen.has(dependency)) continue;
+    if (optional[dependency]?.optional && !existsSync(siblingDir(packageDir, dependency, scope))) continue;
     seen.add(dependency);
-    const dir = siblingDir(packageDir, dependency);
+    const dir = siblingDir(packageDir, dependency, scope);
     if (!existsSync(join(dir, "package.json")) && REGISTRY_RANGE.test(wanted[dependency])) continue;
     if (!existsSync(join(dir, "package.json"))) {
       throw new Error(`${manifest.name} depends on ${dependency}, which is not a package in this repo`);
     }
-    dirs.push(dir, ...internalDependencies(dir, seen));
+    dirs.push(dir, ...internalDependencies(dir, { scope, seen }));
   }
   return dirs;
 }
 
 /** The directory beside the package asking whose manifest NAMES `dependency`. Found by name, not spelled from
- * it: `packages/pdf` is `@a11ign/documents` (#2705), and a directory spelled from the name did not exist. A
+ * it: `packages/pdf` is `@example-org/documents` (#2705), and a directory spelled from the name did not exist. A
  * name matching no directory falls back to the spelled one, so the caller's "not a package in this repo"
  * refusal still fires with the path it would have looked at.
- * @type {(packageDir: string, dependency: string) => string} */
-const siblingDir: (packageDir: string, dependency: string) => string = (packageDir, dependency): string => {
+ * @type {(packageDir: string, dependency: string, scope: string) => string} */
+const siblingDir: (packageDir: string, dependency: string, scope: string) => string = (packageDir, dependency, scope): string => {
   const packagesDir = join(resolve(packageDir), "..");
   const named = readdirSync(packagesDir).find((entry) => {
     const manifest = join(packagesDir, entry, "package.json");
     return existsSync(manifest) && JSON.parse(readFileSync(manifest, "utf8")).name === dependency;
   });
-  return join(packagesDir, named ?? dependency.slice("@a11ign/".length));
+  return join(packagesDir, named ?? dependency.slice(scope.length + 1));
 };
 
 
@@ -271,7 +299,7 @@ const siblingDir: (packageDir: string, dependency: string) => string = (packageD
  * The names `npm` will put on a consumer's PATH, for either spelling of `bin`.
  *
  * The string shorthand (`"bin": "./cli.mjs"`) links ONE name — the package name with any scope dropped —
- * so `@a11ign/screenreader-fleet` would link `worker-fleet`. Reading only the object form would report a package
+ * so `@example-org/fleet` would link `worker-fleet`. Reading only the object form would report a package
  * with the shorthand as declaring no bins at all, which is the same "an absence reads as a pass" shape the
  * missing-smoke-test branch above exists to refuse.
  *
@@ -300,7 +328,7 @@ export function declaredBins(manifest: { name?: string; bin?: string | Record<st
  * npm created pointing at nothing counts as missing here too, which is the right answer for both.
  *
  * **This says the bin is REACHABLE, not that it WORKS.** Running them is not available to this gate as a
- * blanket rule: `a11ign-nvda-worker` starts a server and `a11ign-worker-ctl` drives a VM, so a gate that
+ * blanket rule: `example-server` starts a server and `example-ctl` drives a VM, so a gate that
  * executed every declared bin would be a gate nobody could run offline. A package that wants its bin
  * EXECUTED says so in its own `isolation-smoke.ts`, which `packages/cli`'s already does — through the
  * `.bin` shim, for the documented reason that a realpath'd path misses the symlink case.
@@ -440,12 +468,13 @@ function binNote(manifest: { name?: string; bin?: string | Record<string, string
  *
  * @param {string} dir the package directory
  * @param {string} consumer the throwaway install directory
+ * @param {string} scope the scope whose packages are packed beside it
  * @param {{ name?: string, bin?: string | Record<string, string> }} manifest
  */
-function packAndInstall(dir: string, consumer: string, manifest: { name?: string; bin?: string | Record<string, string>; }) {
+function packAndInstall(dir: string, consumer: string, manifest: { name?: string; bin?: string | Record<string, string>; }, scope: string) {
   // Every sibling this package needs, packed too.
   //
-  // Nothing is published, so npm cannot fetch `@a11ign/evidence` from the registry — it would fail
+  // Nothing is published, so npm cannot fetch `@example-org/evidence` from the registry — it would fail
   // the install with E404 and the gate would report a broken package that is fine. npm 7+ also
   // auto-installs PEER dependencies, so a peer on an unpublished sibling fails the same way; that is why
   // peers are collected here as well.
@@ -453,12 +482,12 @@ function packAndInstall(dir: string, consumer: string, manifest: { name?: string
   // This is not a workaround, it is the composition the gate should have been testing all along: a
   // consumer installs `judge` AND the `scorer` it peers on, and the two have to work together outside the
   // workspace. `evidence` and `scorer` are leaves, so the omission was invisible until `judge` arrived.
-  const tarballs = [dir, ...internalDependencies(dir)].map((source) =>
+  const tarballs = [dir, ...internalDependencies(dir, { scope })].map((source) =>
     join(consumer, basename(packJson(runPnpm(["pack", "--pack-destination", consumer, "--json"], source)).filename)));
   // BETWEEN THE TWO HALVES: what pnpm packed is read back before npm is asked to install any of it.
   const packed = tarballs.map(tarballManifest);
-  const note = internalRangesNote(packed[0] as PackedManifest);
-  const rangeProblems = packedRangeProblems(packed);
+  const note = internalRangesNote(packed[0] as PackedManifest, scope);
+  const rangeProblems = packedRangeProblems(packed, { scope });
   if (rangeProblems.length) {
     return { note, refused: { ok: false, stage: "ranges", name: manifest.name,
       detail: `packs, but ${rangeProblems.length} internal range(s) in the tarballs are wrong: ${rangeProblems.join("; ")}` } };
@@ -478,28 +507,37 @@ function packAndInstall(dir: string, consumer: string, manifest: { name?: string
   // BEFORE the smoke test, because a bin a consumer cannot reach is a packaging defect whether or not
   // the library half works — and because most smoke tests import the package rather than spawning it,
   // so a green smoke run says nothing about `bin` at all. Measured on this repo the day the check was
-  // written: pointing all five of `@a11ign/screenreader-fleet`'s bins at a file that does not exist left the
+  // written: pointing all five of `@example-org/fleet`'s bins at a file that does not exist left the
   // gate reporting `ok: true`.
   return { note, refused: unreachableBinVerdict(consumer, manifest, manifest.name ?? "") };
+}
+
+/** The refusal for a package the gate cannot even start on: no manifest, or no smoke test. A package with no smoke test cannot be gated, and silently passing it would make the gate a decoration. */
+function setupRefusal(dir: string, smoke: string): { ok: boolean; stage: string; name?: undefined; skipped?: undefined; detail: string; } | null {
+  if (!existsSync(join(dir, "package.json"))) return { ok: false, stage: "setup", detail: `no package.json in ${dir}` };
+  if (!existsSync(smoke)) return { ok: false, stage: "setup", detail: `no ${SMOKE} — the gate cannot verify this package` };
+  return null;
 }
 
 /**
  * Pack, install outside the repo, run the smoke test. Returns a verdict rather than throwing, because the
  * caller needs to report every package rather than stop at the first bad one.
+ * `scope` (`"@acme"`) names the packages packed beside this one; it defaults to the root `package.json`'s scope.
  * @param {string} packageDir
+ * @param {{ scope?: string }} [options]
  */
-export function checkIsolation(packageDir: string) {
+export function checkIsolation(packageDir: string, options: { scope?: string; } = {}) {
   const dir = resolve(packageDir);
   const smoke = join(dir, SMOKE);
-  if (!existsSync(join(dir, "package.json"))) return { ok: false, stage: "setup", detail: `no package.json in ${dir}` };
-  // A package with no smoke test cannot be gated, and silently passing it would make the gate a decoration.
-  if (!existsSync(smoke)) return { ok: false, stage: "setup", detail: `no ${SMOKE} — the gate cannot verify this package` };
+  const unready = setupRefusal(dir, smoke);
+  if (unready) return unready;
 
   const manifest = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));
   const name = manifest.name;
+  const scope = rootScope(join(dir, "..", ".."), options.scope);
   const consumer = consumerDir();
   try {
-    const { refused, note } = packAndInstall(dir, consumer, manifest);
+    const { refused, note } = packAndInstall(dir, consumer, manifest, scope);
     if (refused) return refused;
     copyFileSync(smoke, join(consumer, SMOKE));
     // `A11Y_ISOLATION_CONSUMER_DIR` carries the RAW `consumer` path — never realpath'd — because both
@@ -556,7 +594,7 @@ export function allPackages() {
     .filter((entry) => entry.isDirectory() && existsSync(join(root, entry.name, "package.json")))
     .map((entry) => join(root, entry.name))
     // A `private` package is never published, so "can a consumer install this?" has no meaning for it and a
-    // missing smoke test is not a defect. `@a11ign/lab` is private on purpose (ADR 0008): the corpus is
+    // missing smoke test is not a defect. `@example-org/lab` is private on purpose (ADR 0008): the corpus is
     // not distributable and the trainer would imply a reproducibility promise this project cannot make.
     // Skipping is announced by the caller rather than silent — a gate that quietly covers less than you think
     // is the failure mode this whole file exists to prevent.

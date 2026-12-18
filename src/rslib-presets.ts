@@ -4,7 +4,7 @@
  *
  * `libraryPreset` is Rslib's BUNDLE mode, one entry per public `exports` key (`entriesFromExports`), dependencies left
  * external, ESM to `.mjs` plus `.d.ts`. A library is anything consumed by version; the shape is the one measured in a scratch copy
- * of `@a11ign/evidence` (ADR 0043, Decision 4).
+ * of `@example-org/evidence` (ADR 0043, Decision 4).
  *
  * THE RETURN TYPE IS STRUCTURAL, NOT `RslibConfig`: a `.d.ts` that imported `@rslib/core` would fail a consumer's `tsc` with
  * `skipLibCheck` off whenever the consumer is not building (`@rslib/core` is an optional peer), and the object is accepted by

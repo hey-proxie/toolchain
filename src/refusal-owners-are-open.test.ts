@@ -28,15 +28,15 @@ const WORKFLOW_OPEN = 333;
 const SURVIVOR = 90;
 const SHARED_OWNER = 7;
 
-/** `a11ign/lab`'s `gate:core-held` as it reads today: the same class, with a QUALIFIED owner. */
+/** `example-org/lab`'s `gate:core-held` as it reads today: the same class, with a QUALIFIED owner. */
 const LAB_CORE_HELD =
-  'node -e "console.error(\\"REFUSED: \\" + process.argv.slice(1).join(\\", \\") + \\" are held by a11ign/a11ign (the core) and this repository cannot run them: '
+  'node -e "console.error(\\"REFUSED: \\" + process.argv.slice(1).join(\\", \\") + \\" are held by example-org/core (the core) and this repository cannot run them: '
   + "this chain does not claim they passed. Run them from the core checkout; "
-  + 'whether a release may proceed without them is a11ign/a11ign#5179.\\"); process.exit(1)"';
+  + 'whether a release may proceed without them is example-org/core#5179.\\"); process.exit(1)"';
 
 /** The string `package.json` carried on 2026-10-12, as the shell command it parses to. */
 const LAB_HELD_2026_10_12 =
-  'node -e "console.error(\\"REFUSED: \\" + process.argv.slice(1).join(\\", \\") + \\" are held by a11ign/lab since ADR 0045 cut 9 (#5087), '
+  'node -e "console.error(\\"REFUSED: \\" + process.argv.slice(1).join(\\", \\") + \\" are held by example-org/lab since ADR 0045 cut 9 (#5087), '
   + "and this repository cannot run them: this chain does not claim they passed. Run them from the lab checkout; "
   + 'whether a release may proceed without them is #5179.\\"); process.exit(1)"';
 
@@ -71,7 +71,7 @@ test("an owner that could not be read is CANNOT_TELL and fails, never open", () 
 });
 
 test("a (#n) citation is not an owner: an open citation cannot rescue a closed owner, a closed one cannot fail an open owner", () => {
-  assert.deepEqual(ownersOf("held since cut 9 (#5087), and (#1, #2) too, (a11ign/a11ign#3). The open row is #4425."), [bare(CURRENT_OWNER)]);
+  assert.deepEqual(ownersOf("held since cut 9 (#5087), and (#1, #2) too, (example-org/core#3). The open row is #4425."), [bare(CURRENT_OWNER)]);
   const closedOwnerOpenCitation = failures(read(LAB_HELD_2026_10_12, { [CITED_CHANGE]: "OPEN", [OLD_OWNER]: "CLOSED" }));
   assert.deepEqual(closedOwnerOpenCitation.map((finding) => finding.number), [OLD_OWNER]);
 });
@@ -89,9 +89,9 @@ test("`$#`, a word-tail, a hyphenated tag and an HTML entity are not issue numbe
 
 test("a qualified owner is read in ITS repository: the lab's gate:core-held (#5179, closed) fails, and passes with the owner open", () => {
   const refusals = refusalsInPackageJson("package.json", packageJson(LAB_CORE_HELD));
-  assert.deepEqual(refusals.flatMap((refusal) => ownersOf(refusal.text)), [{ repo: "a11ign/a11ign", number: OLD_OWNER }]);
+  assert.deepEqual(refusals.flatMap((refusal) => ownersOf(refusal.text)), [{ repo: "example-org/core", number: OLD_OWNER }]);
   const closed = failures(findings(refusals, stateOf({ [OLD_OWNER]: "CLOSED" })));
-  assert.equal(describe(closed[0]), 'package.json script "gate:lab-held": REFUSED names a11ign/a11ign#5179 as its owner, and a11ign/a11ign#5179 is CLOSED');
+  assert.equal(describe(closed[0]), 'package.json script "gate:lab-held": REFUSED names example-org/core#5179 as its owner, and example-org/core#5179 is CLOSED');
   assert.deepEqual(failures(findings(refusals, stateOf({ [OLD_OWNER]: "OPEN" }))), []);
 });
 
@@ -161,9 +161,9 @@ test("the live reader maps what GitHub answers: open, closed, anything else and 
   const asked: string[][] = [];
   const ask = readIssueState("o/r", (args) => { asked.push(args); return "open"; });
   ask(bare(OLD_OWNER));
-  ask({ repo: "a11ign/lab", number: OLD_OWNER });
+  ask({ repo: "example-org/lab", number: OLD_OWNER });
   assert.deepEqual(asked, [
     ["api", "repos/o/r/issues/5179", "--jq", ".state"],
-    ["api", "repos/a11ign/lab/issues/5179", "--jq", ".state"],
+    ["api", "repos/example-org/lab/issues/5179", "--jq", ".state"],
   ]);
 });

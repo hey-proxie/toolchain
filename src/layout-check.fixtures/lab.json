@@ -1,5 +1,5 @@
 {
- "repository": "a11ign/lab",
+ "repository": "example-org/lab",
  "commit": "f3345642297a9cd4077bb83661235d7ebdc56d8c",
  "reading": "git ls-tree -r --name-only <commit>: every path, content kept only for package.json (trimmed to name, private, version, workspaces), pnpm-workspace.yaml and lerna.json. The tree listing, not the code.",
  "tree": {
@@ -30,7 +30,7 @@
   "packages/lab/baselines/nvda-acceptance-shipped/README.md": "",
   "packages/lab/baselines/real-page-findings.json": "",
   "packages/lab/baselines/real-page-unexaminable.json": "",
-  "packages/lab/package.json": "{\"name\":\"@a11ign/lab\",\"private\":true,\"version\":\"0.1.0\"}",
+  "packages/lab/package.json": "{\"name\":\"@example-org/lab\",\"private\":true,\"version\":\"0.1.0\"}",
   "packages/lab/rule-ownership.json": "",
   "packages/lab/scripts/action-dry-run.sh": "",
   "packages/lab/scripts/audit-corpus-starvation.mjs": "",
@@ -428,7 +428,7 @@
   "packages/lab/src/packaging/primary-checkout-mark.test.ts": "",
   "packages/lab/src/packaging/probe-comments-match-their-reads.test.ts": "",
   "packages/lab/src/packaging/product-manager-brief-row-size.test.ts": "",
-  "packages/lab/src/packaging/project-roles-a11ign-plugin.test.ts": "",
+  "packages/lab/src/packaging/project-roles-example-org-plugin.test.ts": "",
   "packages/lab/src/packaging/promote-model.test.ts": "",
   "packages/lab/src/packaging/promotion-refuses-dirty.test.ts": "",
   "packages/lab/src/packaging/promotion-targets.mjs": "",

@@ -140,7 +140,7 @@ function workspaceProblems(workspace: Workspace | undefined): LayoutProblem[] {
   return [];
 }
 
-/** After the scope: `@a11ign/documents` is `documents`; a name with no scope is itself. */
+/** After the scope: `@example-org/documents` is `documents`; a name with no scope is itself. */
 const unscoped = (name: string): string => name.slice(name.lastIndexOf("/") + 1);
 
 function directoryProblems(workspace: Workspace | undefined): LayoutProblem[] {

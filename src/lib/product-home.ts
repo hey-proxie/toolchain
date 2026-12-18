@@ -23,10 +23,10 @@ import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
-/** The package that IS the product -- `a11ign`, the CLI a stranger installs. */
-const PRODUCT_PACKAGE = "packages/cli/package.json";
+/** The manifest that states the product's home when the caller names none: the repository's own root `package.json`. */
+const PRODUCT_PACKAGE = "package.json";
 
 /**
  * The URL the product calls home, or null when the manifest states none.
@@ -36,14 +36,18 @@ const PRODUCT_PACKAGE = "packages/cli/package.json";
  * already treats as a DISAGREEMENT rather than an exclusion. A caller that cannot render without it should
  * say so; this file will not invent one.
  *
+ * `manifest` is the package that IS the product, relative to `repoRoot` (default `"package.json"`; a repository whose product is a package
+ * under `packages/` passes e.g. `"packages/cli/package.json"`).
+ *
  * @param {string} [repoRoot]
+ * @param {{ manifest?: string }} [options]
  * @returns {string | null}
  */
-export function productHome(repoRoot: string = REPO_ROOT): string | null {
+export function productHome(repoRoot: string = REPO_ROOT, { manifest: manifestPath = PRODUCT_PACKAGE }: { manifest?: string; } = {}): string | null {
   const manifest = /** @type {{ homepage?: unknown }} */ (
-    JSON.parse(readFileSync(join(repoRoot, PRODUCT_PACKAGE), "utf8")));
+    JSON.parse(readFileSync(join(repoRoot, manifestPath), "utf8")));
   return typeof manifest.homepage === "string" && manifest.homepage !== "" ? manifest.homepage : null;
 }
 
-/** Where the value is read from, so a failure message can name a file rather than a function. */
+/** Where the value is read from by default, so a failure message can name a file rather than a function. */
 export const PRODUCT_HOME_SOURCE = PRODUCT_PACKAGE;

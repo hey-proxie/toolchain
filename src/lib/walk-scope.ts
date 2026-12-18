@@ -50,17 +50,17 @@ const nodeTest: typeof import("node:test") = require("node:test");
 const moduleApi: typeof import("node:module") = require("node:module");
 
 /** The variable that names the project whose tree is observed, when this module is installed in somebody else's `node_modules`. */
-const PROJECT_ROOT_VARIABLE = "A11IGN_PROJECT_ROOT";
+const PROJECT_ROOT_VARIABLE = "TOOLCHAIN_PROJECT_ROOT";
 
 /**
  * WHOSE TREE THIS OBSERVES -- the project's, which is not always the directory two levels above this file. Installed as a dependency, that
  * directory is the toolchain's own copy under the consumer's `node_modules`: a guard's `WALK_SCOPE` would then be relative to the wrong
  * tree, and every read of the project falls outside it and is not observed (`repoPath` returns null), so a consumer could not import this
- * module and kept a declared copy of it (a11ign/a11ign#4718, agent-org#522). `A11IGN_PROJECT_ROOT` names the project instead.
+ * module and kept a declared copy of it (a11ign/a11ign#4718, agent-org#522). `TOOLCHAIN_PROJECT_ROOT` names the project instead.
  *
  * A VALUE THAT CANNOT BE USED THROWS, and never falls back to the package-relative root: that is the toolchain's own tree, and "could not
  * tell which tree" answered with it is the very defect the variable exists to remove. That includes the empty string and a relative path,
- * which `export A11IGN_PROJECT_ROOT=$UNSET` and a `cd` somewhere else produce without anyone typing a wrong directory.
+ * which `export TOOLCHAIN_PROJECT_ROOT=$UNSET` and a `cd` somewhere else produce without anyone typing a wrong directory.
  *
  * REAL, because every comparison below is against a real path: on macOS `/tmp` is a link to `/private/tmp`.
  */
@@ -96,7 +96,7 @@ export const WHOLE_REPOSITORY = "(the whole repository)";
 //     enumerates both objects and fails on any function that is neither, so a route nobody thought of, or
 //     one a later Node adds, fails a test instead of passing a guard. The first version listed its wrappers
 //     by hand and missed `copyFile` and `openAsBlob` -- the `routeChange` lesson, again.
-//   - A PATH THROUGH A LINK is classified by where it leads: `node_modules/@a11ign/judge` is `packages/judge`,
+//   - A PATH THROUGH A LINK is classified by where it leads: `node_modules/@example-org/judge` is `packages/judge`,
 //     and on macOS `/tmp/...` is `/private/tmp/...`. Anything inside the git directories -- `.git`, or in a
 //     worktree the directory `.git` names -- is the whole repository.
 //   - `git` with an argv: `ls-files`, and `grep` after `--`, are bounded by their pathspecs, but only when
@@ -212,7 +212,7 @@ function repoPath(target: unknown, base: string) {
   // What third-party `node_modules` holds is decided by `pnpm-lock.yaml`, and a change to that is a BROAD
   // diff (`ROOT_TS_FILES`), which runs every guard before any narrowing -- so no narrowed run can differ in it.
   // `declared-walk-scope.test.ts` pins that fact rather than trusting it. A workspace link is not excluded
-  // here: `realOf` above has already turned `node_modules/@a11ign/judge` into `packages/judge`.
+  // here: `realOf` above has already turned `node_modules/@example-org/judge` into `packages/judge`.
   if (rel.split(sep).includes("node_modules")) return null;
   // `runs/` is gitignored, so nothing under it can ever be a changed file -- it cannot select or deselect a
   // guard. Counted, a guard that reads the corpus when one happens to exist would fail its own check on a
@@ -743,8 +743,9 @@ function knownPackages(repoRoot: string): string[] {
  * fact, which is the shape that produced #904's wrong numbers.
  *
  * @param {string} testUrl the declaring guard's `import.meta.url`
+ * @param {{ scope?: string, names?: string[] }} [workspace] which packages count as the workspace's own, as `packageIndex` reads it (default: the root `package.json`'s scope)
  */
-export async function declareWalkScope(testUrl: string) {
+export async function declareWalkScope(testUrl: string, workspace: { scope?: string; names?: string[]; } = {}) {
   const testPath = fileURLToPath(testUrl);
   const scope = parseWalkScope(fs.readFileSync(testPath, "utf8"));
   if (scope === null) {
@@ -758,7 +759,7 @@ export async function declareWalkScope(testUrl: string) {
     // Dynamic, not static: the selector's module graph is loaded only when a declaring guard's tests finish,
     // and never ahead of the observer in a declarer's import order.
     const { sourceClosure, packageIndex } = await import("./walk-scope-discovery.ts");
-    const packages = packageIndex(REPO_ROOT, knownPackages(REPO_ROOT));
+    const packages = packageIndex(REPO_ROOT, knownPackages(REPO_ROOT), workspace);
     const own = new Set([...sourceClosure(testPath, REPO_ROOT, packages)]
       .map((absolute) => relative(REPO_ROOT, absolute)));
     for (const path of runnerOwnedPaths(testPath)) own.add(path);

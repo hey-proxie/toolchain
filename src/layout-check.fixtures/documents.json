@@ -1,5 +1,5 @@
 {
- "repository": "a11ign/documents",
+ "repository": "example-org/documents",
  "commit": "91dac0beb88202bdc076ce041306a3aabe6ddbaf",
  "reading": "git ls-tree -r --name-only <commit>: every path, content kept only for package.json (trimmed to name, private, version, workspaces), pnpm-workspace.yaml and lerna.json. The tree listing, not the code.",
  "tree": {
@@ -18,7 +18,7 @@
   "packages/pdf/LICENSE": "",
   "packages/pdf/README.md": "",
   "packages/pdf/isolation-smoke.mjs": "",
-  "packages/pdf/package.json": "{\"name\":\"@a11ign/documents\",\"version\":\"0.1.0\"}",
+  "packages/pdf/package.json": "{\"name\":\"@example-org/documents\",\"version\":\"0.1.0\"}",
   "packages/pdf/rslib.config.mjs": "",
   "packages/pdf/src/index.test.ts": "",
   "packages/pdf/src/index.ts": "",

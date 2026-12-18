@@ -39,29 +39,30 @@ function withRepo(files: Files, body: (root: string) => void): void {
 const relativeTo = (root: string, closure: Set<string>) => [...closure].map((file) => file.slice(root.length + 1)).sort();
 
 const WORKSPACE: Files = {
-  "packages/tools/package.json": { name: "@a11ign/tools", exports: { ".": { types: "./dist/index.d.ts", default: "./dist/index.js" }, "./sub": { default: "./dist/sub.js" }, "./raw": "./src/raw.mjs", "./typesOnly": { types: "./dist/t.d.ts" } } },
+  "package.json": { name: "@example-org/root", private: true },
+  "packages/tools/package.json": { name: "@example-org/tools", exports: { ".": { types: "./dist/index.d.ts", default: "./dist/index.js" }, "./sub": { default: "./dist/sub.js" }, "./raw": "./src/raw.mjs", "./typesOnly": { types: "./dist/t.d.ts" } } },
   "packages/tools/src/index.ts": "export const a = 1;\n",
   "packages/tools/src/sub.ts": "export const sub = 1;\n",
   "packages/tools/src/raw.mjs": "export const raw = 1;\n",
   "packages/plain/package.json": { name: "plain" },
   "packages/plain/src/x.mjs": "",
 };
-const index = (root: string) => packageIndex(root, ["tools", "plain"]);
+const index = (root: string) => packageIndex(root, ["tools", "plain"], { names: ["plain"] });
 
 test("packageIndex maps each manifest's name to its directory and exports, defaulting to {}", () => {
   withRepo(WORKSPACE, (root) => {
     const packages = index(root);
-    assert.deepEqual([...packages.keys()], ["@a11ign/tools", "plain"]);
-    assert.equal(packages.get("@a11ign/tools")?.dir, "tools");
-    assert.deepEqual(Object.keys(packages.get("@a11ign/tools")?.exportsMap ?? {}), [".", "./sub", "./raw", "./typesOnly"]);
+    assert.deepEqual([...packages.keys()], ["@example-org/tools", "plain"]);
+    assert.equal(packages.get("@example-org/tools")?.dir, "tools");
+    assert.deepEqual(Object.keys(packages.get("@example-org/tools")?.exportsMap ?? {}), [".", "./sub", "./raw", "./typesOnly"]);
     assert.deepEqual(packages.get("plain"), { dir: "plain", exportsMap: {} });
   });
 });
 
 test("packageIndex on an empty list is empty, and on a directory with no manifest it throws", () => {
   withRepo(WORKSPACE, (root) => {
-    assert.equal(packageIndex(root, []).size, 0);
-    assert.throws(() => packageIndex(root, ["missing"]), /ENOENT/);
+    assert.equal(packageIndex(root, [], { scope: "@example-org" }).size, 0);
+    assert.throws(() => packageIndex(root, ["missing"], { scope: "@example-org" }), /ENOENT/);
   });
 });
 
@@ -146,7 +147,7 @@ test("an entry that does not exist has an empty closure, while an existing one h
 test("a workspace specifier resolves to the SOURCE its dist export was built from", () => {
   withRepo({
     ...WORKSPACE,
-    "src/entry.ts": "import { a } from '@a11ign/tools';\nimport { sub } from '@a11ign/tools/sub';\nimport { raw } from '@a11ign/tools/raw';\n",
+    "src/entry.ts": "import { a } from '@example-org/tools';\nimport { sub } from '@example-org/tools/sub';\nimport { raw } from '@example-org/tools/raw';\n",
   }, (root) => {
     const closure = sourceClosure(join(root, "src/entry.ts"), root, index(root));
     assert.deepEqual(relativeTo(root, closure), ["packages/tools/src/index.ts", "packages/tools/src/raw.mjs", "packages/tools/src/sub.ts", "src/entry.ts"]);
@@ -160,7 +161,7 @@ test("an unscoped workspace name resolves too, and the walk continues through th
     "packages/plain/src/deep.mjs": "",
     "src/entry.mjs": "import 'plain/x';\n",
   }, (root) => {
-    const closure = sourceClosure(join(root, "src/entry.mjs"), root, packageIndex(root, ["plain"]));
+    const closure = sourceClosure(join(root, "src/entry.mjs"), root, packageIndex(root, ["plain"], { scope: "@example-org", names: ["plain"] }));
     assert.deepEqual(relativeTo(root, closure), ["packages/plain/src/deep.mjs", "packages/plain/src/x.mjs", "src/entry.mjs"]);
   });
 });
@@ -172,35 +173,52 @@ test("an npm dependency, an unexported subpath, a types-only export and a target
     "src/entry.ts": [
       "import 'zod';",
       "import '@scope/not-in-workspace';",
-      "import '@a11ign/tools/not-exported';",
-      "import '@a11ign/tools/typesOnly';",
+      "import '@example-org/tools/not-exported';",
+      "import '@example-org/tools/typesOnly';",
       "import './local.js';",
     ].join("\n"),
     "src/local.ts": "",
   }, (root) => {
     const closure = sourceClosure(join(root, "src/entry.ts"), root, index(root));
     assert.deepEqual(relativeTo(root, closure), ["src/entry.ts", "src/local.ts"]);
-    const withMissingTarget = packageIndex(root, ["tools"]);
-    withMissingTarget.get("@a11ign/tools")!.exportsMap["./gone"] = { default: "./dist/gone.js" };
-    writeFileSync(join(root, "src/gone.ts"), "import '@a11ign/tools/gone';\n");
+    const withMissingTarget = packageIndex(root, ["tools"], { scope: "@example-org" });
+    withMissingTarget.get("@example-org/tools")!.exportsMap["./gone"] = { default: "./dist/gone.js" };
+    writeFileSync(join(root, "src/gone.ts"), "import '@example-org/tools/gone';\n");
     assert.deepEqual(relativeTo(root, sourceClosure(join(root, "src/gone.ts"), root, withMissingTarget)), ["src/gone.ts"]);
   });
 });
 
 test("every dist spelling maps back to a source candidate: .js, .mjs and .d.ts targets", () => {
   withRepo({
-    "packages/multi/package.json": { name: "@a11ign/multi", exports: {
+    "packages/multi/package.json": { name: "@example-org/multi", exports: {
       "./js": { default: "./dist/one.js" }, "./mjs": { default: "./dist/two.mjs" }, "./dts": "./dist/three.d.ts", "./view": { default: "./dist/view.js" },
     } },
     "packages/multi/src/one.ts": "",
     "packages/multi/src/two.mjs": "",
     "packages/multi/src/three.ts": "",
     "packages/multi/src/view.tsx": "",
-    "src/entry.ts": "import '@a11ign/multi/js'; import '@a11ign/multi/mjs'; import '@a11ign/multi/dts'; import '@a11ign/multi/view';\n",
+    "src/entry.ts": "import '@example-org/multi/js'; import '@example-org/multi/mjs'; import '@example-org/multi/dts'; import '@example-org/multi/view';\n",
   }, (root) => {
-    const closure = sourceClosure(join(root, "src/entry.ts"), root, packageIndex(root, ["multi"]));
+    const closure = sourceClosure(join(root, "src/entry.ts"), root, packageIndex(root, ["multi"], { scope: "@example-org" }));
     assert.deepEqual(relativeTo(root, closure), [
       "packages/multi/src/one.ts", "packages/multi/src/three.ts", "packages/multi/src/two.mjs", "packages/multi/src/view.tsx", "src/entry.ts",
     ]);
+  });
+});
+
+test("which packages are indexed: the root's own scope by default, the `scope` option instead, and unscoped ones only when `names` lists them", () => {
+  const foreign: Files = { ...WORKSPACE, "packages/other/package.json": { name: "@elsewhere/other" } };
+  withRepo(foreign, (root) => {
+    const dirs = ["tools", "plain", "other"];
+    assert.deepEqual([...packageIndex(root, dirs).keys()], ["@example-org/tools"], "default: the root's scope, no unscoped name");
+    assert.deepEqual([...packageIndex(root, dirs, { names: ["plain"] }).keys()], ["@example-org/tools", "plain"]);
+    assert.deepEqual([...packageIndex(root, dirs, { scope: "@elsewhere" }).keys()], ["@elsewhere/other"]);
+  });
+});
+
+test("an unscoped root package with no `scope` option throws instead of indexing nothing", () => {
+  withRepo({ ...WORKSPACE, "package.json": { name: "unscoped-root" } }, (root) => {
+    assert.throws(() => packageIndex(root, ["tools"]), /walk-scope-discovery needs `scope`: the root package.json name has none/);
+    assert.equal(packageIndex(root, ["tools"], { scope: "@example-org" }).size, 1);
   });
 });
