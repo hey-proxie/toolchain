@@ -1,4 +1,4 @@
-# ONE PER-MERGE RELEASE WORKFLOW, FOR EVERY REPOSITORY (chairman's CI/CD direction, a11ign/a11ign#928; row a11ign/a11ign#3712).
+# ONE PER-MERGE RELEASE WORKFLOW, FOR EVERY REPOSITORY (a11ign/a11ign#928; row a11ign/a11ign#3712).
 # A push to `main` whose tree carries a changeset no tag has consumed is versioned on a DETACHED COMMIT, published by OIDC where the
 # package publishes, tagged and released. THERE IS NO VERSION PULL REQUEST, and `main` IS NEVER WRITTEN: its own versions and changelogs lag
 # the last tag, and nothing reads them. `scripts/release-per-merge.ts` holds the version logic and `scripts/release-per-merge.test.ts` runs it.
@@ -25,14 +25,14 @@
 #            tags (never a branch, never forced, one atomic push) and reads CHANGELOG.md.
 #
 # ONE TAG PER PACKAGE, as changesets names them: `name@x.y.z`, or `vx.y.z` for the lone package at the repository root. `kind: npm` releases no
-# private package. `kind: tag` has no registry to protect one from, so it releases the private package at the ROOT (lab and control are
+# private package. `kind: tag` has no registry to protect one from, so it releases the private package at the ROOT (a repository whose package is
 # `"private": true` with `privatePackages: { version: true, tag: false }`), and no private package below it. THE LONE PACKAGE MAY BE BELOW THE ROOT:
-# a caller whose one versioned package sits in a subdirectory (a11ign/lab: `packages/lab`, no workspace) names it in `lone-package-dir`, and that package is
+# a caller whose one versioned package sits in a subdirectory (a repository whose one package is in `packages/<name>`, with no workspace) names it in `lone-package-dir`, and that package is
 # tagged `vx.y.z` and its Release marked latest, exactly as a root package is; under `kind: tag` it is released though private. Unset, nothing changes. A version that is not
 # MAJOR.MINOR.PATCH, or a package whose CHANGELOG.md has no entry for it, is refused in `version`, before any tag. What a release consumed is read off the release commits
 # the tags point at, so there is no single "last tag": see the head of `scripts/release-per-merge.ts`.
 #
-# A REPOSITORY NEED NOT HAVE A LOCKFILE (agent-org has none, no `packageManager`, and `@changesets/cli` is not a dependency). With one, `version`
+# A REPOSITORY NEED NOT HAVE A LOCKFILE (a repository may have none, no `packageManager`, and `@changesets/cli` is not a dependency). With one, `version`
 # runs `pnpm install --frozen-lockfile` and the repository's own `changeset`. Without, it installs nothing and runs `pnpm dlx
 # @changesets/cli@<changesets-version>`; pnpm itself comes from `packageManager`, else from the `pnpm-version` input, and a repository with neither
 # is refused by name.

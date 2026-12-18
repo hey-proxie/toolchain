@@ -8,7 +8,6 @@
   ".changeset/first-publish.md": "",
   ".changeset/preset-clean-dist-path.md": "",
   ".changeset/preset-url-as-written.md": "",
-  ".github/auto-arm.jq": "",
   ".github/dependabot.yml": "",
   ".github/workflows/auto-arm.yml": "",
   ".github/workflows/changeset-required.yml": "",

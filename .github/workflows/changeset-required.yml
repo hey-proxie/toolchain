@@ -1,11 +1,11 @@
-# A PULL REQUEST THAT CHANGES A RELEASABLE PATH MUST CARRY A CHANGESET OR SAY WHY NOT, IN EVERY REPOSITORY (chairman, via ceo, a11ign/a11ign#4084; row #4127).
-# screenreader-worker#25 and #26 each changed shipped code with no `.changeset/` file and merged, and nothing released them: the per-merge release
+# A PULL REQUEST THAT CHANGES A RELEASABLE PATH MUST CARRY A CHANGESET OR SAY WHY NOT, IN EVERY REPOSITORY (a11ign/a11ign#4084; row #4127).
+# Two pull requests each changed shipped code with no `.changeset/` file and merged, and nothing released them: the per-merge release
 # (`release-per-merge.yml`) releases a changeset, so a change with none is invisible to it. `scripts/changeset-required.ts` holds the decision and
 # `scripts/changeset-required.test.ts` runs it; this file only gathers the inputs.
 #
-# A CALLER passes its own `releasable-paths` as ONE space-separated string (a reusable workflow's inputs cannot be lists): its `dora` entry's
-# `releasablePaths` in a11ign/a11ign `.agent-org/project.json`, joined by a space (`src/ packages/nvda-speech/` for the worker). It must equal that
-# entry: the worker's was wrong until a11ign/a11ign#4092, and a path that matches nothing passes every pull request.
+# A CALLER passes its own `releasable-paths` as ONE space-separated string (a reusable workflow's inputs cannot be lists): the paths whose changes ship, joined by a space
+# (`src/ packages/cli/` for a repository that ships those two). It must name the paths the package really ships from: one that is wrong was wrong
+# before (a11ign/a11ign#4092), and a path that matches nothing passes every pull request.
 #
 #   on:
 #     pull_request: { types: [opened, synchronize, reopened, edited] }   # `edited`: the `no-release:` line is added by editing the body
@@ -15,7 +15,7 @@
 #     changeset:
 #       permissions: { contents: read, pull-requests: read }   # a called workflow cannot hold more than its caller gives: without this the whole run is a `startup_failure`
 #       uses: hey-proxie/toolchain/.github/workflows/changeset-required.yml@<full sha>
-#       with: { releasable-paths: "src/ packages/nvda-speech/" }
+#       with: { releasable-paths: "src/ packages/cli/" }
 #     gate:
 #       needs: [changeset, ...]
 #       if: always()                      # a gate skipped because a need failed reads as PASSED: see this repository's ci.yml

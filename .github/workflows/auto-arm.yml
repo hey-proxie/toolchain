@@ -5,10 +5,39 @@
 # early costs nothing and removes "a session has to notice" as a step in a pull request's life. Before this file
 # existed, a11ign/a11ign#2701's row records five pull requests armed by hand in a sibling repository.
 #
-# This is a deliberately SMALL copy of a11ign/a11ign's `auto-arm.yml`, not a port. That one runs `agent-org arm-pr`, which
-# reads `.agent-org/project.json` and `.agent-org/roles/sessions.json` from the checkout it runs in; this repository
-# declares no org project, so installing the tool here would mean copying that declaration and keeping it in step. What
-# the tool decides that matters here is one rule, and it is stated below: a `hold:` label is a hold.
+# This is a deliberately SMALL workflow, not a port of the larger one that runs `agent-org arm-pr`. That one reads `.agent-org/project.json` and
+# `.agent-org/roles/sessions.json` from the checkout it runs in; a repository that declares no org project would have to copy that declaration and keep
+# it in step. What the tool decides that matters here is one rule, and it is stated below: a `hold:` label is a hold.
+#
+# ANOTHER REPOSITORY CALLS THIS FILE (`workflow_call`), and sets only what differs from the defaults. Its inputs, each with the default this repository runs on:
+#   base-branch        `main`          the branch whose pull requests are armed, and whose copy of the caller's file mints.
+#   hold-label-prefix  `hold:`         a label that starts with this holds a pull request.
+#   octo-sts-identity  `auto-arm`      the policy file name, without `.sts.yaml`, in the CALLER's `.github/chainguard/`.
+#   caller-workflow    `auto-arm.yml`  the CALLER's file that `relay` dispatches for `arm-approved`.
+#   merge-method       `merge`         `merge`, `squash` or `rebase`: the flag `gh pr merge --auto` is given.
+# A called run reads its own inputs, and a run of this file on its own trigger reads the same defaults, so this repository's runs do not change.
+#
+#   # the caller's `.github/workflows/auto-arm.yml`: its triggers are the caller's own, because the caller's file is the one an event runs and `relay` dispatches
+#   on:
+#     pull_request: { branches: [main], types: [opened, ready_for_review, reopened, synchronize, edited, unlabeled] }
+#     push: { branches: [main] }
+#     pull_request_review: { types: [submitted] }
+#     workflow_dispatch: { inputs: { pr: { required: false, type: string } } }   # `relay` dispatches with `-f pr=<number>`
+#   jobs:
+#     auto-arm:
+#       permissions: { contents: read, id-token: write, actions: write }         # a called workflow can only keep or reduce these
+#       uses: hey-proxie/toolchain/.github/workflows/auto-arm.yml@<full sha>
+#       with: { base-branch: main }
+#
+# THE CALLER'S OCTO STS POLICY (`.github/chainguard/<octo-sts-identity>.sts.yaml`, on the caller's default branch) differs from this repository's in one claim.
+# A called workflow's OIDC token names the CALLED file in `job_workflow_ref`, at the ref the caller pinned, and the CALLER's repository in `sub`:
+#   issuer: https://token.actions.githubusercontent.com
+#   subject_pattern: repo:<owner>@<owner id>/<repo>@<repository id>:ref:refs/heads/main
+#   claim_pattern:
+#     job_workflow_ref: hey-proxie/toolchain/\.github/workflows/auto-arm\.yml@[0-9a-f]{40}
+#     event_name: push|workflow_dispatch
+#   permissions: { pull_requests: write, contents: write, workflows: write }
+# `@[0-9a-f]{40}` is a full-sha pin, so a branch or a tag of this file never mints. The Octo STS App must be installed on the caller's repository.
 #
 # ONE JOB ASKS THE REPOSITORY'S QUESTION, NOT THE EVENT'S PULL REQUEST'S. A pull request that was open before this file
 # merged has no `opened` left to fire, and a Dependabot pull request's own event runs with a read-only token. Listing
@@ -41,7 +70,7 @@
 # `unlabeled` IS AN ARMING EVENT. A pull request approved while it held a `hold:` label was refused by `arm-approved` at its approval, and no other event came
 # when the hold was lifted (agent-org#2158 and #2105 sat approved and CLEAN, unarmed, on 2026-12-05). Lifting a `hold:` label relays.
 #
-# THE ARMING TOKEN IS AN OCTO STS APP TOKEN, NOT A STORED ONE (a11ign/a11ign#4199; a11ign/a11ign#4198 did a11ign/a11ign). A merge
+# THE ARMING TOKEN IS AN OCTO STS APP TOKEN, NOT A STORED ONE (a11ign/a11ign#4199, #4198). A merge
 # completed with `GITHUB_TOKEN` fires no workflow events (a11ign/a11ign#416), so `release.yml`'s `push` trigger would not fire after a merge
 # this job armed; a merge armed with an app installation token is attributed to that identity and does. `octo-sts/action` mints one per
 # run against `.github/chainguard/auto-arm.sts.yaml` and revokes it in its post step, so nothing is stored. There is NO fallback to
@@ -72,6 +101,37 @@ on:
         description: "Pull request number to ready (if still a draft) and arm, when it is approved. Empty runs the sweep only (#4969)"
         required: false
         type: string
+  # Another repository's workflow calls this file; see the header. The defaults here are repeated as the fallbacks in `env:` and in the `if:`s below (a run on
+  # this repository's own trigger has no `inputs.base-branch`), and `scripts/auto-arm-octo-sts.test.ts` fails when the two differ.
+  workflow_call:
+    inputs:
+      base-branch:
+        description: "The branch whose pull requests are armed, and the one the caller's file is dispatched on"
+        type: string
+        default: main
+      hold-label-prefix:
+        description: "A label that starts with this holds a pull request: nothing arms it, and nothing marks it ready"
+        type: string
+        default: "hold:"
+      octo-sts-identity:
+        description: "The Octo STS policy that mints the arming token: its file name without `.sts.yaml`, in the caller's .github/chainguard/"
+        type: string
+        default: auto-arm
+      caller-workflow:
+        description: "The caller's workflow file that `relay` dispatches on the base branch, for `arm-approved`"
+        type: string
+        default: auto-arm.yml
+      merge-method:
+        description: "The method `gh pr merge --auto` is given: merge, squash or rebase"
+        type: string
+        default: merge
+
+env:
+  BASE_BRANCH: ${{ inputs.base-branch || 'main' }}
+  HOLD_LABEL_PREFIX: ${{ inputs.hold-label-prefix || 'hold:' }}
+  OCTO_STS_IDENTITY: ${{ inputs.octo-sts-identity || 'auto-arm' }}
+  CALLER_WORKFLOW: ${{ inputs.caller-workflow || 'auto-arm.yml' }}
+  MERGE_METHOD: ${{ inputs.merge-method || 'merge' }}
 
 jobs:
   arm:
@@ -93,30 +153,33 @@ jobs:
       id-token: write
     runs-on: ubuntu-latest
     steps:
-      # `main`'s own copy of `.github/auto-arm.jq`: this job runs only on a `push` to `main` and on a dispatch of `main`, where a checkout WITHOUT `ref:` is
-      # `main`'s commit, never a pull request's, so this runs nothing a pull request wrote.
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-          sparse-checkout: .github/auto-arm.jq
       - name: Mint the arming token (Octo STS, `auto-arm.sts.yaml`) -- no fallback to `GITHUB_TOKEN`, see the header (a11ign/a11ign#4199)
         id: octo-sts
         uses: octo-sts/action@f603d3be9d8dd9871a265776e625a27b00effe05 # v1.1.1
         with:
           scope: ${{ github.repository }}
-          identity: auto-arm
+          identity: ${{ env.OCTO_STS_IDENTITY }}
       - name: Arm every open, non-draft, unheld pull request against main that nothing has armed
         env:
           GH_TOKEN: ${{ steps.octo-sts.outputs.token }}
           GH_REPO: ${{ github.repository }}
         run: |
+          case "$MERGE_METHOD" in merge|squash|rebase) ;; *) echo "::error::AUTO-ARM: merge-method '$MERGE_METHOD' is not merge, squash or rebase"; exit 1;; esac
+          # The selection is this filter, written here because a CALLED run checks out the caller's repository, which holds no file of ours.
+          # `scripts/auto-arm-filter.test.ts` reads it out of this step and runs it through the real `jq`, so the workflow and the test cannot disagree about it.
+          # A pull request is armed when it is open (the list holds only open ones), not a draft, not already armed and not held, whoever put the label there.
+          filter=$(cat <<'JQ'
+          .[]
+          | select(.isDraft == false and .autoMergeRequest == null and ([.labels[].name | startswith($prefix)] | any | not))
+          | .number
+          JQ
+          )
           # `--limit 200` and not the default 30: a list that silently stops at 30 is a sweep that quietly arms 30.
-          # The selection is `.github/auto-arm.jq`, which `scripts/auto-arm-filter.test.ts` runs in the gate.
-          numbers=$(gh pr list --state open --base main --limit 200 \
-            --json number,isDraft,labels,autoMergeRequest | jq -r -f .github/auto-arm.jq)
+          numbers=$(gh pr list --state open --base "$BASE_BRANCH" --limit 200 \
+            --json number,isDraft,labels,autoMergeRequest | jq -r --arg prefix "$HOLD_LABEL_PREFIX" "$filter")
           failed=0
           for n in $numbers; do
-            if gh pr merge --auto --merge "$n"; then
+            if gh pr merge --auto "--$MERGE_METHOD" "$n"; then
               echo "ARMED #$n"
             else
               echo "::error::could not arm #$n"
@@ -146,10 +209,10 @@ jobs:
     # The event name is checked first, as `github.event.pull_request` is null on any other event and `null == false` is TRUE in an Actions expression.
     if: >-
       github.event.pull_request.head.repo.full_name == github.repository && (
-        (github.event_name == 'pull_request_review' && github.event.review.state == 'approved' && github.event.pull_request.base.ref == 'main')
+        (github.event_name == 'pull_request_review' && github.event.review.state == 'approved' && github.event.pull_request.base.ref == (inputs.base-branch || 'main'))
         || (github.event_name == 'pull_request' && github.event.pull_request.draft == false
             && (github.event.action != 'edited' || github.event.changes.base != null)
-            && (github.event.action != 'unlabeled' || startsWith(github.event.label.name, 'hold:'))))
+            && (github.event.action != 'unlabeled' || startsWith(github.event.label.name, inputs.hold-label-prefix || 'hold:'))))
     # ONE RELAY PER PULL REQUEST, THE NEWEST: a burst of pushes or label changes cancels the runs it supersedes. Cancelling one loses nothing, because the run
     # left standing dispatches too, and `arm-approved` decides from its own read of the pull request at that moment, not from the event that relayed it.
     concurrency:
@@ -165,18 +228,18 @@ jobs:
           PULL_REQUEST: ${{ github.event.pull_request.number }}
           REPOSITORY: ${{ github.repository }}
         run: |
-          # `main` declares no `pr` input until this change has landed, and GitHub then answers 422 "Unexpected inputs provided": there is
+          # The base branch declares no `pr` input until this change has landed, and GitHub then answers 422 "Unexpected inputs provided": there is
           # nothing to hand the number to yet, which is not this pull request's failure. Any OTHER refusal stays red.
-          if ! out=$(gh workflow run auto-arm.yml --repo "$REPOSITORY" --ref main -f pr="$PULL_REQUEST" 2>&1); then
+          if ! out=$(gh workflow run "$CALLER_WORKFLOW" --repo "$REPOSITORY" --ref "$BASE_BRANCH" -f pr="$PULL_REQUEST" 2>&1); then
             case "$out" in
-              *"Unexpected inputs provided"*) echo "::notice::main's copy of auto-arm.yml declares no pr input yet, so there is nothing to hand #${PULL_REQUEST} to"; exit 0 ;;
+              *"Unexpected inputs provided"*) echo "::notice::${BASE_BRANCH}'s copy of ${CALLER_WORKFLOW} declares no pr input yet, so there is nothing to hand #${PULL_REQUEST} to"; exit 0 ;;
             esac
             echo "$out" >&2
             exit 1
           fi
 
   arm-approved:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.event.inputs.pr != ''
+    if: github.event_name == 'workflow_dispatch' && github.ref_name == (inputs.base-branch || 'main') && github.event.inputs.pr != ''
     permissions:
       id-token: write
     runs-on: ubuntu-latest
@@ -186,7 +249,7 @@ jobs:
         uses: octo-sts/action@f603d3be9d8dd9871a265776e625a27b00effe05 # v1.1.1
         with:
           scope: ${{ github.repository }}
-          identity: auto-arm
+          identity: ${{ env.OCTO_STS_IDENTITY }}
       - name: Mark an approved draft ready and arm it -- unless held, forked, closed or not against main (#4969)
         env:
           GH_TOKEN: ${{ steps.octo-sts.outputs.token }}
@@ -194,16 +257,17 @@ jobs:
           PULL_REQUEST: ${{ github.event.inputs.pr }}
         run: |
           case "$PULL_REQUEST" in ''|*[!0-9]*) echo "::error::AUTO-ARM: pr input '$PULL_REQUEST' is not a pull request number"; exit 1;; esac
+          case "$MERGE_METHOD" in merge|squash|rebase) ;; *) echo "::error::AUTO-ARM: merge-method '$MERGE_METHOD' is not merge, squash or rebase"; exit 1;; esac
           # An approval is readable a moment after the review event, so a dispatch that outruns it asks again before it refuses.
           for attempt in 1 2 3; do
             pr=$(gh pr view "$PULL_REQUEST" --json state,baseRefName,isCrossRepository,reviewDecision,isDraft,labels,autoMergeRequest)
             [ "$(jq -r .reviewDecision <<<"$pr")" = APPROVED ] && break
             sleep 5
           done
-          verdict=$(jq -r '
-            [.labels[].name | select(startswith("hold:"))] as $holds
+          verdict=$(jq -r --arg prefix "$HOLD_LABEL_PREFIX" --arg base "$BASE_BRANCH" '
+            [.labels[].name | select(startswith($prefix))] as $holds
             | if .state != "OPEN" then "skip: the pull request is " + .state
-              elif .baseRefName != "main" then "skip: its base is " + .baseRefName + ", not main"
+              elif .baseRefName != $base then "skip: its base is " + .baseRefName + ", not " + $base
               elif .isCrossRepository then "skip: its head is in a fork"
               elif .reviewDecision != "APPROVED" then "skip: reviewDecision is \(.reviewDecision | if . == "" then "empty" else . end), not APPROVED"
               elif ($holds | length) > 0 then "skip: held by " + ($holds | join(", "))
@@ -214,5 +278,5 @@ jobs:
             skip:*) echo "AUTO-ARM: leaving #${PULL_REQUEST} in ${GH_REPO} untouched -- ${verdict#skip: }"; exit 0;;
             ready) echo "AUTO-ARM: #${PULL_REQUEST} is an approved draft: marking it ready"; gh pr ready "$PULL_REQUEST";;
           esac
-          gh pr merge --auto --merge "$PULL_REQUEST"
+          gh pr merge --auto "--$MERGE_METHOD" "$PULL_REQUEST"
           echo "ARMED #${PULL_REQUEST}"

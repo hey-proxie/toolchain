@@ -31,8 +31,6 @@ const PULL_REQUEST_INPUTS = ["pr-title", "commit-message", "version-script", "br
 
 const jobsOf = (workflow: Workflow): Job[] => Object.values(workflow.jobs ?? {});
 const stepsOf = (workflow: Workflow): Step[] => jobsOf(workflow).flatMap((job) => job.steps ?? []);
-const NOTICE_TITLE = "npm publishing is not set up";
-const gateRun = (workflow: Workflow): string => (workflow.jobs?.["npm-ready"]?.steps ?? []).map((step) => step.run ?? "").join("\n");
 
 const callers = (workflow: Workflow): Job[] => jobsOf(workflow).filter((job) => REUSABLE.test(job.uses ?? ""));
 
@@ -50,7 +48,7 @@ const PROPERTIES: { name: string; holds: (workflow: Workflow, text: string) => b
   { name: "calls the reusable per-merge workflow, pinned by full sha", holds: (w) => callers(w).length > 0 },
   { name: "has no changesets/action step", holds: (w) => !stepsOf(w).some((step) => (step.uses ?? "").startsWith("changesets/action")) },
   { name: "has no job that creates a branch or a pull request", holds: (w) => !createsABranchOrPullRequest(w) },
-  { name: "does not use A11IGN_BOT_TOKEN", holds: (w) => !JSON.stringify(w).includes("A11IGN_BOT_TOKEN") },
+  { name: "does not use BOT_TOKEN", holds: (w) => !JSON.stringify(w).includes("BOT_TOKEN") },
   { name: "the calling job holds id-token: write", holds: (w) => callers(w).some((job) => job.permissions?.["id-token"] === "write") },
   { name: "the calling job publishes to the registry (kind: npm)", holds: (w) => callers(w).some((job) => job.with?.kind === "npm") },
   {
@@ -59,23 +57,10 @@ const PROPERTIES: { name: string; holds: (workflow: Workflow, text: string) => b
   },
   { name: "has no workflow_dispatch", holds: (w) => !("workflow_dispatch" in (w.on ?? {})) },
   {
-    name: "has an npm-ready gate job that holds no permission and reads vars.NPM_TRUSTED_PUBLISHING",
-    holds: (w) => {
-      const gate = w.jobs?.["npm-ready"];
-      return JSON.stringify(gate?.permissions) === "{}" && JSON.stringify(gate?.steps ?? []).includes("vars.NPM_TRUSTED_PUBLISHING");
-    },
-  },
-  {
-    name: "the gate says why nothing is published, in a notice and in the step summary, and exits 0",
-    holds: (w) => gateRun(w).includes(`::notice title=${NOTICE_TITLE}::`) && gateRun(w).includes("$GITHUB_STEP_SUMMARY") && !/exit [1-9]/.test(gateRun(w)),
-  },
-  {
-    name: "the gate may be cancelled by a newer push, and the publishing job never is",
-    holds: (w) => w.jobs?.["npm-ready"]?.concurrency?.["cancel-in-progress"] === true && callers(w).every((job) => job.concurrency?.["cancel-in-progress"] === false),
-  },
-  {
-    name: "the calling job needs the gate and is skipped, not failed, until it is ready",
-    holds: (w) => callers(w).some((job) => [job.needs].flat().includes("npm-ready") && job.if === "needs.npm-ready.outputs.ready == 'true'"),
+    // HEY-190: the owner recorded that npm is ready (`@hey-proxie/toolchain` exists and its trusted publisher is configured), so the first real release goes out from CI on merge.
+    // A gate on a repository variable would skip it until someone set the variable, and the release is the point of the merge.
+    name: "the calling job is unconditional: no gate job, no `needs`, no `if`, so a push to main that carries a changeset is released",
+    holds: (w) => !("npm-ready" in (w.jobs ?? {})) && callers(w).every((job) => job.needs === undefined && job.if === undefined),
   },
   { name: "holds no token and no secret", holds: (w) => !/NPM_TOKEN|NODE_AUTH_TOKEN|secrets\./.test(JSON.stringify(w)) },
   {
@@ -103,14 +88,10 @@ test("CONTROL: the version-pull-request workflow it replaced is refused for each
     "calls the reusable per-merge workflow, pinned by full sha",
     "has no changesets/action step",
     "has no job that creates a branch or a pull request",
-    "does not use A11IGN_BOT_TOKEN",
+    "does not use BOT_TOKEN",
     "the calling job holds id-token: write",
     "the calling job publishes to the registry (kind: npm)",
     "the calling job never cancels a release in flight",
-    "has an npm-ready gate job that holds no permission and reads vars.NPM_TRUSTED_PUBLISHING",
-    "the gate says why nothing is published, in a notice and in the step summary, and exits 0",
-    "the gate may be cancelled by a newer push, and the publishing job never is",
-    "the calling job needs the gate and is skipped, not failed, until it is ready",
     "holds no token and no secret",
   ]);
 });
@@ -141,17 +122,24 @@ const MUTATIONS: { breaks: string; edit: (workflow: Workflow) => void }[] = [
     edit: (w) => void (w.jobs!.version = { steps: [{ run: "git push origin HEAD:refs/heads/release" }] }),
   },
   {
-    breaks: "does not use A11IGN_BOT_TOKEN",
-    edit: (w) => void (callers(w)[0].with = { ...callers(w)[0].with, token: "${{ secrets.A11IGN_BOT_TOKEN }}" }),
+    breaks: "does not use BOT_TOKEN",
+    edit: (w) => void (callers(w)[0].with = { ...callers(w)[0].with, token: "${{ secrets.BOT_TOKEN }}" }),
   },
   { breaks: "the calling job holds id-token: write", edit: (w) => void delete callers(w)[0].permissions!["id-token"] },
   { breaks: "the calling job publishes to the registry (kind: npm)", edit: (w) => void (callers(w)[0].with!.kind = "tag") },
   { breaks: "the calling job never cancels a release in flight", edit: (w) => void (callers(w)[0].concurrency!["cancel-in-progress"] = true) },
-  { breaks: "has an npm-ready gate job that holds no permission and reads vars.NPM_TRUSTED_PUBLISHING", edit: (w) => void (w.jobs!["npm-ready"].permissions = { contents: "read" }) },
-  { breaks: "the gate says why nothing is published, in a notice and in the step summary, and exits 0", edit: (w) => void (w.jobs!["npm-ready"].steps![0].run = "exit 1") },
-  { breaks: "the calling job needs the gate and is skipped, not failed, until it is ready", edit: (w) => void delete callers(w)[0].if },
+  {
+    breaks: "the calling job is unconditional: no gate job, no `needs`, no `if`, so a push to main that carries a changeset is released",
+    edit: (w) => void (callers(w)[0].if = "vars.NPM_TRUSTED_PUBLISHING == 'ready'"),
+  },
+  {
+    breaks: "the calling job is unconditional: no gate job, no `needs`, no `if`, so a push to main that carries a changeset is released",
+    edit: (w) => {
+      w.jobs!["npm-ready"] = { permissions: {}, steps: [{ run: "true" }] };
+      callers(w)[0].needs = "npm-ready";
+    },
+  },
   { breaks: "holds no token and no secret", edit: (w) => void (callers(w)[0].with = { ...callers(w)[0].with, token: "${{ secrets.NPM_TOKEN }}" }) },
-  { breaks: "the gate may be cancelled by a newer push, and the publishing job never is", edit: (w) => void (w.jobs!["npm-ready"].concurrency!["cancel-in-progress"] = false) },
   { breaks: "has no workflow_dispatch", edit: (w) => void (w.on!.workflow_dispatch = {}) },
   { breaks: "triggers on a push to main and nothing else", edit: (w) => void (w.on!.push!.branches = ["main", "agent/x"]) },
 ];
@@ -263,7 +251,7 @@ test("the Release of a lone package below the root is --latest on latest only, a
   assert.match(releaseFlag("latest", "packages/a", false), / --latest=false$/);
 });
 
-// A CALLER'S FILES IN THE RELEASE (a11ign/announcement-emulator, A11-232): `release-files` names an artifact from earlier in the run and `after-version` a command for the
+// A CALLER'S FILES IN THE RELEASE (A11-232): `release-files` names an artifact from earlier in the run and `after-version` a command for the
 // `version` job. Both are optional and empty by default, so a caller that sets neither is unchanged: nothing is downloaded, no command is run, no asset is attached.
 for (const name of ["release-files", "after-version"]) {
   test(`${name} is an optional string input that defaults to empty, so a caller that names none is unchanged`, () => {
@@ -353,56 +341,4 @@ test("a package that is not the lone one gets no asset, and a caller that names 
 
 test("a release-files artifact with nothing in assets/ fails the step before any Release is created", () => {
   assert.throws(() => releaseCreate({ dir: "middleware", lone: true, releaseFiles: "empty" }), /holds no file/);
-});
-
-// THE GATE'S SHELL IS RUN, not read: the `run:` of `npm-ready`'s step is executed by bash with the variable ready, unset and not `ready`, and the step's
-// outputs, notice, summary and exit status are asserted. Reversing the condition or emitting `ready=true` in the not-ready branch turns these red.
-const GATE_STEP = (parse(release) as Workflow).jobs!["npm-ready"].steps![0].run!;
-
-function runGate(script: string, variable: string | undefined) {
-  const dir = mkdtempSync(join(tmpdir(), "npm-ready-"));
-  try {
-    const output = join(dir, "output");
-    const summary = join(dir, "summary");
-    writeFileSync(output, "");
-    writeFileSync(summary, "");
-    const env: Record<string, string> = { PATH: process.env.PATH ?? "", GITHUB_OUTPUT: output, GITHUB_STEP_SUMMARY: summary };
-    if (variable !== undefined) env.NPM_TRUSTED_PUBLISHING = variable;
-    let stdout = "";
-    let status = 0;
-    try {
-      stdout = execFileSync("bash", ["-e", "-c", script], { env, encoding: "utf8" });
-    } catch (error) {
-      status = (error as { status: number }).status;
-    }
-    return { status, stdout, output: readFileSync(output, "utf8"), summary: readFileSync(summary, "utf8") };
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-}
-
-test("the gate run with NPM_TRUSTED_PUBLISHING=ready outputs ready=true, exits 0 and prints no notice", () => {
-  const run = runGate(GATE_STEP, "ready");
-  assert.deepEqual({ status: run.status, output: run.output, summary: run.summary }, { status: 0, output: "ready=true\n", summary: "" });
-  assert.doesNotMatch(run.stdout, /::notice/);
-});
-
-for (const [label, value] of [["unset", undefined], ["empty", ""], ["not `ready`", "yes"], ["`Ready` in another case", "Ready"]] as const) {
-  test(`the gate run with NPM_TRUSTED_PUBLISHING ${label} outputs ready=false, exits 0, and says in a notice and the summary why nothing is published`, () => {
-    const run = runGate(GATE_STEP, value);
-    assert.equal(run.status, 0, "a not-ready gate must not fail main");
-    assert.equal(run.output, "ready=false\n");
-    assert.match(run.stdout, new RegExp(`^::notice title=${NOTICE_TITLE}::@hey-proxie/toolchain is not released: the npm org .hey-proxie. and its trusted publisher`, "m"));
-    assert.match(run.summary, /NPM_TRUSTED_PUBLISHING=ready\. Nothing is published by hand or with a token\./);
-  });
-}
-
-test("CONTROL: a gate whose condition is reversed, or that says ready=true when not ready, is seen to fail the same assertions", () => {
-  const reversed = GATE_STEP.replace('= "ready"', '!= "ready"');
-  assert.notEqual(reversed, GATE_STEP, "positive control: the mutation changed the script");
-  assert.equal(runGate(reversed, "ready").output, "ready=false\n", "the reversed gate withholds a ready release");
-  assert.equal(runGate(reversed, undefined).output, "ready=true\n", "the reversed gate opens when not ready");
-  const alwaysOpen = GATE_STEP.replace('echo "ready=false"', 'echo "ready=true"');
-  assert.notEqual(alwaysOpen, GATE_STEP);
-  assert.equal(runGate(alwaysOpen, undefined).output, "ready=true\n");
 });

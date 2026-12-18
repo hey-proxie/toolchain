@@ -2,7 +2,7 @@
 /**
  * a11ign/a11ign#4199: `auto-arm.yml` ARMS WITH AN OCTO STS TOKEN, AND THE POLICY BEHIND IT HOLDS ONLY WHAT ARMING NEEDS. A11-536: AND ONLY `main`'s COPY MINTS.
  *
- * Three halves, each with the control that shows it can fail (a11ign/a11ign's `auto-arm-octo-sts.test.ts` is the original, #4198):
+ * Three halves, each with the control that shows it can fail (the original is a11ign/a11ign#4198's `auto-arm-octo-sts.test.ts`):
  *   - the POLICY (`.github/chainguard/auto-arm.sts.yaml`): grants pull-request write, contents write and workflows write (A11-203) and nothing else, and
  *     its patterns accept the `push` and `workflow_dispatch` claims of main's copy of this workflow and refuse the ones that are not, the
  *     `pull_request_target` claims included (GitHub never starts that trigger on a public repository since 2026-12-04, and the chairman left that on).
@@ -99,7 +99,7 @@ test("a11ign/a11ign#4199: arm and arm-approved mint the token for this identity,
     const job = jobs()[name]!;
     const mint = job.steps.findIndex((s) => s.uses?.startsWith("octo-sts/action@"));
     assert.ok(mint >= 0, `${name} must mint with octo-sts/action`);
-    assert.equal(job.steps[mint]!.with?.identity, "auto-arm", `${name} must ask for the auto-arm identity`);
+    assert.equal(job.steps[mint]!.with?.identity, "${{ env.OCTO_STS_IDENTITY }}", `${name} must ask for the identity the workflow's env names, which defaults to auto-arm`);
     assert.match(job.steps[mint]!.uses!, /^octo-sts\/action@[0-9a-f]{40}$/, `${name}: pin the commit, not the movable tag`);
     const user = job.steps.findIndex((s) => s.env?.GH_TOKEN?.includes(`steps.${job.steps[mint]!.id}.outputs.token`));
     assert.ok(user > mint, `${name}: the step that reads the token must come AFTER the one that mints it`);
@@ -123,22 +123,27 @@ test("a11ign/a11ign#4199: the minting jobs read no stored token and fall back to
   const code = whole.replace(RELAY_JOB, "");
   assert.doesNotMatch(code, /^permissions:/m, "no workflow-level grant: the writes come from the minted token");
   assert.doesNotMatch(code, /write-all|(?:pull-requests|issues|actions):\s*write/, "no write on GITHUB_TOKEN beyond contents");
-  assert.doesNotMatch(code, /secrets\.|github\.token|FALLBACK_TOKEN|A11IGN_BOT_TOKEN/, "no stored or fallback token");
+  assert.doesNotMatch(code, /secrets\.|github\.token|FALLBACK_TOKEN|BOT_TOKEN/, "no stored or fallback token");
   assert.doesNotMatch(code, /^ {2}token-reach:/m, "the probe of the stored token goes with the token");
 });
 
 /**
- * Evaluates the one shape of GitHub Actions expression these `if:`s use: `github.<path>` operands, single-quoted strings, `null`/`false`, `==`, `!=`,
+ * Evaluates the one shape of GitHub Actions expression these `if:`s use: `github.<path>` and `inputs.<name>` operands, single-quoted strings, `null`/`false`, `==`, `!=`,
  * `&&`, `||`, parentheses and `startsWith`. A missing path is `null`, and `==` coerces the way Actions does (null, '' and false are all 0), which
- * is why `github.event.inputs.pr == ''` is true on an event that has no inputs.
+ * is why `github.event.inputs.pr == ''` is true on an event that has no inputs. `(inputs.base-branch || 'main')` is one operand: the caller's input, or the default
+ * when the run is on this repository's own trigger and has none. `inputs` is `{}` there, as it is in Actions for a `pull_request` or `push` run.
  */
-function evaluate(expression: string, github: Record<string, unknown>): boolean {
-  const operand = String.raw`(?:github(?:\.[A-Za-z_]+)+|'[^']*'|false|null)`;
-  const pathOf = (name: string) => name.split(".").slice(1).reduce<unknown>((value, key) => (value as Record<string, unknown> | null | undefined)?.[key], github) ?? null;
+function evaluate(expression: string, github: Record<string, unknown>, inputs: Record<string, string> = {}): boolean {
+  const atom = String.raw`(?:(?:github|inputs)(?:\.[A-Za-z_-]+)+|'[^']*'|false|null)`;
+  const operand = String.raw`(?:\(${atom} \|\| ${atom}\)|${atom})`;
+  const pathOf = (name: string) => {
+    const [root, ...keys] = name.split(".");
+    return keys.reduce<unknown>((value, key) => (value as Record<string, unknown> | null | undefined)?.[key], root === "inputs" ? inputs : github) ?? null;
+  };
   const js = expression
     .replace(/\s+/g, " ")
     .replace(new RegExp(`(${operand}) (==|!=) (${operand})`, "g"), (_whole, left: string, op: string, right: string) => `${op === "!=" ? "!" : ""}eq(${left}, ${right})`)
-    .replace(/github(?:\.[A-Za-z_]+)+/g, (name) => `path(${JSON.stringify(name)})`);
+    .replace(/(?:github|inputs)(?:\.[A-Za-z_-]+)+/g, (name) => `path(${JSON.stringify(name)})`);
   const coerce = (value: unknown) => (typeof value === "string" ? (value === "" ? 0 : Number(value)) : value === null ? 0 : Number(value));
   const eq = (a: unknown, b: unknown) => (typeof a === "string" && typeof b === "string" ? a.toLowerCase() === b.toLowerCase() : coerce(a) === coerce(b));
   const startsWith = (value: unknown, prefix: string) => typeof value === "string" && value.toLowerCase().startsWith(prefix.toLowerCase());
@@ -167,12 +172,12 @@ const reviewEvent = (over: { state?: string; base?: string; head?: string; draft
     pull_request: { draft: over.draft ?? false, base: { ref: over.base ?? "main" }, head: { repo: { full_name: over.head ?? "hey-proxie/toolchain" } }, number: 76 },
   },
 });
-const dispatchEvent = (pr: string | null, ref = "refs/heads/main") => ({ event_name: "workflow_dispatch", actor: "a-person", repository: "hey-proxie/toolchain", ref, event: { inputs: pr === null ? {} : { pr } } });
+const dispatchEvent = (pr: string | null, ref = "refs/heads/main") => ({ event_name: "workflow_dispatch", actor: "a-person", repository: "hey-proxie/toolchain", ref, ref_name: ref.replace("refs/heads/", ""), event: { inputs: pr === null ? {} : { pr } } });
 const pushEvent = () => ({ event_name: "push", actor: "a-person", repository: "hey-proxie/toolchain", ref: "refs/heads/main", event: {} });
 
 type Gated = Job & { if: string };
 const gated = (name: string) => jobs()[name] as Gated;
-const runs = (job: string, github: Record<string, unknown>) => evaluate(gated(job).if, github);
+const runs = (job: string, github: Record<string, unknown>, inputs: Record<string, string> = {}) => evaluate(gated(job).if, github, inputs);
 
 test("A11-536 POSITIVE CONTROL for the evaluator: it says yes and no, and reads Actions' null coercion", () => {
   assert.equal(evaluate("github.event_name == 'push' || github.event.inputs.pr == ''", pushEvent()), true);
@@ -182,6 +187,9 @@ test("A11-536 POSITIVE CONTROL for the evaluator: it says yes and no, and reads 
   assert.equal(evaluate("github.event.changes.base != null", pullRequestEvent({ baseChanged: true })), true);
   assert.equal(evaluate("startsWith(github.event.label.name, 'hold:')", pullRequestEvent({ labelName: "hold:ceo" })), true);
   assert.equal(evaluate("startsWith(github.event.label.name, 'hold:')", pullRequestEvent({ labelName: "bug" })), false);
+  assert.equal(evaluate("github.ref_name == (inputs.base-branch || 'main')", { ref_name: "main" }), true, "no input: the default");
+  assert.equal(evaluate("github.ref_name == (inputs.base-branch || 'main')", { ref_name: "main" }, { "base-branch": "trunk" }), false, "an input replaces the default");
+  assert.equal(evaluate("github.ref_name == (inputs.base-branch || 'main')", { ref_name: "trunk" }, { "base-branch": "trunk" }), true);
 });
 
 test("A11-536: the workflow no longer triggers on pull_request_target, and its pull_request trigger carries relay's events and the base filter", () => {
@@ -250,7 +258,7 @@ test("A11-536: relay holds one concurrency group per pull request, newest wins, 
 
 test("a11ign/a11ign#4969: an approving review reaches arming only through `relay`, which mints nothing, and `arm-approved`, which runs as main's dispatch", () => {
   const handOff = gated("relay").steps.map((s) => s.run ?? "").join("\n");
-  assert.match(handOff, /gh workflow run auto-arm\.yml .*--ref main/, "the hand-off must name main's copy");
+  assert.match(handOff, /gh workflow run "\$CALLER_WORKFLOW" .*--ref "\$BASE_BRANCH"/, "the hand-off must name the base branch's copy of the caller's file");
   // Before this lands `main` declares no `pr` input and the dispatch answers 422; that is no failure of the pull request, and the only one forgiven.
   assert.match(handOff, /\*"Unexpected inputs provided"\*\) .*exit 0 ;;/, "a main that does not declare the input yet is a notice, not a red check");
   assert.match(handOff, /esac\n\s*echo "\$out" >&2\n\s*exit 1/, "every OTHER refusal of the dispatch stays red");
@@ -258,7 +266,75 @@ test("a11ign/a11ign#4969: an approving review reaches arming only through `relay
   assert.equal(runs("arm-approved", dispatchEvent("76")), true);
   assert.equal(runs("arm-approved", dispatchEvent("")), false, "a dispatch that names no pull request is the sweep's");
   assert.equal(runs("arm-approved", dispatchEvent("76", "refs/heads/agent/x")), false, "the policy pins main, and the job must say so before it fails a mint");
-  assert.match(gated("arm-approved").if, /github\.ref == 'refs\/heads\/main'/);
+  assert.match(gated("arm-approved").if, /github\.ref_name == \(inputs\.base-branch \|\| 'main'\)/);
+});
+
+/**
+ * HEY-190, A CALLER'S RUN: `auto-arm.yml` is callable (`workflow_call`), with five inputs that each default to what this repository runs on. A run on this repository's own
+ * trigger has no inputs, so every use of one carries the default as a fallback, and the two must agree or this repository's runs would change under a caller's feet.
+ */
+const CALL_INPUTS = { "base-branch": "BASE_BRANCH", "hold-label-prefix": "HOLD_LABEL_PREFIX", "octo-sts-identity": "OCTO_STS_IDENTITY", "caller-workflow": "CALLER_WORKFLOW", "merge-method": "MERGE_METHOD" } as const;
+type CallInput = { type: string; default: string; description: string };
+const callInputs = () => (workflow().on.workflow_call as unknown as { inputs: Record<string, CallInput> }).inputs;
+const workflowEnv = () => (parseYaml(read(".github/workflows/auto-arm.yml")) as { env: Record<string, string> }).env;
+
+test("HEY-190: workflow_call declares the five inputs, each a described string with a default, and the env falls back to exactly that default", () => {
+  assert.deepEqual(Object.keys(callInputs()), Object.keys(CALL_INPUTS));
+  for (const [input, variable] of Object.entries(CALL_INPUTS)) {
+    const declared = callInputs()[input]!;
+    assert.equal(declared.type, "string", `${input} is a string`);
+    assert.ok(declared.description.length > 20, `${input} is described`);
+    assert.equal(workflowEnv()[variable], `\${{ inputs.${input} || '${declared.default}' }}`, `${variable} falls back to ${input}'s own default`);
+  }
+  assert.deepEqual(Object.fromEntries(Object.entries(callInputs()).map(([name, input]) => [name, input.default])),
+    { "base-branch": "main", "hold-label-prefix": "hold:", "octo-sts-identity": "auto-arm", "caller-workflow": "auto-arm.yml", "merge-method": "merge" },
+    "the defaults are what this repository ran on before the file was callable");
+});
+
+test("HEY-190: a caller's base-branch and hold-label-prefix reach the `if:`s of relay and arm-approved, and the defaults still hold without them", () => {
+  const caller = { "base-branch": "trunk", "hold-label-prefix": "blocked/" };
+  assert.equal(runs("relay", reviewEvent({ base: "trunk" }), caller), true, "an approving review of a pull request against the caller's base is relayed");
+  assert.equal(runs("relay", reviewEvent({ base: "main" }), caller), false, "and one against main is not, when the caller's base is trunk");
+  assert.equal(runs("relay", reviewEvent({ base: "trunk" })), false, "with no input the base is main, so trunk is not relayed");
+  assert.equal(runs("relay", pullRequestEvent({ action: "unlabeled", labelName: "blocked/legal" }), caller), true, "lifting the caller's hold relays");
+  assert.equal(runs("relay", pullRequestEvent({ action: "unlabeled", labelName: "hold:ceo" }), caller), false, "the default hold prefix is not a hold for this caller");
+  assert.equal(runs("arm-approved", dispatchEvent("76", "refs/heads/trunk"), caller), true, "a dispatch on the caller's base arms");
+  assert.equal(runs("arm-approved", dispatchEvent("76", "refs/heads/main"), caller), false, "a dispatch on main does not, when the base is trunk");
+});
+
+test("HEY-190: no step names main, hold: or the auto-arm identity outside the defaults, so an input is read everywhere it should be", () => {
+  const code = withoutComments(read(".github/workflows/auto-arm.yml")).replace(/^env:\n(?: {2}.*\n)+/m, "").replace(/^ {2}workflow_call:\n(?: {4,}.*\n)+/m, "");
+  for (const literal of [/--base main/, /--ref main/, /startswith\("hold:"\)/, /identity: auto-arm/, /--auto --merge/, /baseRefName != "main"/]) {
+    assert.doesNotMatch(code, literal, `${literal} is a default written into a step`);
+  }
+});
+
+/**
+ * The policy a CALLER writes, as the header documents it. A called workflow's token names the CALLED file in `job_workflow_ref`, at the ref the caller pinned, and the
+ * caller's repository in `sub`; the claim is a full-sha pin, so a branch or a tag of the toolchain never mints.
+ */
+const CALLED_POLICY: Policy = {
+  issuer: "https://token.actions.githubusercontent.com",
+  subject_pattern: "repo:example-org@100000001/widget@200000002:ref:refs/heads/main",
+  claim_pattern: { job_workflow_ref: String.raw`hey-proxie/toolchain/\.github/workflows/auto-arm\.yml@[0-9a-f]{40}`, event_name: "push|workflow_dispatch" },
+  permissions: { pull_requests: "write", contents: "write", workflows: "write" },
+};
+
+test("HEY-190: the header documents the policy a caller writes, and that policy mints for the called file at a full sha only", () => {
+  const header = read(".github/workflows/auto-arm.yml").split("\nname: auto-arm")[0]!;
+  for (const line of [`job_workflow_ref: ${CALLED_POLICY.claim_pattern.job_workflow_ref}`, "event_name: push|workflow_dispatch", "subject_pattern: repo:<owner>@<owner id>/<repo>@<repository id>:ref:refs/heads/main"]) {
+    assert.ok(header.replace(/^# ?/gm, "").includes(line), `the header must document ${line}`);
+  }
+  const sha = "0123456789abcdef0123456789abcdef01234567";
+  const called = (ref: string, over: Partial<Claims> = {}): Claims => ({ sub: "repo:example-org@100000001/widget@200000002:ref:refs/heads/main", job_workflow_ref: `hey-proxie/toolchain/.github/workflows/auto-arm.yml@${ref}`, event_name: "push", ...over });
+  assert.ok(mints(CALLED_POLICY, called(sha)), "a push on the caller's main, running the called file at a full sha, mints");
+  assert.ok(mints(CALLED_POLICY, called(sha, { event_name: "workflow_dispatch" })), "so does its dispatch");
+  assert.ok(!mints(CALLED_POLICY, called("refs/heads/main")), "the toolchain's branch is not a pin");
+  assert.ok(!mints(CALLED_POLICY, called("refs/tags/v0.18.0")), "nor is a tag");
+  assert.ok(!mints(CALLED_POLICY, called(sha.slice(0, 39))), "nor a short sha");
+  assert.ok(!mints(CALLED_POLICY, called(sha, { event_name: "pull_request" })), "a pull_request run does not mint");
+  assert.ok(!mints(CALLED_POLICY, called(sha, { sub: "repo:example-org@100000001/widget@200000002:pull_request" })), "nor does a pull-request subject");
+  assert.ok(!mints(CALLED_POLICY, called(sha, { job_workflow_ref: `hey-proxie/toolchain/.github/workflows/ci.yml@${sha}` })), "nor another file of the toolchain");
 });
 
 /**

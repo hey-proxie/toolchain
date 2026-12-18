@@ -14,7 +14,7 @@
 // This reads the old version-pull-request regime too: the merge of a "Version packages" pull request deleted what it consumed.
 //
 // THE LONE PACKAGE NEED NOT BE AT THE ROOT (a11ign/a11ign#3966). A repository that releases as one thing (a tag `vx.y.z` consumers pin) may keep its
-// one versioned package in a subdirectory, in a layout with no workspace at the root (a11ign/lab: `packages/lab`, `private: true`). The caller names
+// one versioned package in a subdirectory, in a layout with no workspace at the root (for example `packages/lab`, `private: true`). The caller names
 // that directory (`lone-package-dir`); the package there is tagged `vx.y.z` exactly as a root package is, and under `kind: tag` is released though
 // private. Where the caller names none, nothing here differs from before.
 //
@@ -30,12 +30,12 @@
 // commit therefore takes its `.github/workflows` from the tip (`graftTipWorkflows`, `TIP`), and the `tag` job checks, before pushing, that
 // the tip has not moved them again (`assertWorkflowsHeld`). The parent is still the merge released; only this one directory differs.
 //
-// A CALLER MAY CARRY FILES INTO THE RELEASE (a11ign/announcement-emulator: runtime bundles whose sums its package pins). `release-files` names an artifact the
+// A CALLER MAY CARRY FILES INTO THE RELEASE (A11-232: runtime bundles whose sums its package pins). `release-files` names an artifact the
 // caller uploaded earlier in the run, and `after-version` a command the `version` job runs, in the repository root with RELEASE_FILES set to the downloaded
 // artifact, after `changeset version` and before the release commit (`buildRelease`'s `afterVersion`): whatever it writes is in the commit that is tagged and
 // published. The `tag` job attaches the artifact's `assets/` to the lone package's Release (`releaseAssets`). A caller that sets neither is unchanged.
 //
-// A RELEASE CARRIES A CYCLONEDX SBOM PER PACKAGE (a11ign/a11ign A11-546). Provenance says how a package was built, not what is in it. `kind: npm` builds
+// A RELEASE CARRIES A CYCLONEDX SBOM PER PACKAGE (A11-546). Provenance says how a package was built, not what is in it. `kind: npm` builds
 // each released package's SBOM BEFORE `changeset publish` (the `publish` job, from `pnpm deploy --prod`), so the refusal below stops a publish and
 // never leaves a published version with nothing to show for what is in it. `sbomPlan` names the files a release is owed, `sbomCheck` refuses a release whose
 // file is missing, unreadable, empty or lacks a direct dependency, and the `tag` job runs it again before it pushes a tag and attaches the files to the Release.
@@ -172,7 +172,7 @@ function refuseUnknownLoneDir(cwd: string, loneDir: string | null) {
 
 /**
  * The tag a package's next version is counted from: the HIGHEST of every tag that can be its own, the one under its name and, for the lone package, the `v<version>` one.
- * A root package that sat in a workspace and now stands alone carries both forms, and taking the named one first reads the older (a11ign/a11ign#4121: `@a11ign/screenreader-worker@0.2.0`
+ * A root package that sat in a workspace and now stands alone carries both forms, and taking the named one first reads the older (a11ign/a11ign#4121: `@example-org/screenreader-worker@0.2.0`
  * hid `v0.3.0`, so the next minor was the 0.3.0 that exists). A repository with one form has one candidate, and the answer is unchanged.
  * @param {Map<string | null, { tag: string, version: string }>} latest @param {{ name: string, dir: string }} pkg @param {string | null} loneDir
  */
@@ -419,7 +419,7 @@ export function pnpmSetup({ cwd, pnpmVersion }: { cwd: string; pnpmVersion: stri
 /** One package's SBOM files, named by the release manifest (`release.json`'s `.packages[]`). `files` is every file the package is owed, npm first. */
 export type SbomEntry = { name: string; version: string; dir: string; tag: string; safe: string; file: string; pythonFile: string; requirements: string; files: string[] };
 
-/** `@a11ign/judge` is `a11ign-judge`: the npm name with `@` dropped and `/` turned to `-`, so it is one path segment. @param {string} name */
+/** `@example-org/judge` is `example-org-judge`: the npm name with `@` dropped and `/` turned to `-`, so it is one path segment. @param {string} name */
 const safeName = (name: string) => name.replace(/^@/, "").replace(/\//g, "-");
 
 /** Whether `path` is the directory `dir` or lies inside it. The root directory holds every path. @param {string} dir @param {string} path */

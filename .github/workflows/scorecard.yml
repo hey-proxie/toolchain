@@ -1,8 +1,7 @@
 name: scorecard
 
-# OPENSSF SCORECARD (A11-545): an outside check of what this organisation asserts internally (branch protection, token permissions,
-# pinned actions, review coverage). Each score is published to the public OpenSSF API (`publish_results: true`, the chairman's
-# decision of 2026-12-05). The run uses the default workflow token, not an admin token, so Branch-Protection reads as partial.
+# OPENSSF SCORECARD (A11-545): an outside check of what this repository asserts internally (branch protection, token permissions,
+# pinned actions, review coverage). Each score is published to the public OpenSSF API (`publish_results: true`). The run uses the default workflow token, not an admin token, so Branch-Protection reads as partial.
 # Scorecard's API refuses a published result whose workflow breaks its rules: no top-level `env`/`defaults`, no workflow-level write,
 # `id-token: write` only on the Scorecard job, no `env`/`defaults`/container/services on that job, a hosted Ubuntu runner, and only the
 # steps below (no `run:` step). Keep to that rule when editing this file.
@@ -10,8 +9,7 @@ name: scorecard
 # The results file is written before the publish, so the two upload steps run `if: always()` (scorecard-action's README): a refused
 # publish still reaches code scanning and the Actions tab.
 #
-# No `push` trigger: a11ign/a11ign allows a push-to-main workflow only on a written allowlist (the chairman's 2026-09-06 rule, pinned
-# by lab's `push-trigger-allowlist.test.ts`), and a weekly score needs no push. No `pull_request_target`.
+# No `push` trigger: a weekly score needs no push, and a repository may allow a push-to-main workflow only on a written allowlist. No `pull_request_target`.
 
 on:
   schedule:

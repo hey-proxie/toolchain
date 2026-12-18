@@ -22,7 +22,7 @@ type File = { filename: string; status: string; previous_filename?: string };
 const added = (...filenames: string[]): File[] => filenames.map((filename) => ({ filename, status: "added" }));
 const modified = (...filenames: string[]): File[] => filenames.map((filename) => ({ filename, status: "modified" }));
 
-// screenreader-worker's `dora` entry in a11ign/a11ign `.agent-org/project.json`, joined by a space as the workflow's input is.
+// a consumer's `releasablePaths` entry in its project declaration, joined by a space as the workflow's input is.
 const WORKER = "src/ packages/nvda-speech/";
 const NUMBER_25 = modified("src/auth-flow.mjs", "src/capture-auth.mjs").concat(added("src/auth-flow-idp.test.ts"));
 const NUMBER_26 = modified("src/capture-core.mjs").concat(added("src/capture-auth-diag-mark.test.ts"));
@@ -39,11 +39,11 @@ test("a releasable change with no changeset and no no-release line fails", () =>
   }
 });
 
-// THE COPY'S TABLE (a11ign/agent-org#402, a11ign/a11ign#4128). `src/release-behind-main.mjs` in a11ign/agent-org restates `TEST_FILE`, the releasable-path prefix test, `NO_RELEASE_LINE`
+// THE COPY'S TABLE (a11ign/agent-org#402, a11ign/a11ign#4128). `src/release-behind-main.mjs` in agent-org restates `TEST_FILE`, the releasable-path prefix test, `NO_RELEASE_LINE`
 // and `PLACEHOLDER` as `isShipped` and `noReleaseReason`, and pins them with these same cases in its `release-behind-main.test.ts` ("the predicate agrees with the gate's"). Change a case
 // here and the other file's table moves with it; the message of each assertion names that file so the red test says where the other copy is. `shipped` is not exported, so it is read
 // through `decide`: a lone file with no changeset and no body fails exactly when it is shipped. agent-org's catch-all-prefix rows have no counterpart, `parseReleasablePaths` refusing an empty path.
-const COPY = "src/release-behind-main.mjs in a11ign/agent-org";
+const COPY = "src/release-behind-main.mjs in agent-org";
 const PEER_PATHS = ["src/", "packages/nvda-speech/"];
 const SHIPPED: [string, boolean][] = [["src/a.ts", true], ["src/a/b.mjs", true], ["packages/nvda-speech/x.ts", true], ["src/a.test.ts", false], ["src/a.spec.js", false],
   ["src/a.test", true], ["src/atest.ts", true], ["lib/a.ts", false], ["srcs/a.ts", false], [".changeset/a.md", false], ["docs/src/a.ts", false]];
@@ -270,7 +270,7 @@ function runBodyStep(files: File[], served: ReturnType<typeof SERVES_BODY> | str
       cwd: dir,
       encoding: "utf8",
       env: {
-        PATH: `${bin}:${process.env.PATH ?? ""}`, ...TYPE_STRIPPING_ENV, REPOSITORY: "a11ign/example", NUMBER: "7", GH_TOKEN: "t",
+        PATH: `${bin}:${process.env.PATH ?? ""}`, ...TYPE_STRIPPING_ENV, REPOSITORY: "example-org/example", NUMBER: "7", GH_TOKEN: "t",
         FILES_JSONL: join(dir, "files.jsonl"), RELEASABLE_PATHS: WORKER, GITHUB_STEP_SUMMARY: join(dir, "summary.md"), ...env,
       },
     });
@@ -280,7 +280,7 @@ function runBodyStep(files: File[], served: ReturnType<typeof SERVES_BODY> | str
   }
 }
 // The stand-in answers the body URL by running the REAL jq filter it is given over {"body": ...}, so the filter itself is under test, not a re-statement of it.
-const SERVES_BODY = (body: string | null) => ({ json: JSON.stringify({ body }), gh: `[ "$1 $2 $3" = "api repos/a11ign/example/pulls/7 --jq" ] || exit 64\njq -r "$4" "$(dirname "$0")/../body.json"` });
+const SERVES_BODY = (body: string | null) => ({ json: JSON.stringify({ body }), gh: `[ "$1 $2 $3" = "api repos/example-org/example/pulls/7 --jq" ] || exit 64\njq -r "$4" "$(dirname "$0")/../body.json"` });
 
 test("a body edited after the run began counts: the step judges the live body, not the payload's", () => {
   // The payload of the run says nothing (no PR_BODY is passed at all), and the API's body now carries the line a person added.
