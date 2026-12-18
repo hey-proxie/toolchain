@@ -50,3 +50,7 @@ test("internalDependencies on an unscoped root with no `scope` throws", () => {
     assert.throws(() => internalDependencies(join(root, "packages", "app")), /isolation-gate needs `scope`: the root package.json name has none/);
   });
 });
+
+test("packedRangeProblems on no manifests is empty, as it was before a scope was needed", () => {
+  assert.deepEqual(packedRangeProblems([]), []);
+});

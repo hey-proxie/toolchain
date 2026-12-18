@@ -182,7 +182,9 @@ export function satisfies(version: string, range: string): boolean | null {
  * `scope` is the scope whose packages are "internal" (`"@acme"`); it defaults to the scope of the first manifest's name, the package under test.
  * @returns {string[]}
  */
-export function packedRangeProblems(manifests: PackedManifest[], { scope = packageScope(manifests[0]) }: { scope?: string; } = {}): string[] {
+export function packedRangeProblems(manifests: PackedManifest[], options: { scope?: string; } = {}): string[] {
+  if (manifests.length === 0) return [];
+  const scope = options.scope ?? packageScope(manifests[0]);
   const versions = new Map(manifests.map((manifest) => [manifest.name, manifest.version]));
   /** @type {string[]} */
   const problems: string[] = [];

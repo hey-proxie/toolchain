@@ -743,8 +743,9 @@ function knownPackages(repoRoot: string): string[] {
  * fact, which is the shape that produced #904's wrong numbers.
  *
  * @param {string} testUrl the declaring guard's `import.meta.url`
+ * @param {{ scope?: string, names?: string[] }} [workspace] which packages count as the workspace's own, as `packageIndex` reads it (default: the root `package.json`'s scope)
  */
-export async function declareWalkScope(testUrl: string) {
+export async function declareWalkScope(testUrl: string, workspace: { scope?: string; names?: string[]; } = {}) {
   const testPath = fileURLToPath(testUrl);
   const scope = parseWalkScope(fs.readFileSync(testPath, "utf8"));
   if (scope === null) {
@@ -758,7 +759,7 @@ export async function declareWalkScope(testUrl: string) {
     // Dynamic, not static: the selector's module graph is loaded only when a declaring guard's tests finish,
     // and never ahead of the observer in a declarer's import order.
     const { sourceClosure, packageIndex } = await import("./walk-scope-discovery.ts");
-    const packages = packageIndex(REPO_ROOT, knownPackages(REPO_ROOT));
+    const packages = packageIndex(REPO_ROOT, knownPackages(REPO_ROOT), workspace);
     const own = new Set([...sourceClosure(testPath, REPO_ROOT, packages)]
       .map((absolute) => relative(REPO_ROOT, absolute)));
     for (const path of runnerOwnedPaths(testPath)) own.add(path);
