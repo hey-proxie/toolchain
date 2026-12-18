@@ -267,6 +267,7 @@ test("a11ign/a11ign#4969: an approving review reaches arming only through `relay
   assert.equal(runs("arm-approved", dispatchEvent("")), false, "a dispatch that names no pull request is the sweep's");
   assert.equal(runs("arm-approved", dispatchEvent("76", "refs/heads/agent/x")), false, "the policy pins main, and the job must say so before it fails a mint");
   assert.match(gated("arm-approved").if, /github\.ref_name == \(inputs\.base-branch \|\| 'main'\)/);
+  assert.equal(runs("arm-approved", { ...dispatchEvent("76"), ref: "refs/tags/main" }), false, "a tag that happens to be named main is not the branch");
 });
 
 /**

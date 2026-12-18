@@ -239,7 +239,7 @@ jobs:
           fi
 
   arm-approved:
-    if: github.event_name == 'workflow_dispatch' && github.ref_name == (inputs.base-branch || 'main') && github.event.inputs.pr != ''
+    if: github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/') && github.ref_name == (inputs.base-branch || 'main') && github.event.inputs.pr != ''
     permissions:
       id-token: write
     runs-on: ubuntu-latest
