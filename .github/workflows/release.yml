@@ -36,6 +36,8 @@ jobs:
       contents: write
       checks: read
       id-token: write
+      # The called `attest` job needs it, and a called workflow can keep or reduce a permission and never gain one: without it the run fails at startup.
+      attestations: write
     # ONE RELEASE AT A TIME, AND NEVER CANCELLED IN FLIGHT: a publish cancelled half way cannot be rolled back. The called workflow carries the
     # same block; where GitHub honours neither, two runs end in a refused push of a tag, never a moved one.
     concurrency:
