@@ -12,11 +12,13 @@
 # The file name below is the one npm's trusted-publisher entry for `@hey-proxie/toolchain` names (repository `hey-proxie/toolchain`, workflow
 # `release.yml`, environment `npm-publish`): the OIDC token names the CALLING file, so renaming this file breaks the publish.
 #
-# NOTHING PUBLISHES UNTIL NPM IS SET UP. The npm organisation `hey-proxie` and that trusted publisher are created by the person who owns the
-# organisation, not by this repository. The `npm-ready` job reads the repository variable `NPM_TRUSTED_PUBLISHING`; until it is `ready`, `release` is
-# SKIPPED (not failed, so `main` stays green) and the run says why. The changesets on `main` stay unconsumed and release together on the first run after.
+# NPM IS SET UP, SO THE MERGE RELEASES. `@hey-proxie/toolchain` exists on the registry (a placeholder, `0.0.0-reserved.0`
+# under the `reserved` dist-tag) and its trusted publisher is configured for this file and the `npm-publish` environment (HEY-190's Decisions, the owner's entry of
+# 2026-12-18). So the changesets on `main` since the last tag release together, as `0.18.0` on top of `v0.17.4`, from the run of the push that merges them.
+# There was a gate here while the registry side did not exist, a job that skipped `release` until a repository variable said `ready`; it is gone, because a
+# gate nobody has to open is a release that waits for a person, and this repository releases on the merge itself.
 #
-# NO STORED REGISTRY TOKEN AND NO `A11IGN_BOT_TOKEN`: there is no pull request to open, so nothing here needs the bot. The publish
+# NO STORED REGISTRY TOKEN AND NO BOT TOKEN: there is no pull request to open, so nothing here needs a bot. The publish
 # authenticates with the OIDC token the called workflow's `publish` job is minted in the `npm-publish` environment (limited to `main`),
 # which is why this job holds `id-token: write`: a called workflow can keep or reduce a permission and never gain one.
 name: release
@@ -29,38 +31,13 @@ on:
     branches: [main]
 
 jobs:
-  # THE PUBLISH GATE. It holds no permission and reads one repository variable, which the owner sets to `ready` once the npm organisation and the
-  # trusted publisher exist. A registry probe would not do: a trusted publisher cannot be read without credentials.
-  npm-ready:
-    runs-on: ubuntu-latest
-    permissions: {}
-    # THE GATE ALONE MAY BE CANCELLED: it holds no permission, publishes nothing and is read again on the next push, whereas `release` below is never cancelled. A
-    # cancelled gate skips `release` for that sha only; the next push's release versions every changeset no tag has consumed, so nothing is lost.
-    concurrency:
-      group: release-npm-ready
-      cancel-in-progress: true
-    outputs:
-      ready: ${{ steps.gate.outputs.ready }}
-    steps:
-      - id: gate
-        env:
-          NPM_TRUSTED_PUBLISHING: ${{ vars.NPM_TRUSTED_PUBLISHING }}
-        run: |
-          if [ "$NPM_TRUSTED_PUBLISHING" = "ready" ]; then
-            echo "ready=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          echo "ready=false" >> "$GITHUB_OUTPUT"
-          message='@hey-proxie/toolchain is not released: the npm org `hey-proxie` and its trusted publisher (repository hey-proxie/toolchain, workflow release.yml, environment npm-publish) are not set up yet. The chairman sets them up, then sets the repository variable NPM_TRUSTED_PUBLISHING=ready. Nothing is published by hand or with a token. The changesets on main stay unconsumed and release together on the first run after that.'
-          echo "::notice title=npm publishing is not set up::${message}"
-          echo "$message" >> "$GITHUB_STEP_SUMMARY"
   release:
-    needs: npm-ready
-    if: needs.npm-ready.outputs.ready == 'true'
     permissions:
       contents: write
       checks: read
       id-token: write
+      # The called `attest` job needs it, and a called workflow can keep or reduce a permission and never gain one: without it the run fails at startup.
+      attestations: write
     # ONE RELEASE AT A TIME, AND NEVER CANCELLED IN FLIGHT: a publish cancelled half way cannot be rolled back. The called workflow carries the
     # same block; where GitHub honours neither, two runs end in a refused push of a tag, never a moved one.
     concurrency:

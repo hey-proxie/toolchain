@@ -320,7 +320,7 @@ test("an empty changeset is not unreleased, and the lone package at the root is 
   }
 });
 
-// a11ign/a11ign#4121: a11ign/screenreader-worker's root package was once a workspace package (`@a11ign/screenreader-worker@0.2.0`) and is now the lone root one
+// a11ign/a11ign#4121: a consumer's root package was once a workspace package (`@example-org/screenreader-worker@0.2.0`) and is now the lone root one
 // (`v0.3.0`). The named lookup found the older tag and never reached the newer `v` tag, so the next minor was 0.3.0 again, a tag that exists.
 test("root package tagged under two forms: the base is the highest of them, so the next release is a new version", () => {
   const root = mkdtempSync(join(tmpdir(), "release-per-merge-"));
@@ -344,12 +344,12 @@ test("root package tagged under two forms: the base is the highest of them, so t
   }
 });
 
-// a11ign/a11ign#4332: @a11ign/toolchain was flattened out of a workspace (toolchain#20), so the repository holds `@a11ign/toolchain@0.1.1` to `@0.1.5` AND the lone `v0.1.6`.
+// a11ign/a11ign#4332: @example-org/toolchain was flattened out of a workspace (toolchain#20), so the repository holds `@example-org/toolchain@0.1.1` to `@0.1.5` AND the lone `v0.1.6`.
 // The release pinned before the #4121 fix counted a patch from 0.1.5 and re-cut the 0.1.6 that exists. Each shape the two tag forms can take, with the tags the repository holds.
 const tagShapes: { shape: string; tags: string[]; next: string }[] = [
-  { shape: "the lone v tag is newer than every named one (the real toolchain tags)", tags: ["@a11ign/toolchain@0.1.4", "@a11ign/toolchain@0.1.5", "v0.1.6"], next: "0.1.7" },
-  { shape: "a named tag is newer than the lone v tag", tags: ["v0.1.2", "@a11ign/toolchain@0.1.3", "@a11ign/toolchain@0.1.5"], next: "0.1.6" },
-  { shape: "only named tags", tags: ["@a11ign/toolchain@0.1.4", "@a11ign/toolchain@0.1.5"], next: "0.1.6" },
+  { shape: "the lone v tag is newer than every named one (the real toolchain tags)", tags: ["@example-org/toolchain@0.1.4", "@example-org/toolchain@0.1.5", "v0.1.6"], next: "0.1.7" },
+  { shape: "a named tag is newer than the lone v tag", tags: ["v0.1.2", "@example-org/toolchain@0.1.3", "@example-org/toolchain@0.1.5"], next: "0.1.6" },
+  { shape: "only named tags", tags: ["@example-org/toolchain@0.1.4", "@example-org/toolchain@0.1.5"], next: "0.1.6" },
   { shape: "only a lone v tag", tags: ["v0.1.5", "v0.1.6"], next: "0.1.7" },
 ];
 for (const { shape, tags, next } of tagShapes) {
@@ -357,12 +357,12 @@ for (const { shape, tags, next } of tagShapes) {
     const root = mkdtempSync(join(tmpdir(), "release-per-merge-"));
     try {
       git(root, "init", "-q", "-b", "main");
-      write(root, "package.json", manifest("@a11ign/toolchain", { version: "0.1.0" }));
+      write(root, "package.json", manifest("@example-org/toolchain", { version: "0.1.0" }));
       write(root, ".changeset/config.json", JSON.stringify({ changelog: require.resolve("@changesets/cli/changelog"), commit: false, baseBranch: "main" }));
       commit(root, "baseline");
       commit(root, "released");
       for (const tag of tags) git(root, "tag", tag);
-      changeset(root, "fix", { "@a11ign/toolchain": "patch" });
+      changeset(root, "fix", { "@example-org/toolchain": "patch" });
       git(root, "checkout", "-q", "--detach");
       const result = buildRelease({ cwd: root, changesetVersion, kind: "npm" });
       assert.ok(result.released, "positive control: the release happened, so the assertion below reads a tag and not an empty list");
@@ -376,14 +376,14 @@ for (const { shape, tags, next } of tagShapes) {
 
 // ---- the lone package below the root (a11ign/a11ign#3966) ---------------------------------------------------------------------------
 
-/** a11ign/lab's shape: one private package at `packages/lab`, a `lerna.json` and no pnpm workspace, last released as `v1.0.0`. */
+/** A lone-package-dir shape: one private package at `packages/lab`, a `lerna.json` and no pnpm workspace, last released as `v1.0.0`. */
 function lerna(): string {
   const root = mkdtempSync(join(tmpdir(), "release-per-merge-"));
   git(root, "init", "-q", "-b", "main");
   write(root, "lerna.json", JSON.stringify({ packages: ["packages/*"], version: "independent" }));
   // `changeset version` reads a lerna layout only with a root `package.json`, which carries no version of its own.
   write(root, "package.json", `${JSON.stringify({ name: "lab-root", private: true }, null, 2)}\n`);
-  write(root, "packages/lab/package.json", manifest("@a11ign/lab", { private: true }));
+  write(root, "packages/lab/package.json", manifest("@example-org/lab", { private: true }));
   write(root, ".changeset/README.md", "# Changesets\n");
   write(root, ".changeset/config.json", JSON.stringify({ changelog: require.resolve("@changesets/cli/changelog"), commit: false, baseBranch: "main", privatePackages: { version: true, tag: false } }));
   commit(root, "baseline");
@@ -407,7 +407,7 @@ function cutLerna(root: string, { kind = "tag", lonePackageDir }: Cut = {}) {
 function inLerna(body: (root: string) => void): void {
   const root = lerna();
   try {
-    changeset(root, "fix", { "@a11ign/lab": "patch" });
+    changeset(root, "fix", { "@example-org/lab": "patch" });
     body(root);
   } finally {
     rmSync(root, { recursive: true, force: true });
@@ -445,7 +445,7 @@ test("the next release is versioned from the v-tag the last one cut, and the con
     assert.ok(cutLerna(root, { lonePackageDir: "packages/lab" }).released);
     commit(root, "docs only");
     assert.equal(cutLerna(root, { lonePackageDir: "packages/lab" }).released, false, "a merge with no new changeset makes no tag");
-    changeset(root, "feature", { "@a11ign/lab": "minor" });
+    changeset(root, "feature", { "@example-org/lab": "minor" });
     const second = cutLerna(root, { lonePackageDir: "packages/lab" });
     assert.ok(second.released);
     assert.deepEqual(second.packages.map(({ tag }) => tag), ["v1.1.0"]);
@@ -491,7 +491,7 @@ test("pre-release mode is refused: every tag is a plain x.y.z", () => {
 });
 
 test("tag names, empty changesets and changelog entries read as changesets writes them", () => {
-  assert.deepEqual(parseReleaseTag("@a11ign/toolchain@0.1.0"), { name: "@a11ign/toolchain", version: "0.1.0" });
+  assert.deepEqual(parseReleaseTag("@example-org/toolchain@0.1.0"), { name: "@example-org/toolchain", version: "0.1.0" });
   assert.deepEqual(parseReleaseTag("v0.2.0"), { name: null, version: "0.2.0" });
   assert.deepEqual(parseReleaseTag("a@1.0.0"), { name: "a", version: "1.0.0" });
   for (const notATag of ["latest", "v1", "a@1.0.0-beta.1", "release-v1"]) assert.equal(parseReleaseTag(notATag), null, notATag);
@@ -710,8 +710,8 @@ test("the workflow reads the tip after the caller's code has run, hands it to th
 
 type Released = { name: string; version: string; dir: string; tag: string };
 const RELEASED: Released[] = [
-  { name: "@a11ign/judge", version: "0.4.0", dir: "packages/judge", tag: "@a11ign/judge@0.4.0" },
-  { name: "@a11ign/scorer", version: "0.2.2", dir: "packages/scorer", tag: "@a11ign/scorer@0.2.2" },
+  { name: "@example-org/judge", version: "0.4.0", dir: "packages/judge", tag: "@example-org/judge@0.4.0" },
+  { name: "@example-org/scorer", version: "0.2.2", dir: "packages/scorer", tag: "@example-org/scorer@0.2.2" },
 ];
 
 /** What syft writes for a directory scan: each package a `library`, and each `package.json` it read a `file` with no version. Both are in `components`. */
@@ -728,8 +728,8 @@ const bom = (...names: string[]) => ({
 function inSbomScratch(body: (root: string, sboms: string) => void): void {
   const root = mkdtempSync(join(tmpdir(), "release-per-merge-sbom-"));
   try {
-    write(root, "packages/judge/package.json", JSON.stringify({ name: "@a11ign/judge", dependencies: { "@a11ign/evidence": "workspace:^", yaml: "2.9.1" }, devDependencies: { vitest: "1.0.0" } }));
-    write(root, "packages/scorer/package.json", JSON.stringify({ name: "@a11ign/scorer", dependencies: { "@a11ign/evidence": "workspace:^" } }));
+    write(root, "packages/judge/package.json", JSON.stringify({ name: "@example-org/judge", dependencies: { "@example-org/evidence": "workspace:^", yaml: "2.9.1" }, devDependencies: { vitest: "1.0.0" } }));
+    write(root, "packages/scorer/package.json", JSON.stringify({ name: "@example-org/scorer", dependencies: { "@example-org/evidence": "workspace:^" } }));
     write(root, "packages/scorer/requirements.txt", "# pins\nhuggingface-hub==0.36.2\nNumPy==2.5.1  # the arrays\n-r other.txt\n\ntorch==2.13.0\n");
     mkdirSync(join(root, "sboms"));
     body(root, join(root, "sboms"));
@@ -740,9 +740,9 @@ function inSbomScratch(body: (root: string, sboms: string) => void): void {
 
 /** Every file a release of RELEASED owes, in a state `sbomCheck` passes. */
 function writeGoodSboms(root: string, sboms: string): void {
-  write(sboms, "a11ign-judge-0.4.0.cdx.json", JSON.stringify(bom("@a11ign/judge", "@a11ign/evidence", "yaml")));
-  write(sboms, "a11ign-scorer-0.2.2.cdx.json", JSON.stringify(bom("@a11ign/scorer", "@a11ign/evidence")));
-  write(sboms, "a11ign-scorer-0.2.2.python.cdx.json", JSON.stringify(bom("huggingface-hub", "numpy", "torch")));
+  write(sboms, "example-org-judge-0.4.0.cdx.json", JSON.stringify(bom("@example-org/judge", "@example-org/evidence", "yaml")));
+  write(sboms, "example-org-scorer-0.2.2.cdx.json", JSON.stringify(bom("@example-org/scorer", "@example-org/evidence")));
+  write(sboms, "example-org-scorer-0.2.2.python.cdx.json", JSON.stringify(bom("huggingface-hub", "numpy", "torch")));
 }
 
 const planFor = (root: string, pythonRequirements = "packages/scorer/requirements.txt") => sbomPlan({ cwd: root, packages: RELEASED, pythonRequirements });
@@ -750,10 +750,10 @@ const planFor = (root: string, pythonRequirements = "packages/scorer/requirement
 test("sbomPlan names each package's file from its npm name, and the python file beside the package whose directory holds the requirements", () => {
   inSbomScratch((root) => {
     const plan = planFor(root);
-    assert.deepEqual(plan.map(({ file }) => file), ["a11ign-judge-0.4.0.cdx.json", "a11ign-scorer-0.2.2.cdx.json"], "`@` dropped and `/` turned to `-`");
-    assert.deepEqual(plan.map(({ pythonFile }) => pythonFile), ["", "a11ign-scorer-0.2.2.python.cdx.json"], "only the scorer's directory holds the file");
-    assert.deepEqual(plan.map(({ files }) => files), [["a11ign-judge-0.4.0.cdx.json"], ["a11ign-scorer-0.2.2.cdx.json", "a11ign-scorer-0.2.2.python.cdx.json"]]);
-    assert.deepEqual(plan[1], { name: "@a11ign/scorer", version: "0.2.2", dir: "packages/scorer", tag: "@a11ign/scorer@0.2.2", safe: "a11ign-scorer", file: "a11ign-scorer-0.2.2.cdx.json", pythonFile: "a11ign-scorer-0.2.2.python.cdx.json", requirements: "packages/scorer/requirements.txt", files: ["a11ign-scorer-0.2.2.cdx.json", "a11ign-scorer-0.2.2.python.cdx.json"] });
+    assert.deepEqual(plan.map(({ file }) => file), ["example-org-judge-0.4.0.cdx.json", "example-org-scorer-0.2.2.cdx.json"], "`@` dropped and `/` turned to `-`");
+    assert.deepEqual(plan.map(({ pythonFile }) => pythonFile), ["", "example-org-scorer-0.2.2.python.cdx.json"], "only the scorer's directory holds the file");
+    assert.deepEqual(plan.map(({ files }) => files), [["example-org-judge-0.4.0.cdx.json"], ["example-org-scorer-0.2.2.cdx.json", "example-org-scorer-0.2.2.python.cdx.json"]]);
+    assert.deepEqual(plan[1], { name: "@example-org/scorer", version: "0.2.2", dir: "packages/scorer", tag: "@example-org/scorer@0.2.2", safe: "example-org-scorer", file: "example-org-scorer-0.2.2.cdx.json", pythonFile: "example-org-scorer-0.2.2.python.cdx.json", requirements: "packages/scorer/requirements.txt", files: ["example-org-scorer-0.2.2.cdx.json", "example-org-scorer-0.2.2.python.cdx.json"] });
   });
 });
 
@@ -791,18 +791,18 @@ test("sbomCheck passes a release that has every file, each listing its package's
     const { problems, checked } = sbomCheck({ cwd: root, dir: sboms, entries: planFor(root) });
     assert.deepEqual(problems, []);
     assert.equal(checked.length, 3, "positive control: the three files were read, so no problem is not an empty read");
-    assert.match(checked[0], /^@a11ign\/judge@0\.4\.0 a11ign-judge-0\.4\.0\.cdx\.json: 3 components, lists 2 direct dependencies$/);
+    assert.match(checked[0], /^@example-org\/judge@0\.4\.0 example-org-judge-0\.4\.0\.cdx\.json: 3 components, lists 2 direct dependencies$/);
   });
 });
 
 test("sbomCheck refuses a missing file, naming it, for the npm one and for the python one", () => {
   inSbomScratch((root, sboms) => {
     writeGoodSboms(root, sboms);
-    rmSync(join(sboms, "a11ign-judge-0.4.0.cdx.json"));
-    rmSync(join(sboms, "a11ign-scorer-0.2.2.python.cdx.json"));
+    rmSync(join(sboms, "example-org-judge-0.4.0.cdx.json"));
+    rmSync(join(sboms, "example-org-scorer-0.2.2.python.cdx.json"));
     assert.deepEqual(sbomCheck({ cwd: root, dir: sboms, entries: planFor(root) }).problems, [
-      "@a11ign/judge@0.4.0 a11ign-judge-0.4.0.cdx.json: missing, no such file",
-      "@a11ign/scorer@0.2.2 a11ign-scorer-0.2.2.python.cdx.json: missing, no such file",
+      "@example-org/judge@0.4.0 example-org-judge-0.4.0.cdx.json: missing, no such file",
+      "@example-org/scorer@0.2.2 example-org-scorer-0.2.2.python.cdx.json: missing, no such file",
     ]);
   });
 });
@@ -812,17 +812,17 @@ test("sbomCheck refuses a file that is not JSON, not CycloneDX, or lists nothing
     writeGoodSboms(root, sboms);
     const bad = (file: string, text: string) => write(sboms, file, text);
     const problemsOf = () => sbomCheck({ cwd: root, dir: sboms, entries: planFor(root) }).problems;
-    bad("a11ign-judge-0.4.0.cdx.json", "{ not json");
-    assert.match(problemsOf()[0], /^@a11ign\/judge@0\.4\.0 a11ign-judge-0\.4\.0\.cdx\.json: unreadable, not JSON/);
-    bad("a11ign-judge-0.4.0.cdx.json", "null");
+    bad("example-org-judge-0.4.0.cdx.json", "{ not json");
+    assert.match(problemsOf()[0], /^@example-org\/judge@0\.4\.0 example-org-judge-0\.4\.0\.cdx\.json: unreadable, not JSON/);
+    bad("example-org-judge-0.4.0.cdx.json", "null");
     assert.match(problemsOf()[0], /bomFormat is not "CycloneDX"/);
-    bad("a11ign-judge-0.4.0.cdx.json", JSON.stringify({ bomFormat: "SPDX", components: [{ type: "library", name: "yaml" }] }));
+    bad("example-org-judge-0.4.0.cdx.json", JSON.stringify({ bomFormat: "SPDX", components: [{ type: "library", name: "yaml" }] }));
     assert.match(problemsOf()[0], /bomFormat is not "CycloneDX"/);
-    bad("a11ign-judge-0.4.0.cdx.json", JSON.stringify({ bomFormat: "CycloneDX", specVersion: "1.7" }));
+    bad("example-org-judge-0.4.0.cdx.json", JSON.stringify({ bomFormat: "CycloneDX", specVersion: "1.7" }));
     assert.match(problemsOf()[0], /empty, it lists no component$/);
-    bad("a11ign-judge-0.4.0.cdx.json", JSON.stringify({ bomFormat: "CycloneDX", components: [] }));
+    bad("example-org-judge-0.4.0.cdx.json", JSON.stringify({ bomFormat: "CycloneDX", components: [] }));
     assert.match(problemsOf()[0], /empty, it lists no component$/);
-    bad("a11ign-judge-0.4.0.cdx.json", JSON.stringify({ bomFormat: "CycloneDX", components: [{ type: "file", name: "/package.json" }] }));
+    bad("example-org-judge-0.4.0.cdx.json", JSON.stringify({ bomFormat: "CycloneDX", components: [{ type: "file", name: "/package.json" }] }));
     assert.match(problemsOf()[0], /empty, it lists no component$/, "the one `package.json` syft lists as a file is not a dependency");
   });
 });
@@ -830,20 +830,20 @@ test("sbomCheck refuses a file that is not JSON, not CycloneDX, or lists nothing
 test("sbomCheck refuses a file that omits a direct dependency, names it, and does not ask for a dev dependency", () => {
   inSbomScratch((root, sboms) => {
     writeGoodSboms(root, sboms);
-    write(sboms, "a11ign-judge-0.4.0.cdx.json", JSON.stringify(bom("@a11ign/judge", "@a11ign/evidence")));
-    assert.deepEqual(sbomCheck({ cwd: root, dir: sboms, entries: planFor(root) }).problems, ["@a11ign/judge@0.4.0 a11ign-judge-0.4.0.cdx.json: does not list its direct dependency yaml"]);
-    write(sboms, "a11ign-scorer-0.2.2.python.cdx.json", JSON.stringify(bom("numpy", "torch")));
-    assert.deepEqual(sbomCheck({ cwd: root, dir: sboms, entries: planFor(root) }).problems.at(-1), "@a11ign/scorer@0.2.2 a11ign-scorer-0.2.2.python.cdx.json: does not list its direct dependency huggingface-hub");
+    write(sboms, "example-org-judge-0.4.0.cdx.json", JSON.stringify(bom("@example-org/judge", "@example-org/evidence")));
+    assert.deepEqual(sbomCheck({ cwd: root, dir: sboms, entries: planFor(root) }).problems, ["@example-org/judge@0.4.0 example-org-judge-0.4.0.cdx.json: does not list its direct dependency yaml"]);
+    write(sboms, "example-org-scorer-0.2.2.python.cdx.json", JSON.stringify(bom("numpy", "torch")));
+    assert.deepEqual(sbomCheck({ cwd: root, dir: sboms, entries: planFor(root) }).problems.at(-1), "@example-org/scorer@0.2.2 example-org-scorer-0.2.2.python.cdx.json: does not list its direct dependency huggingface-hub");
   });
 });
 
 test("sbomCheck does not ask for an aliased dependency by its alias, which the SBOM lists by the package it installs", () => {
   inSbomScratch((root, sboms) => {
     writeGoodSboms(root, sboms);
-    write(root, "packages/judge/package.json", JSON.stringify({ name: "@a11ign/judge", dependencies: { yaml: "2.9.1", renamed: "npm:left-pad@1.3.0" } }));
-    write(sboms, "a11ign-judge-0.4.0.cdx.json", JSON.stringify(bom("@a11ign/judge", "yaml", "left-pad")));
+    write(root, "packages/judge/package.json", JSON.stringify({ name: "@example-org/judge", dependencies: { yaml: "2.9.1", renamed: "npm:left-pad@1.3.0" } }));
+    write(sboms, "example-org-judge-0.4.0.cdx.json", JSON.stringify(bom("@example-org/judge", "yaml", "left-pad")));
     assert.deepEqual(sbomCheck({ cwd: root, dir: sboms, entries: planFor(root) }).problems, []);
-    write(sboms, "a11ign-judge-0.4.0.cdx.json", JSON.stringify(bom("@a11ign/judge", "yaml")));
+    write(sboms, "example-org-judge-0.4.0.cdx.json", JSON.stringify(bom("@example-org/judge", "yaml")));
     assert.equal(sbomCheck({ cwd: root, dir: sboms, entries: planFor(root) }).problems.length, 0, "the alias is skipped, not replaced by the package it installs");
   });
 });
@@ -851,9 +851,9 @@ test("sbomCheck does not ask for an aliased dependency by its alias, which the S
 test("sbomCheck reads a python name as pip does, so `NumPy` is `numpy`, and an npm name exactly", () => {
   inSbomScratch((root, sboms) => {
     writeGoodSboms(root, sboms);
-    write(sboms, "a11ign-scorer-0.2.2.python.cdx.json", JSON.stringify(bom("Huggingface_Hub", "NUMPY", "Torch")));
+    write(sboms, "example-org-scorer-0.2.2.python.cdx.json", JSON.stringify(bom("Huggingface_Hub", "NUMPY", "Torch")));
     assert.deepEqual(sbomCheck({ cwd: root, dir: sboms, entries: planFor(root) }).problems, []);
-    write(sboms, "a11ign-judge-0.4.0.cdx.json", JSON.stringify(bom("@a11ign/judge", "@a11ign/evidence", "YAML")));
+    write(sboms, "example-org-judge-0.4.0.cdx.json", JSON.stringify(bom("@example-org/judge", "@example-org/evidence", "YAML")));
     assert.equal(sbomCheck({ cwd: root, dir: sboms, entries: planFor(root) }).problems.length, 1, "npm names are case-sensitive");
   });
 });
@@ -881,12 +881,12 @@ test("sbom-check run as the workflow runs it exits 0 and prints a line per file 
 test("sbom-check run as the workflow runs it exits 1, names each problem and what is withheld, for a release with a file missing and a dependency absent", () => {
   inSbomScratch((root, sboms) => {
     writeGoodSboms(root, sboms);
-    rmSync(join(sboms, "a11ign-scorer-0.2.2.cdx.json"));
-    write(sboms, "a11ign-judge-0.4.0.cdx.json", JSON.stringify(bom("@a11ign/judge", "@a11ign/evidence")));
+    rmSync(join(sboms, "example-org-scorer-0.2.2.cdx.json"));
+    write(sboms, "example-org-judge-0.4.0.cdx.json", JSON.stringify(bom("@example-org/judge", "@example-org/evidence")));
     const { status, err } = runSbomCommand("sbom-check", root, [sboms, join(root, "release.json"), "Nothing published."]);
     assert.equal(status, 1);
-    assert.match(err, /::error::@a11ign\/scorer@0\.2\.2 a11ign-scorer-0\.2\.2\.cdx\.json: missing, no such file/);
-    assert.match(err, /::error::@a11ign\/judge@0\.4\.0 a11ign-judge-0\.4\.0\.cdx\.json: does not list its direct dependency yaml/);
+    assert.match(err, /::error::@example-org\/scorer@0\.2\.2 example-org-scorer-0\.2\.2\.cdx\.json: missing, no such file/);
+    assert.match(err, /::error::@example-org\/judge@0\.4\.0 example-org-judge-0\.4\.0\.cdx\.json: does not list its direct dependency yaml/);
     assert.match(err, /2 problems above\. Nothing published\.$/m);
   });
 });
@@ -906,12 +906,12 @@ test("sbom-plan run as the workflow runs it prints a tab-separated line per pack
     const { status, out } = runSbomCommand("sbom-plan", root, [join(root, "release.json")], { GITHUB_OUTPUT: output });
     assert.equal(status, 0);
     assert.deepEqual(out.trim().split("\n").map((line) => line.split("\t")), [
-      ["@a11ign/judge", "0.4.0", "packages/judge", "@a11ign/judge@0.4.0", "a11ign-judge-0.4.0.cdx.json"],
-      ["@a11ign/scorer", "0.2.2", "packages/scorer", "@a11ign/scorer@0.2.2", "a11ign-scorer-0.2.2.cdx.json", "a11ign-scorer-0.2.2.python.cdx.json"],
+      ["@example-org/judge", "0.4.0", "packages/judge", "@example-org/judge@0.4.0", "example-org-judge-0.4.0.cdx.json"],
+      ["@example-org/scorer", "0.2.2", "packages/scorer", "@example-org/scorer@0.2.2", "example-org-scorer-0.2.2.cdx.json", "example-org-scorer-0.2.2.python.cdx.json"],
     ]);
     const [line] = readFileSync(output, "utf8").trim().split("\n");
     assert.ok(line.startsWith("packages="), "one output line, which a matrix reads with fromJSON");
-    assert.deepEqual(JSON.parse(line.slice("packages=".length)).map((entry: { file: string }) => entry.file), ["a11ign-judge-0.4.0.cdx.json", "a11ign-scorer-0.2.2.cdx.json"]);
+    assert.deepEqual(JSON.parse(line.slice("packages=".length)).map((entry: { file: string }) => entry.file), ["example-org-judge-0.4.0.cdx.json", "example-org-scorer-0.2.2.cdx.json"]);
   });
 });
 
