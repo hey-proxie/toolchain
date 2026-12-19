@@ -1041,7 +1041,7 @@ function fakeRegistry(answers: number[], { served = TARBALL, integrity = integri
       assert.equal(init.cache, "no-store");
       if (url.endsWith(".tgz")) return { status: tarballAnswers[Math.min(tarballIndex++, tarballAnswers.length - 1)], json: async () => ({}), arrayBuffer: async () => served.buffer.slice(served.byteOffset, served.byteOffset + served.byteLength) as ArrayBuffer };
       const status = answers[Math.min(index++, answers.length - 1)];
-      return { status, json: async () => ({ dist: { tarball: "https://registry.npmjs.org/@a11ign/pkg/-/pkg-1.2.3.tgz", integrity } }), arrayBuffer: async () => new ArrayBuffer(0) };
+      return { status, json: async () => ({ dist: { tarball: "https://registry.npmjs.org/@example-org/pkg/-/pkg-1.2.3.tgz", integrity } }), arrayBuffer: async () => new ArrayBuffer(0) };
     },
     sleep: async (seconds: number) => { seen.sleeps.push(seconds); seen.clock += seconds; },
     now: () => seen.clock,
@@ -1053,8 +1053,8 @@ function fakeRegistry(answers: number[], { served = TARBALL, integrity = integri
 test("registry-tarball waits through three 404s, then writes the tarball and returns its path", async () => {
   const { deps, seen, scratch } = fakeRegistry([404, 404, 404, 200]);
   try {
-    const path = await registryTarball({ name: "@a11ign/pkg", version: "1.2.3", destDir: scratch, deps });
-    assert.equal(path, join(scratch, "a11ign-pkg-1.2.3.tgz"), "named as `npm pack` names a scoped tarball");
+    const path = await registryTarball({ name: "@example-org/pkg", version: "1.2.3", destDir: scratch, deps });
+    assert.equal(path, join(scratch, "example-org-pkg-1.2.3.tgz"), "named as `npm pack` names a scoped tarball");
     assert.deepEqual(readFileSync(path), TARBALL);
     assert.deepEqual(seen.sleeps, [15, 30, 60], "the pause doubles up to a minute");
     assert.deepEqual(seen.logs, ["try 1 at 0 s: 404", "try 2 at 15 s: 404", "try 3 at 45 s: 404", "try 4 at 105 s: 200"], "every try says what the registry answered");
@@ -1064,8 +1064,8 @@ test("registry-tarball waits through three 404s, then writes the tarball and ret
 test("registry-tarball gives up at the 15-minute deadline, naming the version, the last status and how to recover", async () => {
   const { deps, seen, scratch } = fakeRegistry([404]);
   try {
-    await assert.rejects(registryTarball({ name: "@a11ign/pkg", version: "1.2.3", destDir: scratch, deps }), (error: Error) => {
-      assert.match(error.message, /^@a11ign\/pkg@1\.2\.3 is not on the registry after \d+ s \(last answer: 404\), so its SBOM is not attested; once it is, re-run this job$/);
+    await assert.rejects(registryTarball({ name: "@example-org/pkg", version: "1.2.3", destDir: scratch, deps }), (error: Error) => {
+      assert.match(error.message, /^@example-org\/pkg@1\.2\.3 is not on the registry after \d+ s \(last answer: 404\), so its SBOM is not attested; once it is, re-run this job$/);
       return true;
     });
     assert.ok(seen.clock > 305 && seen.clock <= 900, `waited ${seen.clock} s: past the slowest lag measured, and not past the deadline`);
@@ -1092,8 +1092,8 @@ test("registry-tarball fails at once on a 403, without sleeping", async () => {
 test("registry-tarball asks with no cache, a scoped name as @scope%2fname, and retries a 5xx", async () => {
   const { deps, seen, scratch } = fakeRegistry([503, 200]);
   try {
-    await registryTarball({ name: "@a11ign/pkg", version: "1.2.3", destDir: scratch, deps });
-    assert.equal(seen.urls[0], "https://registry.npmjs.org/@a11ign%2fpkg/1.2.3");
+    await registryTarball({ name: "@example-org/pkg", version: "1.2.3", destDir: scratch, deps });
+    assert.equal(seen.urls[0], "https://registry.npmjs.org/@example-org%2fpkg/1.2.3");
     assert.ok(seen.headers.length >= 3, "the document and the tarball are both asked with it");
     for (const headers of seen.headers) assert.equal(headers["cache-control"], "no-cache");
   } finally { rmSync(scratch, { recursive: true, force: true }); }
