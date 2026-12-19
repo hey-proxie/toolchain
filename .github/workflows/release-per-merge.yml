@@ -401,13 +401,14 @@ jobs:
 
   # THE ATTESTATION, AFTER THE PUBLISH: it binds each SBOM to the exact bytes the registry serves, which exist only once the publish has run. A failure here turns the run
   # red and cannot take the publish back, so the refusal is `sbom-check` in `publish`, before it. It is not a `tag` job's `needs`: a release whose tags are not pushed would be
-  # re-run from the same state by `changeset publish` skipping a version the registry has, and an attestation that failed to reach the registry's lag is run again by hand.
+  # re-run from the same state by `changeset publish` skipping a version the registry has, and an attestation that gave up on the registry's lag is run again by hand.
   # It holds `id-token: write` as `publish` does, so it sits in the same environment limited to `main` and runs for the npm kind alone.
   attest:
     needs: [version, publish]
     if: inputs.kind == 'npm' && needs.version.outputs.released == 'true' && needs.publish.result == 'success'
     runs-on: ubuntu-latest
     environment: npm-publish
+    timeout-minutes: 20
     permissions:
       contents: read
       id-token: write
@@ -417,6 +418,16 @@ jobs:
       matrix:
         package: ${{ fromJSON(needs.version.outputs.packages) }}
     steps:
+      # The script that fetches the tarball, from this file's own commit and never the caller's, as `publish` reads it.
+      - name: The release script, from the commit this workflow was read from
+        uses: actions/checkout@v7
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .release-tool
+          sparse-checkout: scripts/release-per-merge.ts
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
       - uses: actions/download-artifact@v8
         with:
           name: release-sboms
@@ -424,25 +435,15 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: ${{ inputs.node-version }}
-      # The subject is the tarball a consumer installs, fetched back from the registry: `gh attestation verify <tarball>` then checks what `npm install` unpacks. The registry
-      # can serve a version a minute after the publish said it was there, so it is asked again, ten times, fifteen seconds apart.
+      # The subject is the tarball a consumer installs, fetched back from the registry: `gh attestation verify <tarball>` then checks what `npm install` unpacks. The registry lists a version
+      # 121 to 305 s after `publish` ends (measured over 13 releases, A11-720), and npm's own cache kept answering "not found" after it did, so `registry-tarball` asks the registry directly,
+      # with no cache, for up to 15 minutes, checks the bytes against the registry's own integrity, and logs every try. If it still is not there, re-run this job.
       - name: The published tarball, from the registry
         id: pack
         env:
           NAME: ${{ matrix.package.name }}
           VERSION: ${{ matrix.package.version }}
-        run: |
-          mkdir "$RUNNER_TEMP/tarballs"
-          for attempt in $(seq 1 10); do
-            if tarball=$(npm pack "$NAME@$VERSION" --silent --pack-destination "$RUNNER_TEMP/tarballs") && [ -n "$tarball" ]; then
-              echo "tarball=$RUNNER_TEMP/tarballs/$tarball" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-            echo "$NAME@$VERSION is not on the registry yet (attempt $attempt of 10)"
-            sleep 15
-          done
-          echo "::error::$NAME@$VERSION is not on the registry after ten tries, so its SBOM is not attested"
-          exit 1
+        run: node .release-tool/scripts/release-per-merge.ts registry-tarball "$NAME" "$VERSION" "$RUNNER_TEMP/tarballs"
       - uses: actions/attest-sbom@c604332985a26aa8cf1bdc465b92731239ec6b9e # v4.1.0
         with:
           subject-path: ${{ steps.pack.outputs.tarball }}

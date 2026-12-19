@@ -40,9 +40,10 @@
 // never leaves a published version with nothing to show for what is in it. `sbomPlan` names the files a release is owed, `sbomCheck` refuses a release whose
 // file is missing, unreadable, empty or lacks a direct dependency, and the `tag` job runs it again before it pushes a tag and attaches the files to the Release.
 import { execFileSync } from "node:child_process";
-import { appendFileSync, existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, posix } from "node:path";
+import { dirname, join, posix, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 const SEMVER = /^(\d+)\.(\d+)\.(\d+)$/;
@@ -557,8 +558,86 @@ function versionCommand(cwd: string) {
   return setOutputs({ released: "true", sha: result.sha, manifest });
 }
 
+/** The registry `publish` pushes to (its `setup-node` `registry-url`) and `attest` reads back from: one constant, and a test holds the workflow to it. */
+export const REGISTRY_URL = "https://registry.npmjs.org";
+
+/** How `registryTarball` waits: first pause, the most a pause grows to, and the whole deadline, all in seconds. The registry lists a version 121 to 305 s after `publish` ends (A11-720), so the deadline is three times the slowest. */
+export const REGISTRY_WAIT = { firstPause: 15, longestPause: 60, deadline: 900 };
+
+type RegistryDeps = {
+  fetch: (url: string, init: { cache: "no-store"; headers: Record<string, string> }) => Promise<{ status: number; json: () => Promise<unknown>; arrayBuffer: () => Promise<ArrayBuffer> }>;
+  sleep: (seconds: number) => Promise<void>;
+  /** Seconds, from any fixed start. */
+  now: () => number;
+  log: (line: string) => void;
+};
+
+const REAL_REGISTRY_DEPS: RegistryDeps = {
+  fetch: (url, init) => fetch(url, init),
+  sleep: (seconds) => new Promise((resolve) => setTimeout(resolve, seconds * 1000)),
+  now: () => Date.now() / 1000,
+  log: (line) => console.log(line),
+};
+
+/**
+ * THE TARBALL A CONSUMER INSTALLS, ASKED OF THE REGISTRY UNTIL IT HAS IT (A11-720). `npm pack` answered from npm's own cache, so a version listed long ago still read as missing, and ten tries
+ * 15 s apart ended before the registry listed it. This asks the version document with no cache (`no-store`, `cache-control: no-cache`), checks the tarball against the `dist.integrity` the
+ * registry itself states, and waits, doubling its pause up to a minute, until the deadline. A 404, a 5xx and a network error are "not there yet"; any other status ends it, because waiting would not change it.
+ * Every try logs one line, so a failure says what the registry answered. Writes `<destDir>/<file>` and returns its path.
+ * @param {{ name: string, version: string, destDir: string, deps?: RegistryDeps, wait?: typeof REGISTRY_WAIT }} options @returns {Promise<string>}
+ */
+export async function registryTarball({ name, version, destDir, deps = REAL_REGISTRY_DEPS, wait = REGISTRY_WAIT }: { name: string; version: string; destDir: string; deps?: RegistryDeps; wait?: typeof REGISTRY_WAIT; }): Promise<string> {
+  const [url, started, headers] = [`${REGISTRY_URL}/${name.replace("/", "%2f")}/${version}`, deps.now(), { "cache-control": "no-cache" }];
+  let [pause, tries] = [wait.firstPause, 0];
+  for (;;) {
+    tries += 1;
+    const elapsed = Math.round(deps.now() - started);
+    let last: string;
+    const document = await askRegistry(deps, url, headers).catch((error: Error) => ({ error: error.message }));
+    if ("error" in document) {
+      last = document.error;
+    } else if (document.status === 200) {
+      deps.log(`try ${tries} at ${elapsed} s: ${document.status}`);
+      return await downloadTarball({ deps, headers, dist: ((await document.json()) as { dist?: { tarball?: string; integrity?: string } }).dist ?? {}, label: `${name}@${version}`, destDir });
+    } else {
+      last = String(document.status);
+      if (document.status !== 404 && document.status < 500) deps.log(`try ${tries} at ${elapsed} s: ${last}`);
+      if (document.status !== 404 && document.status < 500) throw new Error(`the registry answered ${document.status} for ${name}@${version}; waiting would not change that`);
+    }
+    deps.log(`try ${tries} at ${elapsed} s: ${last}`);
+    if (deps.now() - started + pause > wait.deadline) throw new Error(`${name}@${version} is not on the registry after ${Math.round(deps.now() - started)} s (last answer: ${last}), so its SBOM is not attested; once it is, re-run this job`);
+    await deps.sleep(pause);
+    pause = Math.min(pause * 2, wait.longestPause);
+  }
+}
+
+/** @param {RegistryDeps} deps @param {string} url @param {Record<string, string>} headers */
+function askRegistry(deps: RegistryDeps, url: string, headers: Record<string, string>) {
+  return deps.fetch(url, { cache: "no-store", headers });
+}
+
+/** Downloads `dist.tarball`, refuses bytes that are not `dist.integrity` (a `sha512-<base64>`), and writes them only then. @param {{ deps: RegistryDeps, headers: Record<string, string>, dist: { tarball?: string, integrity?: string }, label: string, destDir: string }} options @returns {Promise<string>} */
+async function downloadTarball({ deps, headers, dist, label, destDir }: { deps: RegistryDeps; headers: Record<string, string>; dist: { tarball?: string; integrity?: string }; label: string; destDir: string }): Promise<string> {
+  if (!dist.tarball || !dist.integrity?.startsWith("sha512-")) throw new Error(`${label}'s registry document has no dist.tarball with a sha512 dist.integrity`);
+  const response = await askRegistry(deps, dist.tarball, headers);
+  if (response.status !== 200) throw new Error(`the registry answered ${response.status} for the tarball of ${label}`);
+  const bytes = Buffer.from(await response.arrayBuffer());
+  const actual = `sha512-${createHash("sha512").update(bytes).digest("base64")}`;
+  if (actual !== dist.integrity) throw new Error(`the tarball of ${label} is ${actual}, and the registry says ${dist.integrity}`);
+  mkdirSync(destDir, { recursive: true });
+  const path = join(destDir, posix.basename(new URL(dist.tarball).pathname));
+  writeFileSync(path, bytes);
+  return path;
+}
+
+/** `registry-tarball <name> <version> <dest-dir>`: waits for the registry, then sets the step output `tarball`. @param {string[]} args */
+async function registryTarballCommand([name, version, destDir]: string[]) {
+  if (!name || !version || !destDir) throw new Error("registry-tarball takes <name> <version> <dest-dir>");
+  setOutputs({ tarball: await registryTarball({ name, version, destDir: resolve(destDir) }) });
+}
+
 /** Each command of the workflow's steps, by the name the workflow gives it. */
-const COMMANDS: Record<string, (cwd: string, args: string[]) => unknown> = {
+const COMMANDS: Record<string, (cwd: string, args: string[]) => unknown | Promise<unknown>> = {
   plan: (cwd) => setOutputs({ count: String(unreleasedChangesets({ cwd }).unreleased.length) }),
   setup: (cwd) => setOutputs(pnpmSetup({ cwd, pnpmVersion: process.env.PNPM_VERSION ?? "" })),
   version: versionCommand,
@@ -566,14 +645,20 @@ const COMMANDS: Record<string, (cwd: string, args: string[]) => unknown> = {
   "sbom-check": (cwd, [dir, manifest, refusal]) => sbomCheckCommand({ cwd, dir, manifest, refusal: refusal ?? "Nothing is released." }),
   "check-workflows": (cwd) => assertWorkflowsHeld({ cwd, commit: "HEAD", tip: process.env.TIP ?? "" }),
   assets: (_cwd, [releaseFiles]) => console.log(releaseAssets(releaseFiles).join("\n")),
+  "registry-tarball": (_cwd, args) => registryTarballCommand(args),
   notes: (cwd, [dir, version]) => process.stdout.write(changelogEntry(readFileSync(join(cwd, dir, "CHANGELOG.md"), "utf8"), version)),
 };
 
-function main() {
+async function main() {
   const [command, ...rest] = process.argv.slice(2);
   const run = Object.hasOwn(COMMANDS, command) ? COMMANDS[command] : undefined;
   if (!run) throw new Error(`unknown command '${command}': ${Object.keys(COMMANDS).join(", ")}`);
-  run(process.cwd(), rest);
+  await run(process.cwd(), rest);
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main();
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main().catch((error: Error) => {
+    console.error(error.message.startsWith("::error::") ? error.message : `::error::${error.message}`);
+    process.exitCode = 1;
+  });
+}
