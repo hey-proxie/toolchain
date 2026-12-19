@@ -165,6 +165,40 @@ test("a mutation that breaks nothing is not counted as a refusal (the marker doe
   assert.deepEqual(mutated(() => undefined), []);
 });
 
+// A11-721, HEY-205, HEY-204: the pin is read, not trusted. `release.yml` once called a `release-per-merge.yml` from before the SBOM (A11-546), so its releases carried none and nothing refused;
+// a pin from before HEY-204's registry wait made an `attest` job that gave up after 150 s, so it is refused too.
+const PINNED = /release-per-merge\.yml@([0-9a-f]{40})\b/;
+const SBOM_CHECK = /release-per-merge\.ts sbom-check/;
+const REGISTRY_TARBALL = /release-per-merge\.ts registry-tarball/;
+const PROPERTY_SBOM = "the pinned release-per-merge.yml makes, refuses on and attests an SBOM without giving up on the registry's lag";
+
+function pinnedWorkflowRefusals(sha: string): string[] {
+  let text: string;
+  try {
+    text = execFileSync("git", ["show", `${sha}:.github/workflows/release-per-merge.yml`], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+  } catch {
+    assert.fail(`the pinned commit ${sha} is not in this clone: fetch the full history (fetch-depth: 0)`);
+  }
+  const jobs = (parse(text) as Workflow).jobs ?? {};
+  const refusesInEach = ["publish", "tag"].every((name) => (jobs[name]?.steps ?? []).some((step) => SBOM_CHECK.test(step.run ?? "")));
+  const attestWaitsForRegistry = (jobs.attest?.steps ?? []).some((step) => REGISTRY_TARBALL.test(step.run ?? ""));
+  return attestWaitsForRegistry && refusesInEach ? [] : [PROPERTY_SBOM];
+}
+
+test(`release.yml: ${PROPERTY_SBOM}`, () => {
+  const sha = PINNED.exec(release)?.[1];
+  assert.ok(sha, "release.yml pins release-per-merge.yml by full sha");
+  assert.deepEqual(pinnedWorkflowRefusals(sha), []);
+});
+
+test(`CONTROL: the pin A11-721 replaced (1aa1808, before the SBOM) is refused for: ${PROPERTY_SBOM}`, () => {
+  assert.deepEqual(pinnedWorkflowRefusals("1aa1808e3b9696625a911fe41840311fb987eeba"), [PROPERTY_SBOM]);
+});
+
+test(`CONTROL: the pin before HEY-204 (c2289ff, an \`attest\` that gives up after 150 s) is refused for: ${PROPERTY_SBOM}`, () => {
+  assert.deepEqual(pinnedWorkflowRefusals("c2289ffa6e4f338c993e9a50de25771518c6f92f"), [PROPERTY_SBOM]);
+});
+
 test("the tags a release pushes are not a branch: `git push --tags` is allowed", () => {
   assert.equal(BRANCH_WRITING_RUN.test("git push origin --tags"), false);
   assert.equal(BRANCH_WRITING_RUN.test("git push origin HEAD:main"), true);
