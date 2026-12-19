@@ -592,19 +592,15 @@ export async function registryTarball({ name, version, destDir, deps = REAL_REGI
   for (;;) {
     tries += 1;
     const elapsed = Math.round(deps.now() - started);
-    let last: string;
-    const document = await askRegistry(deps, url, headers).catch((error: Error) => ({ error: error.message }));
-    if ("error" in document) {
-      last = document.error;
-    } else if (document.status === 200) {
-      deps.log(`try ${tries} at ${elapsed} s: ${document.status}`);
-      return await downloadTarball({ deps, headers, dist: ((await document.json()) as { dist?: { tarball?: string; integrity?: string } }).dist ?? {}, label: `${name}@${version}`, destDir });
-    } else {
-      last = String(document.status);
-      if (document.status !== 404 && document.status < 500) deps.log(`try ${tries} at ${elapsed} s: ${last}`);
-      if (document.status !== 404 && document.status < 500) throw new Error(`the registry answered ${document.status} for ${name}@${version}; waiting would not change that`);
+    const answer = await askRegistry(deps, url, headers).catch((error: Error) => error);
+    if (!(answer instanceof Error) && answer.status === 200) {
+      deps.log(`try ${tries} at ${elapsed} s: 200`);
+      return await downloadTarball({ deps, headers, dist: ((await answer.json()) as { dist?: { tarball?: string; integrity?: string } }).dist ?? {}, label: `${name}@${version}`, destDir });
     }
+    const last = answer instanceof Error ? answer.message : String(answer.status);
     deps.log(`try ${tries} at ${elapsed} s: ${last}`);
+    // Only "not there yet" is worth waiting for; a 401, a 403 or any other 4xx will answer the same in a minute.
+    if (!(answer instanceof Error) && answer.status !== 404 && answer.status < 500) throw new Error(`the registry answered ${answer.status} for ${name}@${version}; waiting would not change that`);
     if (deps.now() - started + pause > wait.deadline) throw new Error(`${name}@${version} is not on the registry after ${Math.round(deps.now() - started)} s (last answer: ${last}), so its SBOM is not attested; once it is, re-run this job`);
     await deps.sleep(pause);
     pause = Math.min(pause * 2, wait.longestPause);
