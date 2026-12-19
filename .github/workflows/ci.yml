@@ -41,6 +41,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          # The WHOLE history: `release-workflow.test.ts` reads the commit `release.yml` pins (`git show <sha>:...`), which a shallow checkout lacks.
+          fetch-depth: 0
+          persist-credentials: false
       # pnpm/action-setup reads the version out of `packageManager`, and comes before setup-node because `cache: pnpm`
       # shells out to it.
       - uses: pnpm/action-setup@v6
