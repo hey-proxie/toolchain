@@ -3,5 +3,5 @@
 Acceptance:
 
 ```bash
-bash -c 'set -euo pipefail; sha=$(grep -oE "release-per-merge.yml@[0-9a-f]{40}" .github/workflows/release.yml | cut -d@ -f2); git merge-base --is-ancestor 868b156 "$sha"; git merge-base --is-ancestor 34eeaa5 "$sha"; pnpm build >/dev/null; pnpm exec rstest run scripts/release-workflow.test.ts'
+bash -c 'set -euo pipefail; sha=$(grep -oE "release-per-merge.yml@[0-9a-f]{40}" .github/workflows/release.yml | cut -d@ -f2); git merge-base --is-ancestor 868b156 "$sha"; git merge-base --is-ancestor 34eeaa5 "$sha"; git merge-base --is-ancestor 7b8fe58 "$sha"; git show "$sha:.github/workflows/release-per-merge.yml" | grep -q "release-per-merge.ts registry-tarball"; pnpm build >/dev/null; pnpm exec rstest run scripts/release-workflow.test.ts'
 ```
