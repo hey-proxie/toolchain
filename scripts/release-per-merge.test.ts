@@ -2,12 +2,13 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
-import { GIT_OUTPUT_LIMIT, afterVersionCommand, git as releaseGit, assertWorkflowsHeld, buildRelease, changelogEntry, loneDirOf, namesARelease, parseReleaseTag, releaseAssets, requirementNames, sbomCheck, sbomPlan, unreleasedChangesets, workflowsTree } from "./release-per-merge.ts";
+import { GIT_OUTPUT_LIMIT, REGISTRY_URL, registryTarball, afterVersionCommand, git as releaseGit, assertWorkflowsHeld, buildRelease, changelogEntry, loneDirOf, namesARelease, parseReleaseTag, releaseAssets, requirementNames, sbomCheck, sbomPlan, unreleasedChangesets, workflowsTree } from "./release-per-merge.ts";
 import { declareModule, TYPE_STRIPPING_ENV } from "./node-with-types.ts";
 
 // WHAT THIS PINS, AND HOW IT READS THE WORKFLOW. `release-per-merge.yml` is read as YAML and judged on STRUCTURE (keys, permissions, `needs`,
@@ -962,9 +963,13 @@ test("the attest job runs after the publish, only when it succeeded, over a matr
   assert.equal(attest.strategy?.matrix?.package, "${{ fromJSON(needs.version.outputs.packages) }}");
   assert.equal(attest.strategy?.["fail-fast"], false, "one package's attestation failing does not leave the others unattested");
   const steps = attest.steps ?? [];
-  const pack = steps.find((step) => /npm pack/.test(step.run ?? ""));
-  assert.match(pack?.run ?? "", /seq 1 10/);
-  assert.match(pack?.run ?? "", /sleep 15/);
+  const pack = steps.find((step) => /release-per-merge\.ts registry-tarball/.test(step.run ?? ""));
+  assert.match(pack?.run ?? "", /registry-tarball "\$NAME" "\$VERSION" "\$RUNNER_TEMP\/tarballs"/);
+  assert.doesNotMatch(runOf(attest), /npm pack|seq 1 10/, "the wait is the script's, not a bash loop");
+  assert.equal((attest as { "timeout-minutes"?: number })["timeout-minutes"], 20, "longer than the script's 15-minute deadline");
+  const checkout = stepIndex(steps, (step) => /^actions\/checkout@/.test(step.uses ?? "") && step.with?.path === ".release-tool");
+  assert.equal(steps[checkout]?.with?.ref, "${{ job.workflow_sha }}");
+  assert.ok(checkout >= 0 && checkout < stepIndex(steps, (step) => step === pack), "the script is checked out before the step that runs it");
   const attests = steps.filter((step) => (step.uses ?? "").startsWith("actions/attest-sbom@"));
   assert.deepEqual(attests.map((step) => step.with?.["sbom-path"]), ["${{ runner.temp }}/release-sboms/${{ matrix.package.file }}", "${{ runner.temp }}/release-sboms/${{ matrix.package.pythonFile }}"]);
   for (const step of attests) assert.equal(step.with?.["subject-path"], "${{ steps.pack.outputs.tarball }}");
@@ -1014,4 +1019,91 @@ test("git reads back a CHANGELOG past the 1 MiB execFileSync keeps by default", 
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("the registry the attest job reads back is the one the publish job pushes to", () => {
+  const setup = (real().jobs.publish.steps ?? []).find((step) => /^actions\/setup-node@/.test(step.uses ?? "") && step.with?.["registry-url"]);
+  assert.equal(setup?.with?.["registry-url"], REGISTRY_URL);
+});
+
+// THE REGISTRY WAIT. `fetch`, the sleeps and the clock are injected, so a 15-minute wait runs in milliseconds.
+const TARBALL = Buffer.from("the bytes of a tarball");
+const integrityOf = (bytes: Buffer) => `sha512-${createHash("sha512").update(bytes).digest("base64")}`;
+
+function fakeRegistry(answers: number[], { served = TARBALL, integrity = integrityOf(TARBALL), tarballAnswers = [200] } = {}) {
+  const seen = { urls: [] as string[], headers: [] as Record<string, string>[], sleeps: [] as number[], logs: [] as string[], clock: 0 };
+  const scratch = mkdtempSync(join(tmpdir(), "registry-tarball-"));
+  let [index, tarballIndex] = [0, 0];
+  const deps = {
+    fetch: async (url: string, init: { cache: string; headers: Record<string, string> }) => {
+      seen.urls.push(url);
+      seen.headers.push(init.headers);
+      assert.equal(init.cache, "no-store");
+      if (url.endsWith(".tgz")) return { status: tarballAnswers[Math.min(tarballIndex++, tarballAnswers.length - 1)], json: async () => ({}), arrayBuffer: async () => served.buffer.slice(served.byteOffset, served.byteOffset + served.byteLength) as ArrayBuffer };
+      const status = answers[Math.min(index++, answers.length - 1)];
+      return { status, json: async () => ({ dist: { tarball: "https://registry.npmjs.org/@example-org/pkg/-/pkg-1.2.3.tgz", integrity } }), arrayBuffer: async () => new ArrayBuffer(0) };
+    },
+    sleep: async (seconds: number) => { seen.sleeps.push(seconds); seen.clock += seconds; },
+    now: () => seen.clock,
+    log: (line: string) => seen.logs.push(line),
+  };
+  return { deps, seen, scratch };
+}
+
+test("registry-tarball waits through three 404s, then writes the tarball and returns its path", async () => {
+  const { deps, seen, scratch } = fakeRegistry([404, 404, 404, 200]);
+  try {
+    const path = await registryTarball({ name: "@example-org/pkg", version: "1.2.3", destDir: scratch, deps });
+    assert.equal(path, join(scratch, "example-org-pkg-1.2.3.tgz"), "named as `npm pack` names a scoped tarball");
+    assert.deepEqual(readFileSync(path), TARBALL);
+    assert.deepEqual(seen.sleeps, [15, 30, 60], "the pause doubles up to a minute");
+    assert.deepEqual(seen.logs, ["try 1 at 0 s: 404", "try 2 at 15 s: 404", "try 3 at 45 s: 404", "try 4 at 105 s: 200"], "every try says what the registry answered");
+  } finally { rmSync(scratch, { recursive: true, force: true }); }
+});
+
+test("registry-tarball gives up at the 15-minute deadline, naming the version, the last status and how to recover", async () => {
+  const { deps, seen, scratch } = fakeRegistry([404]);
+  try {
+    await assert.rejects(registryTarball({ name: "@example-org/pkg", version: "1.2.3", destDir: scratch, deps }), (error: Error) => {
+      assert.match(error.message, /^@example-org\/pkg@1\.2\.3 is not on the registry after \d+ s \(last answer: 404\), so its SBOM is not attested; once it is, re-run this job$/);
+      return true;
+    });
+    assert.ok(seen.clock > 305 && seen.clock <= 900, `waited ${seen.clock} s: past the slowest lag measured, and not past the deadline`);
+  } finally { rmSync(scratch, { recursive: true, force: true }); }
+});
+
+test("registry-tarball refuses bytes that are not the registry's own integrity, and writes no file", async () => {
+  const { deps, scratch } = fakeRegistry([200], { served: Buffer.from("other bytes"), integrity: integrityOf(TARBALL) });
+  try {
+    await assert.rejects(registryTarball({ name: "pkg", version: "1.2.3", destDir: scratch, deps }), /the registry says sha512-/);
+    assert.equal(existsSync(join(scratch, "pkg-1.2.3.tgz")), false);
+  } finally { rmSync(scratch, { recursive: true, force: true }); }
+});
+
+test("registry-tarball fails at once on a 403, without sleeping", async () => {
+  const { deps, seen, scratch } = fakeRegistry([403]);
+  try {
+    await assert.rejects(registryTarball({ name: "pkg", version: "1.2.3", destDir: scratch, deps }), /answered 403/);
+    assert.deepEqual(seen.sleeps, []);
+    assert.deepEqual(seen.logs, ["try 1 at 0 s: the registry answered 403 for pkg@1.2.3; waiting would not change that"]);
+  } finally { rmSync(scratch, { recursive: true, force: true }); }
+});
+
+test("registry-tarball asks with no cache, a scoped name as @scope%2fname, and retries a 5xx", async () => {
+  const { deps, seen, scratch } = fakeRegistry([503, 200]);
+  try {
+    await registryTarball({ name: "@example-org/pkg", version: "1.2.3", destDir: scratch, deps });
+    assert.equal(seen.urls[0], "https://registry.npmjs.org/@example-org%2fpkg/1.2.3");
+    assert.ok(seen.headers.length >= 3, "the document and the tarball are both asked with it");
+    for (const headers of seen.headers) assert.equal(headers["cache-control"], "no-cache");
+  } finally { rmSync(scratch, { recursive: true, force: true }); }
+});
+
+test("registry-tarball asks again when the tarball itself is not served yet, or a try is rate limited", async () => {
+  const { deps, seen, scratch } = fakeRegistry([429, 200], { tarballAnswers: [404, 200] });
+  try {
+    const path = await registryTarball({ name: "pkg", version: "1.2.3", destDir: scratch, deps });
+    assert.deepEqual(readFileSync(path), TARBALL);
+    assert.equal(seen.sleeps.length, 2, "a 429 and then a 404 on the .tgz each wait");
+  } finally { rmSync(scratch, { recursive: true, force: true }); }
 });
