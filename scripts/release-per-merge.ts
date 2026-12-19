@@ -573,7 +573,7 @@ type RegistryDeps = {
 };
 
 const REAL_REGISTRY_DEPS: RegistryDeps = {
-  fetch: (url, init) => fetch(url, init),
+  fetch: (url, init) => fetch(url, { ...init, signal: AbortSignal.timeout(60_000) }),
   sleep: (seconds) => new Promise((resolve) => setTimeout(resolve, seconds * 1000)),
   now: () => Date.now() / 1000,
   log: (line) => console.log(line),
@@ -588,40 +588,44 @@ const REAL_REGISTRY_DEPS: RegistryDeps = {
  */
 export async function registryTarball({ name, version, destDir, deps = REAL_REGISTRY_DEPS, wait = REGISTRY_WAIT }: { name: string; version: string; destDir: string; deps?: RegistryDeps; wait?: typeof REGISTRY_WAIT; }): Promise<string> {
   const [url, started, headers] = [`${REGISTRY_URL}/${name.replace("/", "%2f")}/${version}`, deps.now(), { "cache-control": "no-cache" }];
+  const label = `${name}@${version}`;
   let [pause, tries] = [wait.firstPause, 0];
   for (;;) {
     tries += 1;
     const elapsed = Math.round(deps.now() - started);
-    const answer = await askRegistry(deps, url, headers).catch((error: Error) => error);
-    if (!(answer instanceof Error) && answer.status === 200) {
-      deps.log(`try ${tries} at ${elapsed} s: 200`);
-      return await downloadTarball({ deps, headers, dist: ((await answer.json()) as { dist?: { tarball?: string; integrity?: string } }).dist ?? {}, label: `${name}@${version}`, destDir });
-    }
-    const last = answer instanceof Error ? answer.message : String(answer.status);
-    deps.log(`try ${tries} at ${elapsed} s: ${last}`);
-    // Only "not there yet" is worth waiting for; a 401, a 403 or any other 4xx will answer the same in a minute.
-    if (!(answer instanceof Error) && answer.status !== 404 && answer.status < 500) throw new Error(`the registry answered ${answer.status} for ${name}@${version}; waiting would not change that`);
-    if (deps.now() - started + pause > wait.deadline) throw new Error(`${name}@${version} is not on the registry after ${Math.round(deps.now() - started)} s (last answer: ${last}), so its SBOM is not attested; once it is, re-run this job`);
+    // The version document AND the tarball are both asked again: the CDN can list one before it serves the other, and a body cut short is a bad answer, not the end.
+    const outcome = await fetchTarball({ deps, headers, url, label, destDir, filename: `${name.replace(/^@/, "").replace("/", "-")}-${version}.tgz` }).catch((error: Error) => error);
+    deps.log(`try ${tries} at ${elapsed} s: ${typeof outcome === "string" ? "200" : outcome.message}`);
+    if (typeof outcome === "string") return outcome;
+    if (outcome instanceof RegistryRefusal) throw outcome;
+    if (deps.now() - started + pause > wait.deadline) throw new Error(`${label} is not on the registry after ${Math.round(deps.now() - started)} s (last answer: ${outcome.message}), so its SBOM is not attested; once it is, re-run this job`);
     await deps.sleep(pause);
     pause = Math.min(pause * 2, wait.longestPause);
   }
 }
 
-/** @param {RegistryDeps} deps @param {string} url @param {Record<string, string>} headers */
-function askRegistry(deps: RegistryDeps, url: string, headers: Record<string, string>) {
-  return deps.fetch(url, { cache: "no-store", headers });
+/** An answer waiting will not change: a 401, a 403 or another 4xx that is not "not yet" (404) or "slow down" (408, 429). */
+class RegistryRefusal extends Error {}
+
+/** @param {number} status */
+function refusal(status: number, what: string): Error {
+  const retry = status === 404 || status === 408 || status === 429 || status >= 500;
+  return retry ? new Error(String(status)) : new RegistryRefusal(`the registry answered ${status} for ${what}; waiting would not change that`);
 }
 
-/** Downloads `dist.tarball`, refuses bytes that are not `dist.integrity` (a `sha512-<base64>`), and writes them only then. @param {{ deps: RegistryDeps, headers: Record<string, string>, dist: { tarball?: string, integrity?: string }, label: string, destDir: string }} options @returns {Promise<string>} */
-async function downloadTarball({ deps, headers, dist, label, destDir }: { deps: RegistryDeps; headers: Record<string, string>; dist: { tarball?: string; integrity?: string }; label: string; destDir: string }): Promise<string> {
-  if (!dist.tarball || !dist.integrity?.startsWith("sha512-")) throw new Error(`${label}'s registry document has no dist.tarball with a sha512 dist.integrity`);
-  const response = await askRegistry(deps, dist.tarball, headers);
-  if (response.status !== 200) throw new Error(`the registry answered ${response.status} for the tarball of ${label}`);
+/** One try: the version document, then its tarball, checked against the `dist.integrity` the registry states, and written only then. Throws the status or the fault; a `RegistryRefusal` is final. @returns {Promise<string>} the path written */
+async function fetchTarball({ deps, headers, url, label, destDir, filename }: { deps: RegistryDeps; headers: Record<string, string>; url: string; label: string; destDir: string; filename: string }): Promise<string> {
+  const document = await deps.fetch(url, { cache: "no-store", headers });
+  if (document.status !== 200) throw refusal(document.status, label);
+  const dist = ((await document.json()) as { dist?: { tarball?: string; integrity?: string } }).dist ?? {};
+  if (!dist.tarball || !dist.integrity?.startsWith("sha512-")) throw new RegistryRefusal(`${label}'s registry document has no dist.tarball with a sha512 dist.integrity`);
+  const response = await deps.fetch(dist.tarball, { cache: "no-store", headers });
+  if (response.status !== 200) throw refusal(response.status, `the tarball of ${label}`);
   const bytes = Buffer.from(await response.arrayBuffer());
   const actual = `sha512-${createHash("sha512").update(bytes).digest("base64")}`;
   if (actual !== dist.integrity) throw new Error(`the tarball of ${label} is ${actual}, and the registry says ${dist.integrity}`);
   mkdirSync(destDir, { recursive: true });
-  const path = join(destDir, posix.basename(new URL(dist.tarball).pathname));
+  const path = join(destDir, filename);
   writeFileSync(path, bytes);
   return path;
 }
@@ -629,7 +633,12 @@ async function downloadTarball({ deps, headers, dist, label, destDir }: { deps: 
 /** `registry-tarball <name> <version> <dest-dir>`: waits for the registry, then sets the step output `tarball`. @param {string[]} args */
 async function registryTarballCommand([name, version, destDir]: string[]) {
   if (!name || !version || !destDir) throw new Error("registry-tarball takes <name> <version> <dest-dir>");
-  setOutputs({ tarball: await registryTarball({ name, version, destDir: resolve(destDir) }) });
+  try {
+    setOutputs({ tarball: await registryTarball({ name, version, destDir: resolve(destDir) }) });
+  } catch (error) {
+    console.error(`::error::${(error as Error).message}`);
+    process.exitCode = 1;
+  }
 }
 
 /** Each command of the workflow's steps, by the name the workflow gives it. */
@@ -652,9 +661,4 @@ async function main() {
   await run(process.cwd(), rest);
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  main().catch((error: Error) => {
-    console.error(error.message.startsWith("::error::") ? error.message : `::error::${error.message}`);
-    process.exitCode = 1;
-  });
-}
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();

@@ -1030,16 +1030,16 @@ test("the registry the attest job reads back is the one the publish job pushes t
 const TARBALL = Buffer.from("the bytes of a tarball");
 const integrityOf = (bytes: Buffer) => `sha512-${createHash("sha512").update(bytes).digest("base64")}`;
 
-function fakeRegistry(answers: number[], { served = TARBALL, integrity = integrityOf(TARBALL) } = {}) {
+function fakeRegistry(answers: number[], { served = TARBALL, integrity = integrityOf(TARBALL), tarballAnswers = [200] } = {}) {
   const seen = { urls: [] as string[], headers: [] as Record<string, string>[], sleeps: [] as number[], logs: [] as string[], clock: 0 };
   const scratch = mkdtempSync(join(tmpdir(), "registry-tarball-"));
-  let index = 0;
+  let [index, tarballIndex] = [0, 0];
   const deps = {
     fetch: async (url: string, init: { cache: string; headers: Record<string, string> }) => {
       seen.urls.push(url);
       seen.headers.push(init.headers);
       assert.equal(init.cache, "no-store");
-      if (url.endsWith(".tgz")) return { status: 200, json: async () => ({}), arrayBuffer: async () => served.buffer.slice(served.byteOffset, served.byteOffset + served.byteLength) as ArrayBuffer };
+      if (url.endsWith(".tgz")) return { status: tarballAnswers[Math.min(tarballIndex++, tarballAnswers.length - 1)], json: async () => ({}), arrayBuffer: async () => served.buffer.slice(served.byteOffset, served.byteOffset + served.byteLength) as ArrayBuffer };
       const status = answers[Math.min(index++, answers.length - 1)];
       return { status, json: async () => ({ dist: { tarball: "https://registry.npmjs.org/@a11ign/pkg/-/pkg-1.2.3.tgz", integrity } }), arrayBuffer: async () => new ArrayBuffer(0) };
     },
@@ -1054,7 +1054,7 @@ test("registry-tarball waits through three 404s, then writes the tarball and ret
   const { deps, seen, scratch } = fakeRegistry([404, 404, 404, 200]);
   try {
     const path = await registryTarball({ name: "@a11ign/pkg", version: "1.2.3", destDir: scratch, deps });
-    assert.equal(path, join(scratch, "pkg-1.2.3.tgz"));
+    assert.equal(path, join(scratch, "a11ign-pkg-1.2.3.tgz"), "named as `npm pack` names a scoped tarball");
     assert.deepEqual(readFileSync(path), TARBALL);
     assert.deepEqual(seen.sleeps, [15, 30, 60], "the pause doubles up to a minute");
     assert.deepEqual(seen.logs, ["try 1 at 0 s: 404", "try 2 at 15 s: 404", "try 3 at 45 s: 404", "try 4 at 105 s: 200"], "every try says what the registry answered");
@@ -1085,7 +1085,7 @@ test("registry-tarball fails at once on a 403, without sleeping", async () => {
   try {
     await assert.rejects(registryTarball({ name: "pkg", version: "1.2.3", destDir: scratch, deps }), /answered 403/);
     assert.deepEqual(seen.sleeps, []);
-    assert.deepEqual(seen.logs, ["try 1 at 0 s: 403"]);
+    assert.deepEqual(seen.logs, ["try 1 at 0 s: the registry answered 403 for pkg@1.2.3; waiting would not change that"]);
   } finally { rmSync(scratch, { recursive: true, force: true }); }
 });
 
@@ -1094,7 +1094,16 @@ test("registry-tarball asks with no cache, a scoped name as @scope%2fname, and r
   try {
     await registryTarball({ name: "@a11ign/pkg", version: "1.2.3", destDir: scratch, deps });
     assert.equal(seen.urls[0], "https://registry.npmjs.org/@a11ign%2fpkg/1.2.3");
-    assert.ok(seen.headers.length >= 3);
+    assert.ok(seen.headers.length >= 3, "the document and the tarball are both asked with it");
     for (const headers of seen.headers) assert.equal(headers["cache-control"], "no-cache");
+  } finally { rmSync(scratch, { recursive: true, force: true }); }
+});
+
+test("registry-tarball asks again when the tarball itself is not served yet, or a try is rate limited", async () => {
+  const { deps, seen, scratch } = fakeRegistry([429, 200], { tarballAnswers: [404, 200] });
+  try {
+    const path = await registryTarball({ name: "pkg", version: "1.2.3", destDir: scratch, deps });
+    assert.deepEqual(readFileSync(path), TARBALL);
+    assert.equal(seen.sleeps.length, 2, "a 429 and then a 404 on the .tgz each wait");
   } finally { rmSync(scratch, { recursive: true, force: true }); }
 });
