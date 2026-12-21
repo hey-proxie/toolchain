@@ -209,7 +209,7 @@
     "pack-check": "tsx scripts/release-pack-contents.ts"
   },
   "devDependencies": {
-    "@changesets/cli": "3.1.0",
+    "@changesets/cli": "3.2.0",
     "@eslint/js": "^10.0.1",
     "@rslib/core": "1.1.2",
     "@rstest/core": "0.12.6",
