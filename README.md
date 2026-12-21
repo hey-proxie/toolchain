@@ -140,6 +140,8 @@ Every input has a neutral default; set only what differs.
 | `include` | yes | the test files, as globs |
 | `preloads` | no | extra `--import` paths for every worker, after the package's own hook; each is a path, never a bare specifier |
 | `forceRerunTriggers` | no | files that widen a `rstest run --changed` to the whole suite |
+| `testTimeout` | no | the most one test may run, in milliseconds. Default 5 minutes; `0` means no limit. A negative, `NaN` or infinite value throws a `RangeError` |
+| `hookTimeout` | no | the same for one hook. Default 5 minutes; `0` means no limit |
 | `run` | no | `{ env, now, pid }`, injectable so a test can drive the run record |
 
 Everything else (`forks` and isolated, the CI-only build cache, the local worker cap, the `json` run record, the verdict line) is the same everywhere on purpose.
