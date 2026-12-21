@@ -72,6 +72,29 @@ test("every worker preloads the alias hook first, then the repository's own prel
   assert.deepEqual(execArgv.slice(2), ["--import", "/p/one.mjs"]);
   assert.ok(config.forceRerunTriggers?.includes("pnpm-lock.yaml"), "a shared trigger");
   assert.ok(config.forceRerunTriggers?.includes("data/**"), "the repository's own");
-  assert.equal(config.testTimeout, 0, "node:test has no default timeout");
+  assert.equal(config.testTimeout, 300_000, "a finite default test limit");
+  assert.equal(config.hookTimeout, 300_000, "a finite default hook limit");
   assert.equal(config.globals, true, "the shim reads rstest's runtime from globalThis");
+});
+
+test("testTimeout and hookTimeout override the defaults, and 0 (no limit) is accepted", () => {
+  const limits = (options: { testTimeout?: number; hookTimeout?: number }) => {
+    const config = defineToolchainConfig({ root: "/r", include: [], run: { env: {} }, ...options });
+    return [config.testTimeout, config.hookTimeout];
+  };
+  assert.deepEqual(limits({ testTimeout: 1_000, hookTimeout: 2_000 }), [1_000, 2_000]);
+  assert.deepEqual(limits({ testTimeout: 0, hookTimeout: 0 }), [0, 0], "an explicit 0 is rstest's no limit");
+  assert.deepEqual(limits({ testTimeout: 1_000 }), [1_000, 300_000], "each falls back on its own");
+});
+
+test("a limit that is negative, NaN, infinite or not a number throws a RangeError naming the option", () => {
+  for (const option of ["testTimeout", "hookTimeout"] as const) {
+    for (const bad of [-1, Number.NaN, Number.POSITIVE_INFINITY, "5000" as unknown as number]) {
+      assert.throws(
+        () => defineToolchainConfig({ root: "/r", include: [], run: { env: {} }, [option]: bad }),
+        (error: Error) => error instanceof RangeError && error.message.includes(option),
+        `${option}: ${String(bad)}`,
+      );
+    }
+  }
 });

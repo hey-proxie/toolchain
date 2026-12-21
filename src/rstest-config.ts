@@ -177,6 +177,7 @@ const LOCAL_WORKER_CAP = Math.max(1, Math.floor(availableParallelism() / 2));
  * - `include`: the test files, as the glob `npm run test:ts` hands to `node:test`, so "the same number of test files run" is checkable.
  * - `preloads`: extra `--import` paths for every worker, after this package's own hook. Each is a PATH, never a bare specifier.
  * - `forceRerunTriggers`: triggers beyond the shared ones that widen a `--changed` run to the whole suite.
+ * - `testTimeout`, `hookTimeout`: the most one test, or one hook, may run, in milliseconds (default 5 minutes each). `0` means no limit, as in rstest.
  * - `run`: the process environment and identity of this run, injectable so a test can drive the record path without a real run.
  */
 export type ToolchainOptions = {
@@ -184,12 +185,31 @@ export type ToolchainOptions = {
   include: string[];
   preloads?: string[];
   forceRerunTriggers?: string[];
+  testTimeout?: number;
+  hookTimeout?: number;
   run?: { env?: Env; now?: Date; pid?: number };
 };
 
+/**
+ * #1315's spike set both limits to `0` ("no limit") because rstest's own 5 s test and 10 s hook defaults timed out three tests that
+ * `node:test`, which has none, had let run. `0` went in HEY-234: HEY-147 found two agent-org runs still alive three days after they
+ * started, each on a test awaiting a promise nobody settles. Five minutes is HEY-147's value, far above any healthy test and proven on
+ * agent-org, the largest consumer. A repository changes it with the `testTimeout` and `hookTimeout` options, or one test with `{ timeout }`.
+ */
+export const DEFAULT_TEST_TIMEOUT_MS = 300_000;
+export const DEFAULT_HOOK_TIMEOUT_MS = 300_000;
+
+/** A limit is a finite number of milliseconds, `0` included (rstest's "no limit"). Anything else is refused now, not passed on. */
+function limitFor(option: "testTimeout" | "hookTimeout", value: number): number {
+  if (typeof value !== "number" || !Number.isFinite(value) || value < 0) {
+    throw new RangeError(`${option} must be a finite number of milliseconds, 0 or more (0 means no limit); got ${String(value)}`);
+  }
+  return value;
+}
+
 /** The one shared rstest config, as a plain object a repository exports. */
 export function defineToolchainConfig(
-  { root, include, preloads = [], forceRerunTriggers = [], run = {} }: ToolchainOptions,
+  { root, include, preloads = [], forceRerunTriggers = [], testTimeout = DEFAULT_TEST_TIMEOUT_MS, hookTimeout = DEFAULT_HOOK_TIMEOUT_MS, run = {} }: ToolchainOptions,
 ): RstestConfig {
   const env = run.env ?? process.env;
   const registerHook = siblingPath("register-node-test-alias.mjs");
@@ -208,11 +228,11 @@ export function defineToolchainConfig(
       ...(isCi(env) ? {} : { maxWorkers: LOCAL_WORKER_CAP }) },
     // The shim reads rstest's collecting runtime from globalThis rather than importing a second copy of it.
     globals: true,
-    // node:test has no default timeout. rstest defaults `testTimeout` to 5_000 and `hookTimeout` to 10_000, and
-    // documents `0` as disabling each (`config/test/test-timeout.mdx`, `hook-timeout.mdx`). Under the defaults
-    // three tests timed out on the spike's first run.
-    testTimeout: 0,
-    hookTimeout: 0,
+    // A finite limit, because `0` (no limit) let a test that awaits a promise nobody settles hold its run for days (HEY-147, HEY-234).
+    // node:test has no default timeout and rstest's own are 5 s and 10 s (`config/test/test-timeout.mdx`, `hook-timeout.mdx`), which
+    // timed out three tests on the spike: see `DEFAULT_TEST_TIMEOUT_MS`. `0` stays allowed, as an explicit option.
+    testTimeout: limitFor("testTimeout", testTimeout),
+    hookTimeout: limitFor("hookTimeout", hookTimeout),
     performance: { buildCache: buildCacheFor(env) },
     reporters: reportersFor({ root, env, now: run.now ?? new Date(), pid: run.pid ?? process.pid }),
     forceRerunTriggers: [...SHARED_RERUN_TRIGGERS, ...forceRerunTriggers],
