@@ -8,12 +8,12 @@ import { blankComments } from "./blank-comments.ts";
 
 const LIMIT_MS = 3000;
 
-/** `text` read by `blankComments`, which must neither throw nor take `LIMIT_MS`. */
-function blankedInTime(text: string, jsx: boolean): string {
+/** `text` read by `blankComments`, which must neither throw nor take `limitMs`. */
+function blankedInTime(text: string, jsx: boolean, limitMs = LIMIT_MS): string {
   const started = performance.now();
   const blanked = blankComments(text, { jsx });
   const elapsed = performance.now() - started;
-  assert.ok(elapsed < LIMIT_MS, `took ${Math.round(elapsed)} ms, over the ${LIMIT_MS} ms limit`);
+  assert.ok(elapsed < limitMs, `took ${Math.round(elapsed)} ms, over the ${limitMs} ms limit`);
   return blanked;
 }
 
@@ -65,3 +65,24 @@ test(".tsx: an element that fails with a ( left open in its braces does not hide
   const text = "x = <A>{ if ( } ;<B>{ y ) / a /* c */ }</B></A>";
   assert.equal(blankedInTime(text, true), `x = <A>{ if ( } ;<B>{ y ) / a ${withSpaces("/* c */")} }</B></A>`);
 });
+
+for (const unclosed of ["x=<a>{", "x=<a<"]) {
+  test(`.tsx: \`${unclosed}\` 30,000 times is read in linear time (HEY-257)`, () => {
+    const code = `${unclosed.repeat(30_000)}\n`;
+    const comment = "// end";
+    assert.equal(blankedInTime(`${code}${comment}`, true, 2000), `${code}${withSpaces(comment)}`);
+  });
+}
+
+/** Each of these has one comment, `/* c *\/`, which is lost where reading that ran out once is skipped where it must be read again (HEY-257). */
+const READ_AGAIN = [
+  ["outside any element, the comments up to the end of the text count", "x = `${<a>{ /* c */"],
+  ["inside a control statement's head, braces that ran out elsewhere may close", "x = <A>{ if (<a>{ ) /\"/ } } don't </A>; /* c */"],
+  ["braces that ran out inside a control statement's head may close outside it", "x = <A>{ if ( } y = <B< ) />/ ` b> don't </B>; /* c */"],
+];
+
+for (const [why, text] of READ_AGAIN) {
+  test(`.tsx: ${why}`, () => {
+    assert.equal(blankedInTime(text, true), text.replace("/* c */", withSpaces("/* c */")));
+  });
+}
