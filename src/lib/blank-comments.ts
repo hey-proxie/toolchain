@@ -27,6 +27,8 @@ const OPERAND = ")";
 /** The token the `)` of a control statement's head leaves behind: a statement starts there, so a `/` after it opens a regex literal. */
 const STATEMENT_START = ";";
 const BRACE_DEPTH_CHANGE: Readonly<Record<string, number>> = { "{": 1, "}": -1 };
+/** Braces no longer than this are read again, not remembered in `closes`: that costs a constant, where an entry for each would cost a large file its memory. */
+const LONGEST_BRACES_READ_AGAIN = 64;
 
 const endOfWord = readerOf(/[#$\p{ID_Continue}\u200c\u200d]+/uy);
 const endOfLine = readerOf(/[^\n\r\u2028\u2029]*/y);
@@ -57,23 +59,33 @@ const endOfRegexLiteral = readerOf(/\/(?:\\.|\[(?:\\.|[^\]\\\n\r])*\]|[^\\/[\n\r
  * but it can on the `(` open around it: the `)` that closes a control statement's head makes a following `/` a regex literal. So each index is kept with whether its reading is independent of them
  * (HEY-269): it closed no `(` that was open where it began, and skipped nothing that may have. An independent one is skipped anywhere; a dependent one is recorded and skipped only where no
  * head is open. `skippedDependent` says the element being read has skipped a dependent one, so nothing recorded from then on in it is independent.
+ *
+ * `closes` holds what `runsOut` cannot: for a `{`, not soon closed, whose JSX frame of code read its `}` and left the same `(` open as it found, the index after that `}` and the comments between (HEY-270).
+ * What is around such braces does not change their reading, nor does their reading change it, so a later one goes straight there. Elements closed by the wrong name, nested in braces, would
+ * otherwise be read once for each level.
  */
 type Scan = {
   readonly text: string;
-  readonly comments: [start: number, end: number][];
+  readonly comments: Comments;
   openParentheses: Parentheses;
   openElements: number;
   readonly notElements: Set<number>;
   readonly runsOut: Map<number, boolean>;
+  readonly closes: Map<number, Closed>;
   skippedDependent: boolean;
   noCloserFrom: number;
 };
+type Comment = [start: number, end: number];
+/** The comments found, in the order of the text. Those of braces that are remembered are one entry, so that no level of nesting copies them again. */
+type Comments = (Comment | Comments)[];
+/** Braces that closed: the index after their `}`, and the comments between. */
+type Closed = Readonly<{ end: number; comments: Comments }>;
 /**
  * The `(` still open, the innermost first, ending in a base that stands for none (`outer` is null). `opensHead` says it opens the head of a control statement, `inHead` that it or one around it does.
  * `closed` says a `)` has since closed it, or, on a base, met no `(`: a reading that began under it then depends on what was open around it.
  */
 type Parentheses = { readonly opensHead: boolean; readonly inHead: boolean; readonly outer: Parentheses | null; closed: boolean };
-/** A `{` or `<` that may be recorded in `runsOut`: its index, and the innermost `(` open where it was read. */
+/** A `{` or `<` that may be recorded in `runsOut`, or a `{` in `closes`: its index, and the innermost `(` open where it was read. */
 type Opener = Readonly<{ at: number; around: Parentheses }>;
 /** Where the next token starts, and the last token that was not space or a comment. */
 type Step = Readonly<{ end: number; previous: string }>;
@@ -100,8 +112,10 @@ type CodeFrame = {
   depth: number;
   /** The `<` a frame of type arguments has open, the innermost last. */
   readonly open: Opener[];
-  /** The `{` this frame records in `runsOut` if the text ends before its `}`, where it began at one. */
+  /** The `{` this frame records, where it began at one: in `runsOut` if the text ends before its `}`, else in `closes`. */
   brace: Opener | null;
+  /** How many comments were found before this frame's first token. */
+  commentsMark: number;
   started: boolean;
   end: number;
   previous: string;
@@ -140,16 +154,32 @@ export function blankComments(text: string, { jsx = false }: Readonly<{ jsx?: bo
 }
 
 function scanAndBlank(text: string, { jsx }: { jsx: boolean }): string {
-  const scan: Scan = { text, comments: [], openParentheses: noParentheses(), openElements: 0, notElements: new Set(), runsOut: new Map(), skippedDependent: false, noCloserFrom: Infinity };
+  const scan: Scan = { text, comments: [], openParentheses: noParentheses(), openElements: 0, notElements: new Set(), runsOut: new Map(), closes: new Map(), skippedDependent: false, noCloserFrom: Infinity };
   const stack: Frame[] = [codeFrame({ from: text.startsWith("#!") ? endOfLine(text, 0) : 0, jsx, lowestDepth: -Infinity })];
   while (stack.length > 0) advance(scan, stack, stack[stack.length - 1]);
   return blankRanges(scan);
 }
 
 /** The `text` of a scan with each of its `comments` blanked. */
-function blankRanges({ text, comments }: Scan): string {
+function blankRanges({ text, comments: found }: Scan): string {
+  const comments = flatten(found);
   const before = comments.map(([start], index) => text.slice(comments[index - 1]?.[1] ?? 0, start) + spacesFor(text.slice(...comments[index])));
   return before.join("") + text.slice(comments.at(-1)?.[1] ?? 0);
+}
+
+/** `comments` as one list. It keeps its own stack, as braces may be remembered 30,000 deep. */
+function flatten(comments: Comments): Comment[] {
+  const flat: Comment[] = [];
+  const pending = [...comments].reverse();
+  for (let entry = pending.pop(); entry !== undefined; entry = pending.pop()) {
+    if (isComment(entry)) flat.push(entry);
+    else for (let index = entry.length - 1; index >= 0; index--) pending.push(entry[index]);
+  }
+  return flat;
+}
+
+function isComment(entry: Comment | Comments): entry is Comment {
+  return typeof entry[0] === "number";
 }
 
 function spacesFor(comment: string): string {
@@ -158,7 +188,7 @@ function spacesFor(comment: string): string {
 
 /** A frame reading code from `from`: until the braces open since then fall below `lowestDepth`, or, as `types`, until the `<` at `from` is closed. */
 function codeFrame({ from, jsx, lowestDepth, types = false }: { from: number; jsx: boolean; lowestDepth: number; types?: boolean }): CodeFrame {
-  return { kind: "code", jsx, types, lowestDepth, depth: 0, open: [], brace: null, started: false, end: from, previous: "", waitingFor: null, waitingAt: 0 };
+  return { kind: "code", jsx, types, lowestDepth, depth: 0, open: [], brace: null, commentsMark: 0, started: false, end: from, previous: "", waitingFor: null, waitingAt: 0 };
 }
 
 /** The next piece of work of `frame`, the one on top of `stack`. */
@@ -232,23 +262,49 @@ function advanceStatements(scan: Scan, stack: Frame[], frame: CodeFrame): void {
   const at = frame.end;
   const unclosed = frame.depth >= frame.lowestDepth;
   if (!(unclosed && at < text.length)) {
-    if (unclosed && frame.brace !== null) recordRunsOut(scan, frame.brace);
+    if (frame.brace !== null) {
+      if (unclosed) recordRunsOut(scan, frame.brace);
+      else recordCloses(scan, frame, frame.brace);
+    }
     return returnFrom(scan, stack, at);
   }
-  if (frame.jsx && text[at] === "{" && skipsFrom(scan, at)) frame.end = text.length;
+  const closed = frame.jsx && text[at] === "{" ? scan.closes.get(at) : undefined;
+  if (closed !== undefined) moveTo(frame, { end: takeClosed(scan, closed), previous: "}" });
+  else if (frame.jsx && text[at] === "{" && skipsFrom(scan, at)) frame.end = text.length;
   else {
     frame.depth += BRACE_DEPTH_CHANGE[text[at]] ?? 0;
     readToken(scan, stack, frame);
   }
 }
 
-/** Begins `frame`'s code. A JSX frame that began at a `{` (every one but the whole text's) records it, or goes straight to the end of the text where it is known to run out. */
+/** Begins `frame`'s code. A JSX frame that began at a `{` (every one but the whole text's) records it, or goes straight to where that `{` is known to close, or to run out. */
 function startBraces(scan: Scan, frame: CodeFrame): void {
   frame.started = true;
   if (!frame.jsx || frame.lowestDepth !== 0) return;
   const brace = frame.end - 1;
+  const closed = scan.closes.get(brace);
+  if (closed !== undefined) {
+    frame.end = takeClosed(scan, closed);
+    frame.depth = frame.lowestDepth - 1;
+    return;
+  }
   frame.brace = { at: brace, around: scan.openParentheses };
+  frame.commentsMark = scan.comments.length;
   if (skipsFrom(scan, brace)) frame.end = scan.text.length;
+}
+
+/** Records where the braces of `frame`, which opened at `at`, close, unless they are short or reading them left other `(` open than it found `around` them. */
+function recordCloses(scan: Scan, frame: CodeFrame, { at, around }: Opener): void {
+  if (frame.end - at <= LONGEST_BRACES_READ_AGAIN || scan.openParentheses !== around) return;
+  const closed = { end: frame.end, comments: scan.comments.splice(frame.commentsMark) };
+  scan.closes.set(at, closed);
+  takeClosed(scan, closed);
+}
+
+/** Adds the comments of braces that closed to those `scan` found, and returns the index after their `}`. */
+function takeClosed(scan: Scan, { end, comments }: Closed): number {
+  if (comments.length > 0) scan.comments.push(comments);
+  return end;
 }
 
 /** Whether reading from the `{` or `<` at `at` in `scan` is left out: it is known to run out here, and an element is open that therefore fails. A skip of a dependent reading is noted. */
@@ -333,7 +389,7 @@ function endOfComment(scan: Scan, at: number): number {
 }
 
 /** Adds `comment` to those `scan` found, and returns the index after it. */
-function record(scan: Scan, comment: Scan["comments"][number]): number {
+function record(scan: Scan, comment: Comment): number {
   scan.comments.push(comment);
   return comment[1];
 }
