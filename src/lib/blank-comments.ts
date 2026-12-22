@@ -47,17 +47,26 @@ const endOfTemplateText = readerOf(/[^`\\$]*(?:(?:\\[\s\S]|\$(?!\{))[^`\\$]*)*/y
 const endOfRegexLiteral = readerOf(/\/(?:\\.|\[(?:\\.|[^\]\\\n\r])*\]|[^\\/[\n\r])+\/[a-z]*/y);
 
 /**
- * `openParentheses` holds, for each `(` still open, whether it opens the head of a control statement. `notElements` holds each `<` found to start no JSX element: every `<` of an
+ * `openParentheses` holds each `(` still open. `notElements` holds each `<` found to start no JSX element: every `<` of an
  * element attempt that failed while its element was still open goes in, so each `<` is tried at most once as the start of an element that fails (A11-690). `noCloserFrom` is the index
  * from which a search for a block comment's closer found none, so a later `/*` does not search to the end of the text again.
+ *
+ * `runsOut` holds the index of each `{` and each `<` from which reading is known to reach the end of the text without closing it (HEY-257): the `{` of a JSX frame of code, and each `<`
+ * that type arguments left open. A later reading of one, while an element is open (`openElements`), goes straight to the end of the text: that element fails, as it would have after
+ * reading the text, and drops what it read. Outside an element the comments up to the end count, so they are read. What follows a `{` or a `<` does not depend on the token before it,
+ * but it does on the `(` open around it: the `)` of a control statement's head makes a following `/` a regex literal. So nothing is recorded or skipped where a head is open.
  */
 type Scan = {
   readonly text: string;
   readonly comments: [start: number, end: number][];
-  openParentheses: boolean[];
+  openParentheses: Parentheses;
+  openElements: number;
   readonly notElements: Set<number>;
+  readonly runsOut: Set<number>;
   noCloserFrom: number;
 };
+/** The `(` still open, the innermost first. `opensHead` says it opens the head of a control statement, `inHead` that it or one around it does. */
+type Parentheses = Readonly<{ opensHead: boolean; inHead: boolean; outer: Parentheses }> | null;
 /** Where the next token starts, and the last token that was not space or a comment. */
 type Step = Readonly<{ end: number; previous: string }>;
 /**
@@ -81,7 +90,10 @@ type CodeFrame = {
   readonly types: boolean;
   readonly lowestDepth: number;
   depth: number;
-  open: number;
+  /** The `<` a frame of type arguments has open, the innermost last: each with whether a control statement's head was open where it was read. */
+  readonly open: { at: number; inHead: boolean }[];
+  /** The `{` this frame records in `runsOut` if the text ends before its `}`, where it records one. */
+  brace: number | null;
   started: boolean;
   end: number;
   previous: string;
@@ -90,7 +102,7 @@ type CodeFrame = {
   waitingAt: number;
 };
 type TemplateFrame = { readonly kind: "template"; readonly jsx: boolean; end: number };
-type ElementFrame = { readonly kind: "element"; readonly at: number; readonly commentsMark: number; readonly savedParentheses: boolean[]; open: Open; end: number };
+type ElementFrame = { readonly kind: "element"; readonly at: number; readonly commentsMark: number; readonly savedParentheses: Parentheses; open: Open; end: number };
 type TagFrame = { readonly kind: "tag"; readonly at: number; end: number; previous: string; waitingFor: "braces" | "types" | "value" | null };
 type Frame = CodeFrame | TemplateFrame | ElementFrame | TagFrame;
 
@@ -112,7 +124,7 @@ export function blankComments(text: string, { jsx = false }: Readonly<{ jsx?: bo
 }
 
 function scanAndBlank(text: string, { jsx }: { jsx: boolean }): string {
-  const scan: Scan = { text, comments: [], openParentheses: [], notElements: new Set(), noCloserFrom: Infinity };
+  const scan: Scan = { text, comments: [], openParentheses: null, openElements: 0, notElements: new Set(), runsOut: new Set(), noCloserFrom: Infinity };
   const stack: Frame[] = [codeFrame({ from: text.startsWith("#!") ? endOfLine(text, 0) : 0, jsx, lowestDepth: -Infinity })];
   while (stack.length > 0) advance(scan, stack, stack[stack.length - 1]);
   return blankRanges(scan);
@@ -130,7 +142,7 @@ function spacesFor(comment: string): string {
 
 /** A frame reading code from `from`: until the braces open since then fall below `lowestDepth`, or, as `types`, until the `<` at `from` is closed. */
 function codeFrame({ from, jsx, lowestDepth, types = false }: { from: number; jsx: boolean; lowestDepth: number; types?: boolean }): CodeFrame {
-  return { kind: "code", jsx, types, lowestDepth, depth: 0, open: 0, started: false, end: from, previous: "", waitingFor: null, waitingAt: 0 };
+  return { kind: "code", jsx, types, lowestDepth, depth: 0, open: [], brace: null, started: false, end: from, previous: "", waitingFor: null, waitingAt: 0 };
 }
 
 /** The next piece of work of `frame`, the one on top of `stack`. */
@@ -172,21 +184,64 @@ function moveTo(frame: CodeFrame | TagFrame, { end, previous }: Step): void {
   frame.previous = previous;
 }
 
+/** Reads one token of `frame`, or ends it. */
+function advanceCode(scan: Scan, stack: Frame[], frame: CodeFrame): void {
+  if (frame.types) advanceTypes(scan, stack, frame);
+  else advanceStatements(scan, stack, frame);
+}
+
+/** Reads one token of the type arguments of `frame`, or ends it: when every `<` it opened is closed, or at the end of the text, which each `<` still open then runs out to. */
+function advanceTypes(scan: Scan, stack: Frame[], frame: CodeFrame): void {
+  const { text } = scan;
+  const at = frame.end;
+  if (frame.started && !(frame.open.length > 0 && at < text.length)) {
+    for (const angle of frame.open) if (!angle.inHead) scan.runsOut.add(angle.at);
+    return returnFrom(scan, stack, at);
+  }
+  frame.started = true;
+  if (text[at] === "<" && skipsFrom(scan, at)) frame.end = text.length;
+  else {
+    trackAngle(scan, frame, at);
+    readToken(scan, stack, frame);
+  }
+}
+
 /**
  * Reads one token of `frame`'s code, or ends it: below `lowestDepth` braces or at the end of the text, where the `}` that takes the braces open since the frame began
- * below `lowestDepth` (at 0, the one closing a template's `${`) is read first. A frame of type arguments ends when every `<` it opened is closed.
+ * below `lowestDepth` (at 0, the one closing a template's `${`) is read first.
  */
-function advanceCode(scan: Scan, stack: Frame[], frame: CodeFrame): void {
+function advanceStatements(scan: Scan, stack: Frame[], frame: CodeFrame): void {
   const { text } = scan;
-  if (frame.types) {
-    if (frame.started && !(frame.open > 0 && frame.end < text.length)) return returnFrom(scan, stack, frame.end);
-    frame.started = true;
-    frame.open += angleChange(text, frame.end);
-  } else {
-    if (!(frame.depth >= frame.lowestDepth && frame.end < text.length)) return returnFrom(scan, stack, frame.end);
-    frame.depth += BRACE_DEPTH_CHANGE[text[frame.end]] ?? 0;
+  if (!frame.started) startBraces(scan, frame);
+  const at = frame.end;
+  const unclosed = frame.depth >= frame.lowestDepth;
+  if (!(unclosed && at < text.length)) {
+    if (unclosed && frame.brace !== null) scan.runsOut.add(frame.brace);
+    return returnFrom(scan, stack, at);
   }
-  readToken(scan, stack, frame);
+  if (frame.jsx && text[at] === "{" && skipsFrom(scan, at)) frame.end = text.length;
+  else {
+    frame.depth += BRACE_DEPTH_CHANGE[text[at]] ?? 0;
+    readToken(scan, stack, frame);
+  }
+}
+
+/** Begins `frame`'s code. A JSX frame that began at a `{` (every one but the whole text's) records it, or goes straight to the end of the text where it is known to run out. */
+function startBraces(scan: Scan, frame: CodeFrame): void {
+  frame.started = true;
+  if (!frame.jsx || frame.lowestDepth !== 0) return;
+  const brace = frame.end - 1;
+  if (!inHead(scan)) frame.brace = brace;
+  if (skipsFrom(scan, brace)) frame.end = scan.text.length;
+}
+
+/** Whether reading from the `{` or `<` at `at` in `scan` may be left out: it is known to run out, and an element is open that therefore fails. */
+function skipsFrom(scan: Scan, at: number): boolean {
+  return scan.openElements > 0 && !inHead(scan) && scan.runsOut.has(at);
+}
+
+function inHead(scan: Scan): boolean {
+  return scan.openParentheses?.inHead ?? false;
 }
 
 /** The step over the token of `scan` that starts where `frame` ended, given the token before it (`frame.previous`). A template, or an element, is pushed as a frame. */
@@ -217,8 +272,13 @@ function advanceTemplate(scan: Scan, stack: Frame[], frame: TemplateFrame): void
 
 /** The step over the parenthesis at `at` in `scan`, after the token `previous`. */
 function readParenthesis(scan: Scan, at: number, previous: string): Step {
-  if (scan.text[at] === ")") return { end: at + 1, previous: scan.openParentheses.pop() ? STATEMENT_START : ")" };
-  scan.openParentheses.push(KEYWORDS_WITH_A_HEAD.has(previous));
+  if (scan.text[at] === ")") {
+    const closed = scan.openParentheses;
+    scan.openParentheses = closed?.outer ?? null;
+    return { end: at + 1, previous: closed?.opensHead ? STATEMENT_START : ")" };
+  }
+  const opensHead = KEYWORDS_WITH_A_HEAD.has(previous);
+  scan.openParentheses = { opensHead, inHead: opensHead || inHead(scan), outer: scan.openParentheses };
   return { end: at + 1, previous: "(" };
 }
 
@@ -308,7 +368,8 @@ function readAngle(scan: Scan, stack: Frame[], frame: CodeFrame, at: number): vo
 /** Pushes the element whose `<` is at `at`, and its first tag. The element reads its own comments and parentheses: if it fails, they are dropped and the caller's are as they were. */
 function pushElement(scan: Scan, stack: Frame[], at: number): void {
   stack.push({ kind: "element", at, commentsMark: scan.comments.length, savedParentheses: scan.openParentheses, open: null, end: at });
-  scan.openParentheses = [];
+  scan.openParentheses = null;
+  scan.openElements += 1;
   stack.push({ kind: "tag", at, end: at + 1, previous: "", waitingFor: null });
 }
 
@@ -332,6 +393,7 @@ function readJsxText(scan: Scan, stack: Frame[], frame: ElementFrame): void {
 /** The element on top of `stack` is read to its end: its comments stay recorded. */
 function endElement(scan: Scan, stack: Frame[], frame: ElementFrame): void {
   scan.openParentheses = frame.savedParentheses;
+  scan.openElements -= 1;
   returnFrom(scan, stack, frame.end);
 }
 
@@ -344,6 +406,7 @@ function failElement(scan: Scan, stack: Frame[]): void {
   const element = stack[stack.length - 1] as ElementFrame;
   scan.comments.length = element.commentsMark;
   scan.openParentheses = element.savedParentheses;
+  scan.openElements -= 1;
   scan.notElements.add(element.at);
   for (let open = element.open; open !== null; open = open.outer) if (open.clean) scan.notElements.add(open.at);
   returnFrom(scan, stack, element.at);
@@ -361,7 +424,7 @@ function advanceTag(scan: Scan, stack: Frame[], frame: TagFrame): void {
 function endTag(scan: Scan, stack: Frame[], frame: TagFrame): void {
   const element = stack[stack.length - 2] as ElementFrame;
   const name = tagName(scan.text, frame.at);
-  if (scan.text[frame.at + 1] !== "/") element.open = frame.previous === "/" ? element.open : { name, outer: element.open, at: frame.at, clean: scan.openParentheses.length === 0 };
+  if (scan.text[frame.at + 1] !== "/") element.open = frame.previous === "/" ? element.open : { name, outer: element.open, at: frame.at, clean: scan.openParentheses === null };
   else if (element.open?.name === name) element.open = element.open.outer;
   else return failElement(scan, stack);
   returnFrom(scan, stack, frame.end + 1);
@@ -402,10 +465,11 @@ function readAngleInTag(scan: Scan, stack: Frame[], frame: TagFrame, at: number)
   } else moveTo(frame, { end: scan.text.length, previous: ">" });
 }
 
-/** What the character at `at` in the type written in `text` does to the number of open `<`. The `>` of `=>` closes none. */
-function angleChange(text: string, at: number): number {
-  if (text[at] === "<") return 1;
-  return text[at] === ">" && text[at - 1] !== "=" ? -1 : 0;
+/** Opens or closes a `<` of `frame`'s type arguments at the character at `at` in `scan`. The `>` of `=>` closes none. */
+function trackAngle(scan: Scan, frame: CodeFrame, at: number): void {
+  const { text } = scan;
+  if (text[at] === "<") frame.open.push({ at, inHead: inHead(scan) });
+  else if (text[at] === ">" && text[at - 1] !== "=") frame.open.pop();
 }
 
 /** A reader of the sticky `pattern`: the index after its match at `at` in `text`, or `at` itself where it does not match there. */
