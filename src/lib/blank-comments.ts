@@ -114,7 +114,7 @@ type CodeFrame = {
   readonly open: Opener[];
   /** The `{` this frame records, where it began at one: in `runsOut` if the text ends before its `}`, else in `closes`. */
   brace: Opener | null;
-  /** How many comments were found before this frame's first token. */
+  /** How many comments were found before `brace`, where it is set. */
   commentsMark: number;
   started: boolean;
   end: number;
@@ -268,13 +268,18 @@ function advanceStatements(scan: Scan, stack: Frame[], frame: CodeFrame): void {
     }
     return returnFrom(scan, stack, at);
   }
-  const closed = frame.jsx && text[at] === "{" ? scan.closes.get(at) : undefined;
+  if (frame.jsx && text[at] === "{" && skipsBraces(scan, frame, at)) return;
+  frame.depth += BRACE_DEPTH_CHANGE[text[at]] ?? 0;
+  readToken(scan, stack, frame);
+}
+
+/** Whether the braces that open at `at`, inside `frame`'s code, are skipped: to where they are known to close, or to the end of the text where they run out. */
+function skipsBraces(scan: Scan, frame: CodeFrame, at: number): boolean {
+  const closed = scan.closes.get(at);
   if (closed !== undefined) moveTo(frame, { end: takeClosed(scan, closed), previous: "}" });
-  else if (frame.jsx && text[at] === "{" && skipsFrom(scan, at)) frame.end = text.length;
-  else {
-    frame.depth += BRACE_DEPTH_CHANGE[text[at]] ?? 0;
-    readToken(scan, stack, frame);
-  }
+  else if (skipsFrom(scan, at)) frame.end = scan.text.length;
+  else return false;
+  return true;
 }
 
 /** Begins `frame`'s code. A JSX frame that began at a `{` (every one but the whole text's) records it, or goes straight to where that `{` is known to close, or to run out. */
@@ -285,6 +290,7 @@ function startBraces(scan: Scan, frame: CodeFrame): void {
   const closed = scan.closes.get(brace);
   if (closed !== undefined) {
     frame.end = takeClosed(scan, closed);
+    // The frame ends at once, and `brace` stays null: there is nothing left to record.
     frame.depth = frame.lowestDepth - 1;
     return;
   }
