@@ -424,7 +424,7 @@ function endElement(scan: Scan, stack: Frame[], frame: ElementFrame): void {
   returnFrom(scan, stack, frame.end);
 }
 
-/** The caller of the element of `frame` reads on with what was its own before the element: an element reads under no `(` of its caller, and what it skipped is not read by the caller. */
+/** Gives the caller of `frame`'s element back what was its own before it. An element reads under no `(` of its caller, so what it skipped makes no reading of the caller's dependent. */
 function leaveElement(scan: Scan, frame: ElementFrame): void {
   scan.openParentheses = frame.savedParentheses;
   scan.skippedDependent = frame.savedSkippedDependent;
