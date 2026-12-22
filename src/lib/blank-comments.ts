@@ -214,8 +214,9 @@ function advanceStatements(scan: Scan, stack: Frame[], frame: CodeFrame): void {
   const { text } = scan;
   if (!frame.started) startBraces(scan, frame);
   const at = frame.end;
-  if (!(frame.depth >= frame.lowestDepth && at < text.length)) {
-    if (frame.brace !== null && frame.depth >= frame.lowestDepth) scan.runsOut.add(frame.brace);
+  const unclosed = frame.depth >= frame.lowestDepth;
+  if (!(unclosed && at < text.length)) {
+    if (unclosed && frame.brace !== null) scan.runsOut.add(frame.brace);
     return returnFrom(scan, stack, at);
   }
   if (frame.jsx && text[at] === "{" && skipsFrom(scan, at)) frame.end = text.length;
