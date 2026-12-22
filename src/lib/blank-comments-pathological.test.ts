@@ -66,8 +66,8 @@ test(".tsx: an element that fails with a ( left open in its braces does not hide
   assert.equal(blankedInTime(text, true), `x = <A>{ if ( } ;<B>{ y ) / a ${withSpaces("/* c */")} }</B></A>`);
 });
 
-for (const unclosed of ["x=<a>{", "x=<a<"]) {
-  test(`.tsx: \`${unclosed}\` 30,000 times is read in linear time (HEY-257)`, () => {
+for (const unclosed of ["x=<a>{", "x=<a<", "if(<a>{", "if(<a<"]) {
+  test(`.tsx: \`${unclosed}\` 30,000 times is read in linear time (HEY-257, HEY-269)`, () => {
     const code = `${unclosed.repeat(30_000)}\n`;
     const comment = "// end";
     assert.equal(blankedInTime(`${code}${comment}`, true, 2000), `${code}${withSpaces(comment)}`);
@@ -79,6 +79,7 @@ const READ_AGAIN = [
   ["outside any element, the comments up to the end of the text count", "x = `${<a>{ /* c */"],
   ["inside a control statement's head, braces that ran out elsewhere may close", "x = <A>{ if (<a>{ ) /\"/ } } don't </A>; /* c */"],
   ["braces that ran out inside a control statement's head may close outside it", "x = <A>{ if ( } y = <B< ) />/ ` b> don't </B>; /* c */"],
+  ["braces that ran out by skipping others that depend on the open ( may close inside a head", "x = <A>{ if (<a>{<b>{ ) /\"/ } } } don't </A>; /* c */"],
 ];
 
 for (const [why, text] of READ_AGAIN) {
