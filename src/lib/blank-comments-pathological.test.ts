@@ -74,12 +74,28 @@ for (const unclosed of ["x=<a>{", "x=<a<", "if(<a>{", "if(<a<"]) {
   });
 }
 
-/** Each of these has one comment, `/* c *\/`, which is lost where reading that ran out once is skipped where it must be read again (HEY-257). */
+test(".tsx: `x=<a>{` 30,000 times closed by `}</b>` 30,000 times is read in linear time (HEY-270)", () => {
+  const text = (comment: string, last: string): string => `${"x=<a>{".repeat(30_000)}${comment}${"}</b>".repeat(30_000)}\n${last}`;
+  assert.equal(blankedInTime(text("/* c */", "// end"), true, 2000), text(withSpaces("/* c */"), withSpaces("// end")));
+});
+
+test(".tsx: 17,000,000 short braces in one element are read without throwing, as none is remembered (HEY-270)", () => {
+  const code = `x = <a>${"{a}".repeat(17_000_000)}</a>;`;
+  const comment = "// end";
+  assert.equal(blankedInTime(`${code}${comment}`, true, 30_000), `${code}${withSpaces(comment)}`);
+});
+
+/** Space that makes braces long enough to be remembered. */
+const LONG = " ".repeat(100);
+
+/** Each of these has one comment, `/* c *\/`, which is lost where a reading is skipped that must be done again (HEY-257, HEY-270), or where skipping drops the comments read before. */
 const READ_AGAIN = [
   ["outside any element, the comments up to the end of the text count", "x = `${<a>{ /* c */"],
   ["inside a control statement's head, braces that ran out elsewhere may close", "x = <A>{ if (<a>{ ) /\"/ } } don't </A>; /* c */"],
   ["braces that ran out inside a control statement's head may close outside it", "x = <A>{ if ( } y = <B< ) />/ ` b> don't </B>; /* c */"],
   ["braces that ran out by skipping others that depend on the open ( may close inside a head", "x = <A>{ if (<a>{<b>{ ) /\"/ } } } don't </A>; /* c */"],
+  ["braces that leave a ( open are read again", `x = <A>{ <a>{ if ( ${LONG}}</b> ) /"/ }</A>; /* c */`],
+  ["a comment in braces that are skipped is still blanked", `x = <A>{ <a>{ /* c */ ${LONG}}</b> }</A>;`],
 ];
 
 for (const [why, text] of READ_AGAIN) {
