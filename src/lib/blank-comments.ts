@@ -57,8 +57,8 @@ const endOfRegexLiteral = readerOf(/\/(?:\\.|\[(?:\\.|[^\]\\\n\r])*\]|[^\\/[\n\r
  * that type arguments left open. A later reading of one, while an element is open (`openElements`), goes straight to the end of the text: that element fails, as it would have after
  * reading the text, and drops what it read. Outside an element the comments up to the end count, so they are read. What follows a `{` or a `<` does not depend on the token before it,
  * but it can on the `(` open around it: the `)` that closes a control statement's head makes a following `/` a regex literal. So each index is kept with whether its reading is independent of them
- * (HEY-269): it closed no `(` that was open where it began, and skipped nothing that may have. An independent one is skipped anywhere; a dependent one is recorded and skipped only where no
- * head is open. `skippedDependent` says the element being read has skipped a dependent one, so nothing recorded from then on in it is independent.
+ * (HEY-269): no `(` that was open where it began was closed with a `)` that may decide the next token (HEY-307), and it skipped nothing that may have. An independent one is skipped anywhere;
+ * a dependent one is recorded and skipped only where no head is open. `skippedDependent` says the element being read has skipped a dependent one, so nothing recorded from then on in it is independent.
  *
  * `closes` holds what `runsOut` cannot: for a `{`, not soon closed, whose JSX frame of code read its `}` and left the same `(` open as it found, the index after that `}` and the comments between (HEY-270).
  * What is around such braces does not change their reading, nor does their reading change it, so a later one goes straight there. Elements closed by the wrong name, nested in braces, would
@@ -82,9 +82,12 @@ type Comments = (Comment | Comments)[];
 type Closed = Readonly<{ end: number; comments: Comments }>;
 /**
  * The `(` still open, the innermost first, ending in a base that stands for none (`outer` is null). `opensHead` says it opens the head of a control statement, `inHead` that it or one around it does.
- * `closed` says a `)` has since closed it, or, on a base, met no `(`: a reading that began under it then depends on what was open around it.
+ * `closed` says a `)` has since closed it, and `closing.decided` that this `)` may decide the token after it: a reading that began under it then depends on what was open around it. Where it
+ * decided nothing, `dependsOn` goes on to `outer`. A base that a `)` meets gives way to a fresh one, and they share `closing` until such a `)` decides: what is closed later is still seen from
+ * each of them, and none holds another in memory.
  */
-type Parentheses = { readonly opensHead: boolean; readonly inHead: boolean; readonly outer: Parentheses | null; closed: boolean };
+type Parentheses = { readonly opensHead: boolean; readonly inHead: boolean; outer: Parentheses | null; closed: boolean; readonly closing: Closing };
+type Closing = { decided: boolean };
 /** A `{` or `<` that may be recorded in `runsOut`, or a `{` in `closes`: its index, and the innermost `(` open where it was read. */
 type Opener = Readonly<{ at: number; around: Parentheses }>;
 /** Where the next token starts, and the last token that was not space or a comment. */
@@ -323,12 +326,27 @@ function skipsFrom(scan: Scan, at: number): boolean {
 
 /** Records that reading from `opener` reached the end of the text: as independent where it can be, else as dependent where no head was open. An independent record stays one. */
 function recordRunsOut(scan: Scan, { at, around }: Opener): void {
-  if (!around.closed && !scan.skippedDependent) scan.runsOut.set(at, true);
+  if (!dependsOn(around) && !scan.skippedDependent) scan.runsOut.set(at, true);
   else if (!around.inHead && !scan.runsOut.has(at)) scan.runsOut.set(at, false);
 }
 
-function noParentheses(): Parentheses {
-  return { opensHead: false, inHead: false, outer: null, closed: false };
+/**
+ * Whether a reading that began under `around` closed a `(` from around it with a `)` that may decide the next token. It follows the chain of closed `(` that decided nothing, and
+ * shortens it, so that many readings under one another do not each walk it. Only closed `(` are changed, and none of them is the open one again.
+ */
+function dependsOn(around: Parentheses): boolean {
+  let last = around;
+  while (last.closed && !last.closing.decided && last.outer !== null) last = last.outer;
+  for (let passed = around; passed !== last;) {
+    const next = passed.outer as Parentheses;
+    passed.outer = last;
+    passed = next;
+  }
+  return last.closing.decided;
+}
+
+function noParentheses(closing: Closing = { decided: false }): Parentheses {
+  return { opensHead: false, inHead: false, outer: null, closed: false, closing };
 }
 
 /** The step over the token of `scan` that starts where `frame` ended, given the token before it (`frame.previous`). A template, or an element, is pushed as a frame. */
@@ -362,12 +380,31 @@ function readParenthesis(scan: Scan, at: number, previous: string): Step {
   if (scan.text[at] === ")") {
     const closed = scan.openParentheses;
     closed.closed = true;
-    scan.openParentheses = closed.outer ?? noParentheses();
+    closed.closing.decided = mayDecideNextToken(scan, at + 1);
+    scan.openParentheses = closed.outer ?? noParentheses(closed.closing.decided ? undefined : closed.closing);
     return { end: at + 1, previous: closed.opensHead ? STATEMENT_START : ")" };
   }
   const opensHead = KEYWORDS_WITH_A_HEAD.has(previous);
-  scan.openParentheses = { opensHead, inHead: opensHead || scan.openParentheses.inHead, outer: scan.openParentheses, closed: false };
+  scan.openParentheses = { opensHead, inHead: opensHead || scan.openParentheses.inHead, outer: scan.openParentheses, closed: false, closing: { decided: false } };
   return { end: at + 1, previous: "(" };
+}
+
+/**
+ * Whether the token after a `)`, at `from` or past space and comments, may read differently after a control statement's head than after another `)`: only what `endsAnOperand` is asked for,
+ * a `/`, a `!` or a `<` that may open an element.
+ */
+function mayDecideNextToken(scan: Scan, from: number): boolean {
+  let at = from;
+  for (let next = afterSpaceOrComment(scan, at); next > at; next = afterSpaceOrComment(scan, at)) at = next;
+  const char = scan.text[at];
+  return char === "/" || char === "!" || (char === "<" && endOfElementOpener(scan.text, at) > at);
+}
+
+/** The index after the space character or the comment at `at` in `scan`, or `at` itself where there is neither. */
+function afterSpaceOrComment(scan: Scan, at: number): number {
+  const char = scan.text[at] ?? "";
+  if (/\s/.test(char)) return at + 1;
+  return char === "/" ? endOfComment(scan, at) : at;
 }
 
 /**

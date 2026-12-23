@@ -3,6 +3,7 @@
  * 0.1 to 0.3 s it takes now, so a slow CI host does not fail it and a quadratic regression does. Each also checks the exact output, so a scanner that is fast and wrong fails.
  */
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { test } from "node:test";
 import { blankComments } from "./blank-comments.ts";
 
@@ -66,8 +67,8 @@ test(".tsx: an element that fails with a ( left open in its braces does not hide
   assert.equal(blankedInTime(text, true), `x = <A>{ if ( } ;<B>{ y ) / a ${withSpaces("/* c */")} }</B></A>`);
 });
 
-for (const unclosed of ["x=<a>{", "x=<a<", "if(<a>{", "if(<a<"]) {
-  test(`.tsx: \`${unclosed}\` 30,000 times is read in linear time (HEY-257, HEY-269)`, () => {
+for (const unclosed of ["x=<a>{", "x=<a<", "if(<a>{", "if(<a<", "if(<a>{)", "if(<a<)"]) {
+  test(`.tsx: \`${unclosed}\` 30,000 times is read in linear time (HEY-257, HEY-269, HEY-307)`, () => {
     const code = `${unclosed.repeat(30_000)}\n`;
     const comment = "// end";
     assert.equal(blankedInTime(`${code}${comment}`, true, 2000), `${code}${withSpaces(comment)}`);
@@ -77,6 +78,24 @@ for (const unclosed of ["x=<a>{", "x=<a<", "if(<a>{", "if(<a<"]) {
 test(".tsx: `x=<a>{` 30,000 times closed by `}</b>` 30,000 times is read in linear time (HEY-270)", () => {
   const text = (comment: string, last: string): string => `${"x=<a>{".repeat(30_000)}${comment}${"}</b>".repeat(30_000)}\n${last}`;
   assert.equal(blankedInTime(text("/* c */", "// end"), true, 2000), text(withSpaces("/* c */"), withSpaces("// end")));
+});
+
+test(".tsx: `if(<a>{)` with a comment after each `)`, 30,000 times, is read in linear time (HEY-307)", () => {
+  const text = (comment: string): string => `if(<a>{) ${comment}\n`.repeat(30_000);
+  assert.equal(blankedInTime(text("/* c */"), true, 2000), text(withSpaces("/* c */")));
+});
+
+test(".tsx: 30,000 `(` closed one after another under unclosed elements are read in linear time (HEY-307)", () => {
+  const code = `x=<a<${"(<".repeat(30_000)}${")".repeat(30_000)}\n`;
+  const comment = "// end";
+  assert.equal(blankedInTime(`${code}${comment}`, true, 2000), `${code}${withSpaces(comment)}`);
+});
+
+test(".tsx: 4,000,000 `)` that close no `(`, under braces that stay open, are read in a 256 MB heap (HEY-307)", () => {
+  const scanner = JSON.stringify(new URL("./blank-comments.ts", import.meta.url).href);
+  const script = `const { blankComments } = await import(${scanner}); blankComments("x=<a>{" + ")".repeat(4_000_000), { jsx: true });`;
+  const run = spawnSync(process.execPath, ["--max-old-space-size=256", "--experimental-strip-types", "--input-type=module", "--eval", script], { encoding: "utf8" });
+  assert.equal(run.status, 0, run.stderr);
 });
 
 test(".tsx: 17,000,000 short braces in one element are read without throwing, as none is remembered (HEY-270)", () => {
@@ -95,6 +114,10 @@ const READ_AGAIN = [
   ["braces that ran out inside a control statement's head may close outside it", "x = <A>{ if ( } y = <B< ) />/ ` b> don't </B>; /* c */"],
   ["braces that ran out by skipping others that depend on the open ( may close inside a head", "x = <A>{ if (<a>{<b>{ ) /\"/ } } } don't </A>; /* c */"],
   ["braces that leave a ( open are read again", `x = <A>{ <a>{ if ( ${LONG}}</b> ) /"/ }</A>; /* c */`],
+  ["a ) that decides nothing may be followed by one that closes a head", "x = <A>{ if ((<a>{ ) ) /\"/ } } don't </A>; /* c */"],
+  ["an inner ( that decided nothing may be inside one that closes a head", "x = <A>{ if (<a<(>{ ) )/\"/ } } don't </A>; /* c */"],
+  ["a ) before a ! may close a head, where the ! is no non-null assertion", "x = <A>{ if (<a>{ )!/\"/ } } don't </A>; /* c */"],
+  ["a ) before a < may close a head, where the < opens an element", "x = <A>{ if (<a>{ ) <b>\"</b> } } don't </A>; /* c */"],
   ["a comment in braces that are skipped is still blanked", `x = <A>{ <a>{ /* c */ ${LONG}}</b> }</A>;`],
 ];
 
