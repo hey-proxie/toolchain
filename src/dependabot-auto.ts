@@ -109,12 +109,15 @@ const CI_RUN_ENV = {
 const prEnv = (id: string): Record<string, string> => ({ REPOSITORY: "${{ github.repository }}", PR_NUMBER: `\${{ steps.${id}.outputs.pr }}` });
 const PR_ENV = prEnv("metadata");
 
+/** Where each job runs, and its limit: about three times the usual 13 seconds, but never under 5 minutes. Without one GitHub lets a job run for 6 hours. */
+const RUNNER = ["    runs-on: ubuntu-latest", "    timeout-minutes: 5"];
+
 function approveJob(): string[] {
   return [
     "  approve:",
     "    if: >-",
     ...dependabotBranchRun("completed", "==").map((line) => `      ${line}`),
-    "    runs-on: ubuntu-latest",
+    ...RUNNER,
     "    permissions:",
     "      contents: read",
     "      pull-requests: read",
@@ -142,7 +145,7 @@ function withdrawJob(): string[] {
     "  withdraw:",
     "    if: >-",
     ...dependabotBranchRun("requested", "!=").map((line) => `      ${line}`),
-    "    runs-on: ubuntu-latest",
+    ...RUNNER,
     "    permissions:",
     "      pull-requests: read",
     "      id-token: write",
@@ -171,7 +174,7 @@ function redJob(): string[] {
     "  red:",
     "    if: >-",
     ...RED_CONDITION.map((line) => `      ${line}`),
-    "    runs-on: ubuntu-latest",
+    ...RUNNER,
     "    permissions:",
     "      actions: read",
     "      pull-requests: read",
