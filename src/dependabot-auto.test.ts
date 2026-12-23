@@ -320,9 +320,9 @@ function failedRun({ event = "pull_request", branch = "dependabot/npm_and_yarn/n
 }
 
 const DEPENDABOTS_PULL = { user: { login: "dependabot[bot]" }, state: "open", base: { ref: "main" }, head: { sha: HEAD, repo: { full_name: REPO } } };
-type Failure = { jobs?: { id: number; name: string }[]; logs?: Record<number, string>; comments?: unknown[]; pull?: unknown };
+type Failure = { jobs?: { id: number; name: string; conclusion?: string }[]; logs?: Record<number, string>; comments?: unknown[]; pull?: unknown };
 function redRoutes({ jobs = [{ id: 11, name: "checks" }], logs = {}, comments = [], pull = DEPENDABOTS_PULL }: Failure = {}): Route[] {
-  const failed = jobs.map(({ id, name }) => ({ id, name, conclusion: "failure", html_url: `https://github.com/${REPO}/actions/runs/${RUN_ID}/job/${id}` }));
+  const failed = jobs.map(({ id, name, conclusion = "failure" }) => ({ id, name, conclusion, html_url: `https://github.com/${REPO}/actions/runs/${RUN_ID}/job/${id}` }));
   return [
     { match: new RegExp(`^api repos\\/${REPO}\\/pulls\\/5$`), stdout: json(pull) },
     { match: new RegExp(`^api --paginate repos\\/${REPO}\\/issues\\/5\\/comments$`), stdout: json(comments) },
@@ -434,6 +434,34 @@ test("a merge-queue entry that fails is commented on the pull request its branch
   assert.deepEqual(reruns(run), [], "the queue ejected the entry; there is no run to rerun into it");
   assert.equal(comments(run).length, 1);
   assert.ok(bodyOf(run).startsWith(`<!-- dependabot-auto:red ${"d".repeat(40)} ${RUN_ID}/1 -->`));
+});
+
+const CUT_AT_LIMIT: Failure = { jobs: [{ id: 11, name: "checks", conclusion: "cancelled" }, { id: 13, name: "gate" }], logs: { 11: `${ts} ##[error]The operation was canceled.` } };
+
+test("a run whose job was cut at its time limit ends cancelled with a failed gate, and is commented with the job that was cut (HEY-278)", () => {
+  const run = red({ conclusion: "cancelled" }, CUT_AT_LIMIT);
+  assert.equal(run.code, 0, run.stderr);
+  assert.deepEqual(reruns(run), []);
+  assert.equal(comments(run).length, 1);
+  assert.match(bodyOf(run), /A job was cancelled before it ended, as one that reaches its time limit is\./);
+  assert.match(bodyOf(run), /### `checks`[^]*The operation was canceled\./);
+  assert.doesNotMatch(bodyOf(run), /### `gate`|This is a real failure/);
+});
+
+test("a run a newer one superseded has its gate cancelled too, and is left alone, even when a job had failed before (HEY-278)", () => {
+  for (const conclusion of ["cancelled", "failure"]) {
+    const run = red({ conclusion: "cancelled" }, { jobs: [{ id: 11, name: "checks", conclusion }, { id: 13, name: "gate", conclusion: "cancelled" }] });
+    assert.equal(run.code, 0, run.stderr);
+    assert.deepEqual([...comments(run), ...reruns(run)], []);
+    assert.deepEqual(run.minted, []);
+    assert.match(run.stdout, /ended cancelled with no failed job to read/);
+  }
+});
+
+test("a job cancelled beside a failed one, in a run that failed, is not named: the failed one is", () => {
+  const body = bodyOf(red({}, { jobs: [{ id: 11, name: "checks" }, { id: 12, name: "release-dry-run", conclusion: "cancelled" }] }));
+  assert.match(body, /### `checks`/);
+  assert.doesNotMatch(body, /release-dry-run/);
 });
 
 test("a requested ci run never starts approve or red, only withdraw (A11-534, Decisions (Chairman, 2026-12-05))", () => {

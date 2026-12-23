@@ -12,7 +12,7 @@
  *             which arms it. It merges when `gate` is green.
  *   withdraw  `workflow_run` of `ci` requested, for a Dependabot branch's pull request run started by anyone else: someone pushed to the
  *             branch, and `main` keeps stale approvals, so the approval this workflow gave is dismissed.
- *   red       `workflow_run` of `ci`, failed, for a Dependabot pull request: an infrastructure failure on attempt 1 is rerun once, anything else
+ *   red       `workflow_run` of `ci`, failed or cut by a job's time limit, for a Dependabot pull request: an infrastructure failure on attempt 1 is rerun once, anything else
  *             is commented with the failing jobs' error lines.
  *
  * EVERY JOB RUNS ON `workflow_run`, NEVER `pull_request_target` (A11-534). Since 2026-12-04 GitHub refuses to start `pull_request_target` on a
@@ -109,15 +109,15 @@ const CI_RUN_ENV = {
 const prEnv = (id: string): Record<string, string> => ({ REPOSITORY: "${{ github.repository }}", PR_NUMBER: `\${{ steps.${id}.outputs.pr }}` });
 const PR_ENV = prEnv("metadata");
 
-/** Where each job runs, and its limit: about three times the usual 13 seconds, but never under 5 minutes. Without one GitHub lets a job run for 6 hours. */
-const RUNNER = ["    runs-on: ubuntu-latest", "    timeout-minutes: 5"];
+/** Each job takes seconds, and 5 minutes leaves room for a slow runner. With no limit, GitHub lets a job run for 6 hours. */
+const RUNNER_AND_LIMIT = ["    runs-on: ubuntu-latest", "    timeout-minutes: 5"];
 
 function approveJob(): string[] {
   return [
     "  approve:",
     "    if: >-",
     ...dependabotBranchRun("completed", "==").map((line) => `      ${line}`),
-    ...RUNNER,
+    ...RUNNER_AND_LIMIT,
     "    permissions:",
     "      contents: read",
     "      pull-requests: read",
@@ -145,7 +145,7 @@ function withdrawJob(): string[] {
     "  withdraw:",
     "    if: >-",
     ...dependabotBranchRun("requested", "!=").map((line) => `      ${line}`),
-    ...RUNNER,
+    ...RUNNER_AND_LIMIT,
     "    permissions:",
     "      pull-requests: read",
     "      id-token: write",
@@ -158,9 +158,13 @@ function withdrawJob(): string[] {
   ];
 }
 
-/** The failed `ci` run is for a Dependabot branch's pull request run, or for a merge-queue entry (whose script finds the pull request and its author). */
+/**
+ * The failed `ci` run is for a Dependabot branch's pull request run, or for a merge-queue entry (whose script finds the pull request and its author).
+ * A run with a job that reached its time limit is `cancelled`, as a superseded one is; the script tells them apart.
+ */
 const RED_CONDITION = [
-  "github.event_name == 'workflow_run' && github.event.action == 'completed' && github.event.workflow_run.conclusion == 'failure'",
+  "github.event_name == 'workflow_run' && github.event.action == 'completed'",
+  "&& (github.event.workflow_run.conclusion == 'failure' || github.event.workflow_run.conclusion == 'cancelled')",
   "&& github.event.workflow_run.head_repository.full_name == github.repository",
   "&& ((github.event.workflow_run.event == 'pull_request' && startsWith(github.event.workflow_run.head_branch, 'dependabot/'))",
   "|| github.event.workflow_run.event == 'merge_group')",
@@ -174,14 +178,14 @@ function redJob(): string[] {
     "  red:",
     "    if: >-",
     ...RED_CONDITION.map((line) => `      ${line}`),
-    ...RUNNER,
+    ...RUNNER_AND_LIMIT,
     "    permissions:",
     "      actions: read",
     "      pull-requests: read",
     "      id-token: write",
     "    steps:",
     ...runStep("Read the failed run: which jobs failed, and whether it reads as infrastructure", RED_READ_SCRIPT, {
-      ...run, GH_TOKEN: "${{ github.token }}", RUN_EVENT: "${{ github.event.workflow_run.event }}",
+      ...run, GH_TOKEN: "${{ github.token }}", RUN_EVENT: "${{ github.event.workflow_run.event }}", RUN_CONCLUSION: "${{ github.event.workflow_run.conclusion }}",
       RUN_URL: "${{ github.event.workflow_run.html_url }}", HEAD_SHA: "${{ github.event.workflow_run.head_sha }}",
       HEAD_BRANCH: "${{ github.event.workflow_run.head_branch }}", PR_FROM_EVENT: "${{ github.event.workflow_run.pull_requests[0].number }}",
     }, { id: "read" }),
