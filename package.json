@@ -1,6 +1,6 @@
 {
   "name": "@hey-proxie/toolchain",
-  "version": "0.1.0",
+  "version": "0.20.0",
   "description": "A ready-made test, build and release toolchain for TypeScript repositories: rstest config, Rslib presets, a TS base, per-merge releases, auto-arm, generated Dependabot config and ratchets.",
   "license": "Apache-2.0",
   "type": "module",
