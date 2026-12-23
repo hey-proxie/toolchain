@@ -66,8 +66,8 @@ test(".tsx: an element that fails with a ( left open in its braces does not hide
   assert.equal(blankedInTime(text, true), `x = <A>{ if ( } ;<B>{ y ) / a ${withSpaces("/* c */")} }</B></A>`);
 });
 
-for (const unclosed of ["x=<a>{", "x=<a<", "if(<a>{", "if(<a<"]) {
-  test(`.tsx: \`${unclosed}\` 30,000 times is read in linear time (HEY-257, HEY-269)`, () => {
+for (const unclosed of ["x=<a>{", "x=<a<", "if(<a>{", "if(<a<", "if(<a>{)", "if(<a<)"]) {
+  test(`.tsx: \`${unclosed}\` 30,000 times is read in linear time (HEY-257, HEY-269, HEY-307)`, () => {
     const code = `${unclosed.repeat(30_000)}\n`;
     const comment = "// end";
     assert.equal(blankedInTime(`${code}${comment}`, true, 2000), `${code}${withSpaces(comment)}`);
@@ -77,6 +77,12 @@ for (const unclosed of ["x=<a>{", "x=<a<", "if(<a>{", "if(<a<"]) {
 test(".tsx: `x=<a>{` 30,000 times closed by `}</b>` 30,000 times is read in linear time (HEY-270)", () => {
   const text = (comment: string, last: string): string => `${"x=<a>{".repeat(30_000)}${comment}${"}</b>".repeat(30_000)}\n${last}`;
   assert.equal(blankedInTime(text("/* c */", "// end"), true, 2000), text(withSpaces("/* c */"), withSpaces("// end")));
+});
+
+test(".tsx: 30,000 `(` closed one after another under unclosed elements are read in linear time (HEY-307)", () => {
+  const code = `x=<a<${"(<".repeat(30_000)}${")".repeat(30_000)}\n`;
+  const comment = "// end";
+  assert.equal(blankedInTime(`${code}${comment}`, true, 2000), `${code}${withSpaces(comment)}`);
 });
 
 test(".tsx: 17,000,000 short braces in one element are read without throwing, as none is remembered (HEY-270)", () => {
@@ -95,6 +101,7 @@ const READ_AGAIN = [
   ["braces that ran out inside a control statement's head may close outside it", "x = <A>{ if ( } y = <B< ) />/ ` b> don't </B>; /* c */"],
   ["braces that ran out by skipping others that depend on the open ( may close inside a head", "x = <A>{ if (<a>{<b>{ ) /\"/ } } } don't </A>; /* c */"],
   ["braces that leave a ( open are read again", `x = <A>{ <a>{ if ( ${LONG}}</b> ) /"/ }</A>; /* c */`],
+  ["a ) that decides nothing may be followed by one that closes a head", "x = <A>{ if ((<a>{ ) ) /\"/ } } don't </A>; /* c */"],
   ["a comment in braces that are skipped is still blanked", `x = <A>{ <a>{ /* c */ ${LONG}}</b> }</A>;`],
 ];
 
