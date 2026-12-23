@@ -82,10 +82,12 @@ type Comments = (Comment | Comments)[];
 type Closed = Readonly<{ end: number; comments: Comments }>;
 /**
  * The `(` still open, the innermost first, ending in a base that stands for none (`outer` is null). `opensHead` says it opens the head of a control statement, `inHead` that it or one around it does.
- * `closed` says a `)` has since closed it, or, on a base, met no `(`. `decided` says that `)` may decide the token after it: a reading that began under it then depends on what was open around it.
- * Where it decided nothing, `dependsOn` goes on to `outer`, the `(` around it, or, on a base, the base that took its place: what is closed later is still reached from it.
+ * `closed` says a `)` has since closed it, and `closing.decided` that this `)` may decide the token after it: a reading that began under it then depends on what was open around it. Where it
+ * decided nothing, `dependsOn` goes on to `outer`. A base that a `)` meets gives way to a fresh one, and they share `closing` until such a `)` decides: what is closed later is still seen from
+ * each of them, and none holds another in memory.
  */
-type Parentheses = { readonly opensHead: boolean; readonly inHead: boolean; outer: Parentheses | null; closed: boolean; decided: boolean };
+type Parentheses = { readonly opensHead: boolean; readonly inHead: boolean; outer: Parentheses | null; closed: boolean; readonly closing: Closing };
+type Closing = { decided: boolean };
 /** A `{` or `<` that may be recorded in `runsOut`, or a `{` in `closes`: its index, and the innermost `(` open where it was read. */
 type Opener = Readonly<{ at: number; around: Parentheses }>;
 /** Where the next token starts, and the last token that was not space or a comment. */
@@ -334,17 +336,17 @@ function recordRunsOut(scan: Scan, { at, around }: Opener): void {
  */
 function dependsOn(around: Parentheses): boolean {
   let last = around;
-  while (last.closed && !last.decided && last.outer !== null) last = last.outer;
+  while (last.closed && !last.closing.decided && last.outer !== null) last = last.outer;
   for (let passed = around; passed !== last;) {
     const next = passed.outer as Parentheses;
     passed.outer = last;
     passed = next;
   }
-  return last.decided;
+  return last.closing.decided;
 }
 
-function noParentheses(): Parentheses {
-  return { opensHead: false, inHead: false, outer: null, closed: false, decided: false };
+function noParentheses(closing: Closing = { decided: false }): Parentheses {
+  return { opensHead: false, inHead: false, outer: null, closed: false, closing };
 }
 
 /** The step over the token of `scan` that starts where `frame` ended, given the token before it (`frame.previous`). A template, or an element, is pushed as a frame. */
@@ -378,13 +380,12 @@ function readParenthesis(scan: Scan, at: number, previous: string): Step {
   if (scan.text[at] === ")") {
     const closed = scan.openParentheses;
     closed.closed = true;
-    closed.decided = mayDecideNextToken(scan, at + 1);
-    closed.outer ??= noParentheses();
-    scan.openParentheses = closed.outer;
+    closed.closing.decided = mayDecideNextToken(scan, at + 1);
+    scan.openParentheses = closed.outer ?? noParentheses(closed.closing.decided ? undefined : closed.closing);
     return { end: at + 1, previous: closed.opensHead ? STATEMENT_START : ")" };
   }
   const opensHead = KEYWORDS_WITH_A_HEAD.has(previous);
-  scan.openParentheses = { opensHead, inHead: opensHead || scan.openParentheses.inHead, outer: scan.openParentheses, closed: false, decided: false };
+  scan.openParentheses = { opensHead, inHead: opensHead || scan.openParentheses.inHead, outer: scan.openParentheses, closed: false, closing: { decided: false } };
   return { end: at + 1, previous: "(" };
 }
 
