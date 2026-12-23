@@ -363,7 +363,7 @@ function keptCopy(scan: Scan, open: OpenParentheses, count: number): OpenParenth
     entries.push([entry, taken]);
     left -= taken;
   }
-  return entries.reduceRight<OpenParentheses>((onto, [group, taken]) => (group.kind === "one" ? pushed(onto, group.opensHead) : placed(group.top, taken, onto)), NO_PARENTHESIS);
+  return entries.reduceRight<OpenParentheses>((onto, [kept, taken]) => (kept.kind === "one" ? pushed(onto, kept.opensHead) : placed(kept.top, taken, onto)), NO_PARENTHESIS);
 }
 
 /** `open` with one more `(` inside it, which `opensHead` says opens the head of a control statement. */
