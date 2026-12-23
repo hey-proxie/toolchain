@@ -143,7 +143,6 @@ const READ_AGAIN = [
   ["a head stays open beneath the ( that skipped braces left open", `x = <A>{ if ( <c>{ ( ${LONG}}</d> <a>{<b>{ ) ) /"/ } } } don't </A>; /* c */`],
   ["a ( closed by a template in braces stays closed for the braces around it", `x = <A>{ if ((<a>{ \`\${ ) }\` ${LONG}}</b> ) /"/ }</A>; /* c */`],
   ["a ) in a template that decides the next token keeps the braces around it from being remembered", `x = <A>{ if (<a>{ \`\${ ) /"/ /* c */ }\` }</b>\n${LONG}}\` }</b> }</A>;`],
-  ["braces that skipped others are still remembered with what those left open", `x = <A>{ if (<a>{(${LONG}}}</z> )/"/  </A>; /* c */`],
   ["a comment in braces that are skipped is still blanked", `x = <A>{ <a>{ /* c */ ${LONG}}</b> }</A>;`],
 ];
 
@@ -152,3 +151,8 @@ for (const [why, text] of READ_AGAIN) {
     assert.equal(blankedInTime(text, true), text.replace("/* c */", withSpaces("/* c */")));
   });
 }
+
+test(".tsx: braces that skipped others are remembered with what those left open, so a string there still hides what reads like a comment (HEY-309)", () => {
+  const text = `x = <A>{ if (<a>{(${LONG}}}</z> )/"/  </A>; /* c */`;
+  assert.equal(blankedInTime(text, true), text);
+});
