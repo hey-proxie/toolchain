@@ -29,6 +29,8 @@ const STATEMENT_START = ";";
 const BRACE_DEPTH_CHANGE: Readonly<Record<string, number>> = { "{": 1, "}": -1 };
 /** Braces no longer than this are read again, not remembered in `closes`: that costs a constant, where an entry for each would cost a large file its memory. */
 const LONGEST_BRACES_READ_AGAIN = 64;
+/** No depth, and no head: more than either can be, as no string is this long. It is a small integer, which V8 keeps in an object without allocating, as it does not keep Infinity. */
+const NOWHERE = 2 ** 29;
 
 const endOfWord = readerOf(/[#$\p{ID_Continue}\u200c\u200d]+/uy);
 const endOfLine = readerOf(/[^\n\r\u2028\u2029]*/y);
@@ -49,7 +51,7 @@ const endOfTemplateText = readerOf(/[^`\\$]*(?:(?:\\[\s\S]|\$(?!\{))[^`\\$]*)*/y
 const endOfRegexLiteral = readerOf(/\/(?:\\.|\[(?:\\.|[^\]\\\n\r])*\]|[^\\/[\n\r])+\/[a-z]*/y);
 
 /**
- * `openParentheses` holds each `(` still open. `notElements` holds each `<` found to start no JSX element: every `<` of an
+ * `parentheses` holds each `(` still open. `notElements` holds each `<` found to start no JSX element: every `<` of an
  * element attempt that failed while its element was still open goes in, so each `<` is tried at most once as the start of an element that fails (A11-690). `noCloserFrom` is the index
  * from which a search for a block comment's closer found none, so a later `/*` does not search to the end of the text again.
  *
@@ -60,36 +62,46 @@ const endOfRegexLiteral = readerOf(/\/(?:\\.|\[(?:\\.|[^\]\\\n\r])*\]|[^\\/[\n\r
  * (HEY-269): no `(` that was open where it began was closed with a `)` that may decide the next token (HEY-307), and it skipped nothing that may have. An independent one is skipped anywhere;
  * a dependent one is recorded and skipped only where no head is open. `skippedDependent` says the element being read has skipped a dependent one, so nothing recorded from then on in it is independent.
  *
- * `closes` holds what `runsOut` cannot: for a `{`, not soon closed, whose JSX frame of code read its `}` and left the same `(` open as it found, the index after that `}` and the comments between (HEY-270).
- * What is around such braces does not change their reading, nor does their reading change it, so a later one goes straight there. Elements closed by the wrong name, nested in braces, would
- * otherwise be read once for each level.
+ * `closes` holds what `runsOut` cannot: for a `{`, not soon closed, whose JSX frame of code read its `}`, the index after that `}`, the comments between (HEY-270) and what reading them did
+ * to the parentheses around them: how many of those `(` it closed, and which of its own it left open (HEY-309). A later reading of that `{` does the same and goes straight there. Braces
+ * that closed a `(` from around them with a `)` that may decide the next token are not held: reading them depends on whether that `(` opens a head. Elements closed by the wrong name,
+ * nested in braces, would otherwise be read once for each level. Held braces keep their own copy of what they left open, so that no `(` around them stays in memory, and all the copies together
+ * have no more entries than the text has characters (`entriesLeft`): where each level reads the same `(` again, a copy for each would grow with the square of the text.
  */
 type Scan = {
   readonly text: string;
   readonly comments: Comments;
-  openParentheses: Parentheses;
+  parentheses: Parentheses;
   openElements: number;
   readonly notElements: Set<number>;
   readonly runsOut: Map<number, boolean>;
   readonly closes: Map<number, Closed>;
+  entriesLeft: number;
   skippedDependent: boolean;
   noCloserFrom: number;
 };
 type Comment = [start: number, end: number];
 /** The comments found, in the order of the text. Those of braces that are remembered are one entry, so that no level of nesting copies them again. */
 type Comments = (Comment | Comments)[];
-/** Braces that closed: the index after their `}`, and the comments between. */
-type Closed = Readonly<{ end: number; comments: Comments }>;
+/** Braces that closed: the index after their `}`, the comments between, how many `(` from around them they closed, and the `(` that they left open. */
+type Closed = Readonly<{ end: number; comments: Comments; closed: number; opened: OpenParentheses }>;
 /**
- * The `(` still open, the innermost first, ending in a base that stands for none (`outer` is null). `opensHead` says it opens the head of a control statement, `inHead` that it or one around it does.
- * `closed` says a `)` has since closed it, and `closing.decided` that this `)` may decide the token after it: a reading that began under it then depends on what was open around it. Where it
- * decided nothing, `dependsOn` goes on to `outer`. A base that a `)` meets gives way to a fresh one, and they share `closing` until such a `)` decides: what is closed later is still seen from
- * each of them, and none holds another in memory.
+ * The parentheses of one element, or of the whole text outside any: the `(` still open and how many more `(` than `)` were read (`depth`, below 0 where a `)` meets no `(`). Since the current
+ * `{` or `<` of an `Opener` began, `lowest` is the lowest `depth` reached, and `lowestDecided` the lowest reached by a `)` that may decide the token after it (HEY-307), else `NOWHERE`.
  */
-type Parentheses = { readonly opensHead: boolean; readonly inHead: boolean; outer: Parentheses | null; closed: boolean; readonly closing: Closing };
-type Closing = { decided: boolean };
-/** A `{` or `<` that may be recorded in `runsOut`, or a `{` in `closes`: its index, and the innermost `(` open where it was read. */
-type Opener = Readonly<{ at: number; around: Parentheses }>;
+type Parentheses = { open: OpenParentheses; depth: number; lowest: number; lowestDecided: number };
+/**
+ * The `(` still open, the innermost first, never changed once made: remembered braces share it. `size` says how many there are, `toHead` how many are inside the innermost one that opens
+ * the head of a control statement (`NOWHERE` or more where none does).
+ */
+type OpenParentheses = NoParenthesis | OneParenthesis | SeveralParentheses;
+type NoParenthesis = Readonly<{ kind: "none"; size: 0; toHead: number }>;
+type OneParenthesis = Readonly<{ kind: "one"; size: number; toHead: number; opensHead: boolean; outer: OpenParentheses }>;
+/** The innermost `count` of `top`, inside them `onto`: the `(` that remembered braces left open are placed in one step, however many they are. */
+type SeveralParentheses = Readonly<{ kind: "several"; size: number; toHead: number; top: OneParenthesis | SeveralParentheses; count: number; onto: OpenParentheses }>;
+const NO_PARENTHESIS: NoParenthesis = { kind: "none", size: 0, toHead: NOWHERE };
+/** A `{` or `<` that may be recorded in `runsOut`, or a `{` in `closes`: its index, whether a head was open there, the depth there, and the marks of the opener around it. */
+type Opener = Readonly<{ at: number; inHead: boolean; depth: number; outerLowest: number; outerLowestDecided: number }>;
 /** Where the next token starts, and the last token that was not space or a comment. */
 type Step = Readonly<{ end: number; previous: string }>;
 /**
@@ -157,7 +169,7 @@ export function blankComments(text: string, { jsx = false }: Readonly<{ jsx?: bo
 }
 
 function scanAndBlank(text: string, { jsx }: { jsx: boolean }): string {
-  const scan: Scan = { text, comments: [], openParentheses: noParentheses(), openElements: 0, notElements: new Set(), runsOut: new Map(), closes: new Map(), skippedDependent: false, noCloserFrom: Infinity };
+  const scan: Scan = { text, comments: [], parentheses: noParentheses(), openElements: 0, notElements: new Set(), runsOut: new Map(), closes: new Map(), entriesLeft: text.length, skippedDependent: false, noCloserFrom: Infinity };
   const stack: Frame[] = [codeFrame({ from: text.startsWith("#!") ? endOfLine(text, 0) : 0, jsx, lowestDepth: -Infinity })];
   while (stack.length > 0) advance(scan, stack, stack[stack.length - 1]);
   return blankRanges(scan);
@@ -244,7 +256,10 @@ function advanceTypes(scan: Scan, stack: Frame[], frame: CodeFrame): void {
   const { text } = scan;
   const at = frame.end;
   if (frame.started && !(frame.open.length > 0 && at < text.length)) {
-    for (const angle of frame.open) recordRunsOut(scan, angle);
+    for (let angle = frame.open.pop(); angle !== undefined; angle = frame.open.pop()) {
+      recordRunsOut(scan, angle);
+      leaveOpener(scan, angle);
+    }
     return returnFrom(scan, stack, at);
   }
   frame.started = true;
@@ -268,6 +283,7 @@ function advanceStatements(scan: Scan, stack: Frame[], frame: CodeFrame): void {
     if (frame.brace !== null) {
       if (unclosed) recordRunsOut(scan, frame.brace);
       else recordCloses(scan, frame, frame.brace);
+      leaveOpener(scan, frame.brace);
     }
     return returnFrom(scan, stack, at);
   }
@@ -297,56 +313,120 @@ function startBraces(scan: Scan, frame: CodeFrame): void {
     frame.depth = frame.lowestDepth - 1;
     return;
   }
-  frame.brace = { at: brace, around: scan.openParentheses };
+  frame.brace = enterOpener(scan, brace);
   frame.commentsMark = scan.comments.length;
   if (skipsFrom(scan, brace)) frame.end = scan.text.length;
 }
 
-/** Records where the braces of `frame`, which opened at `at`, close, unless they are short or reading them left other `(` open than it found `around` them. */
-function recordCloses(scan: Scan, frame: CodeFrame, { at, around }: Opener): void {
-  if (frame.end - at <= LONGEST_BRACES_READ_AGAIN || scan.openParentheses !== around) return;
-  const closed = { end: frame.end, comments: scan.comments.splice(frame.commentsMark) };
-  scan.closes.set(at, closed);
-  takeClosed(scan, closed);
+/**
+ * Records where the braces of `frame`, which began at `opener`, close, and what they did to the parentheses, unless they are short, a `)` that closed a `(` around them may decide the
+ * next token, or what they left open is more than `scan` may still keep.
+ */
+function recordCloses(scan: Scan, frame: CodeFrame, { at, depth }: Opener): void {
+  const { parentheses } = scan;
+  if (frame.end - at <= LONGEST_BRACES_READ_AGAIN || parentheses.lowestDecided !== NOWHERE) return;
+  const opened = keptCopy(scan, parentheses.open, parentheses.depth - parentheses.lowest);
+  if (opened === null) return;
+  const comments = scan.comments.splice(frame.commentsMark);
+  scan.closes.set(at, { end: frame.end, comments, closed: depth - parentheses.lowest, opened });
+  addComments(scan, comments);
 }
 
-/** Adds the comments of braces that closed to those `scan` found, and returns the index after their `}`. */
-function takeClosed(scan: Scan, { end, comments }: Closed): number {
-  if (comments.length > 0) scan.comments.push(comments);
+/** Does to `scan` what reading the braces did, and returns the index after their `}`. */
+function takeClosed(scan: Scan, { end, comments, closed, opened }: Closed): number {
+  addComments(scan, comments);
+  const { parentheses } = scan;
+  for (let left = closed; left > 0 && parentheses.open.kind !== "none"; left--) parentheses.open = innermost(parentheses.open).outer;
+  lowerDepth(parentheses, closed);
+  parentheses.open = placed(opened, opened.size, parentheses.open);
+  parentheses.depth += opened.size;
   return end;
+}
+
+/** Adds the comments of remembered braces to those `scan` found, as one entry. */
+function addComments(scan: Scan, comments: Comments): void {
+  if (comments.length > 0) scan.comments.push(comments);
+}
+
+/**
+ * A copy of the innermost `count` of `open` that holds none of those around them, or null where it would take more entries than `scan` may still keep. A placed group is one entry,
+ * however many `(` it has.
+ */
+function keptCopy(scan: Scan, open: OpenParentheses, count: number): OpenParentheses | null {
+  const entries: [entry: OneParenthesis | SeveralParentheses, taken: number][] = [];
+  let entry = open;
+  for (let left = count; left > 0 && entry.kind !== "none"; entry = entry.kind === "one" ? entry.outer : entry.onto) {
+    // An entry that was walked over counts even where no copy is made, so that all the walks together stay linear too.
+    if (scan.entriesLeft === 0) return null;
+    scan.entriesLeft -= 1;
+    const taken = entry.kind === "one" ? 1 : Math.min(entry.count, left);
+    entries.push([entry, taken]);
+    left -= taken;
+  }
+  return entries.reduceRight<OpenParentheses>((onto, [kept, taken]) => (kept.kind === "one" ? pushed(onto, kept.opensHead) : placed(kept.top, taken, onto)), NO_PARENTHESIS);
+}
+
+/** `open` with one more `(` inside it, which `opensHead` says opens the head of a control statement. */
+function pushed(open: OpenParentheses, opensHead: boolean): OneParenthesis {
+  return { kind: "one", size: open.size + 1, toHead: opensHead ? 0 : open.toHead + 1, opensHead, outer: open };
+}
+
+/** The innermost `count` of `top`, open inside `onto`. */
+function placed(top: OpenParentheses, count: number, onto: OpenParentheses): OpenParentheses {
+  if (count === 0 || top.kind === "none") return onto;
+  if (count === top.size && onto.kind === "none") return top;
+  return { kind: "several", size: count + onto.size, toHead: top.toHead < count ? top.toHead : count + onto.toHead, top, count, onto };
+}
+
+/** The innermost `(` of `open`, and those around it. It unfolds placed groups in a loop, as they may be nested 30,000 deep. */
+function innermost(open: OneParenthesis | SeveralParentheses): Pick<OneParenthesis, "opensHead" | "outer"> {
+  let group = open;
+  while (group.kind === "several") {
+    const { top, count, onto }: SeveralParentheses = group;
+    if (top.kind === "one") return { opensHead: top.opensHead, outer: placed(top.outer, count - 1, onto) };
+    group = placed(top.top, Math.min(top.count, count), placed(top.onto, Math.max(count - top.count, 0), onto)) as OneParenthesis | SeveralParentheses;
+  }
+  return group;
 }
 
 /** Whether reading from the `{` or `<` at `at` in `scan` is left out: it is known to run out here, and an element is open that therefore fails. A skip of a dependent reading is noted. */
 function skipsFrom(scan: Scan, at: number): boolean {
   const independent = scan.runsOut.get(at);
-  if (scan.openElements === 0 || independent === undefined || (!independent && scan.openParentheses.inHead)) return false;
+  if (scan.openElements === 0 || independent === undefined || (!independent && inHead(scan.parentheses))) return false;
   if (!independent) scan.skippedDependent = true;
   return true;
 }
 
 /** Records that reading from `opener` reached the end of the text: as independent where it can be, else as dependent where no head was open. An independent record stays one. */
-function recordRunsOut(scan: Scan, { at, around }: Opener): void {
-  if (!dependsOn(around) && !scan.skippedDependent) scan.runsOut.set(at, true);
-  else if (!around.inHead && !scan.runsOut.has(at)) scan.runsOut.set(at, false);
+function recordRunsOut(scan: Scan, { at, inHead: openedInHead }: Opener): void {
+  if (scan.parentheses.lowestDecided === NOWHERE && !scan.skippedDependent) scan.runsOut.set(at, true);
+  else if (!openedInHead && !scan.runsOut.has(at)) scan.runsOut.set(at, false);
 }
 
-/**
- * Whether a reading that began under `around` closed a `(` from around it with a `)` that may decide the next token. It follows the chain of closed `(` that decided nothing, and
- * shortens it, so that many readings under one another do not each walk it. Only closed `(` are changed, and none of them is the open one again.
- */
-function dependsOn(around: Parentheses): boolean {
-  let last = around;
-  while (last.closed && !last.closing.decided && last.outer !== null) last = last.outer;
-  for (let passed = around; passed !== last;) {
-    const next = passed.outer as Parentheses;
-    passed.outer = last;
-    passed = next;
-  }
-  return last.closing.decided;
+function noParentheses(): Parentheses {
+  return { open: NO_PARENTHESIS, depth: 0, lowest: 0, lowestDecided: NOWHERE };
 }
 
-function noParentheses(closing: Closing = { decided: false }): Parentheses {
-  return { opensHead: false, inHead: false, outer: null, closed: false, closing };
+/** Whether a `(` still open opens the head of a control statement. */
+function inHead({ open }: Parentheses): boolean {
+  return open.toHead < NOWHERE;
+}
+
+/** Starts the marks of the `{` or `<` at `at` in `scan`, keeping those of the opener around it. */
+function enterOpener({ parentheses }: Scan, at: number): Opener {
+  const { depth, lowest: outerLowest, lowestDecided: outerLowestDecided } = parentheses;
+  const opener = { at, inHead: inHead(parentheses), depth, outerLowest, outerLowestDecided };
+  parentheses.lowest = depth;
+  parentheses.lowestDecided = NOWHERE;
+  return opener;
+}
+
+/** Gives the opener around this one its marks back, with what was read in between. */
+function leaveOpener({ parentheses }: Scan, { outerLowest, outerLowestDecided }: Opener): void {
+  // A `(` that was opened inside the outer opener too says nothing about what is around that one.
+  if (parentheses.lowestDecided >= outerLowest) parentheses.lowestDecided = NOWHERE;
+  parentheses.lowestDecided = Math.min(parentheses.lowestDecided, outerLowestDecided);
+  parentheses.lowest = Math.min(parentheses.lowest, outerLowest);
 }
 
 /** The step over the token of `scan` that starts where `frame` ended, given the token before it (`frame.previous`). A template, or an element, is pushed as a frame. */
@@ -377,16 +457,26 @@ function advanceTemplate(scan: Scan, stack: Frame[], frame: TemplateFrame): void
 
 /** The step over the parenthesis at `at` in `scan`, after the token `previous`. */
 function readParenthesis(scan: Scan, at: number, previous: string): Step {
+  const { parentheses } = scan;
+  const { open } = parentheses;
   if (scan.text[at] === ")") {
-    const closed = scan.openParentheses;
-    closed.closed = true;
-    closed.closing.decided = mayDecideNextToken(scan, at + 1);
-    scan.openParentheses = closed.outer ?? noParentheses(closed.closing.decided ? undefined : closed.closing);
-    return { end: at + 1, previous: closed.opensHead ? STATEMENT_START : ")" };
+    const closed = open.kind === "none" ? null : innermost(open);
+    parentheses.open = closed?.outer ?? NO_PARENTHESIS;
+    if (lowerDepth(parentheses, 1) && mayDecideNextToken(scan, at + 1)) parentheses.lowestDecided = parentheses.depth;
+    return { end: at + 1, previous: closed?.opensHead ? STATEMENT_START : ")" };
   }
   const opensHead = KEYWORDS_WITH_A_HEAD.has(previous);
-  scan.openParentheses = { opensHead, inHead: opensHead || scan.openParentheses.inHead, outer: scan.openParentheses, closed: false, closing: { decided: false } };
+  parentheses.open = pushed(open, opensHead);
+  parentheses.depth += 1;
   return { end: at + 1, previous: "(" };
+}
+
+/** Lowers the depth of `parentheses` by `by`, and says whether that is lower than it has been since the current opener began. */
+function lowerDepth(parentheses: Parentheses, by: number): boolean {
+  parentheses.depth -= by;
+  if (parentheses.depth >= parentheses.lowest) return false;
+  parentheses.lowest = parentheses.depth;
+  return true;
 }
 
 /**
@@ -492,9 +582,9 @@ function readAngle(scan: Scan, stack: Frame[], frame: CodeFrame, at: number): vo
 
 /** Pushes the element whose `<` is at `at`, and its first tag. The element reads its own comments and parentheses: if it fails, they are dropped and the caller's are as they were. */
 function pushElement(scan: Scan, stack: Frame[], at: number): void {
-  const { openParentheses: savedParentheses, skippedDependent: savedSkippedDependent } = scan;
+  const { parentheses: savedParentheses, skippedDependent: savedSkippedDependent } = scan;
   stack.push({ kind: "element", at, commentsMark: scan.comments.length, savedParentheses, savedSkippedDependent, open: null, end: at });
-  scan.openParentheses = noParentheses();
+  scan.parentheses = noParentheses();
   scan.skippedDependent = false;
   scan.openElements += 1;
   stack.push({ kind: "tag", at, end: at + 1, previous: "", waitingFor: null });
@@ -525,7 +615,7 @@ function endElement(scan: Scan, stack: Frame[], frame: ElementFrame): void {
 
 /** Gives the caller of `frame`'s element back what was its own before it. An element reads under no `(` of its caller, so what it skipped makes no reading of the caller's dependent. */
 function leaveElement(scan: Scan, frame: ElementFrame): void {
-  scan.openParentheses = frame.savedParentheses;
+  scan.parentheses = frame.savedParentheses;
   scan.skippedDependent = frame.savedSkippedDependent;
   scan.openElements -= 1;
 }
@@ -556,7 +646,7 @@ function advanceTag(scan: Scan, stack: Frame[], frame: TagFrame): void {
 function endTag(scan: Scan, stack: Frame[], frame: TagFrame): void {
   const element = stack[stack.length - 2] as ElementFrame;
   const name = tagName(scan.text, frame.at);
-  if (scan.text[frame.at + 1] !== "/") element.open = frame.previous === "/" ? element.open : { name, outer: element.open, at: frame.at, clean: scan.openParentheses.outer === null };
+  if (scan.text[frame.at + 1] !== "/") element.open = frame.previous === "/" ? element.open : { name, outer: element.open, at: frame.at, clean: scan.parentheses.open.kind === "none" };
   else if (element.open?.name === name) element.open = element.open.outer;
   else return failElement(scan, stack);
   returnFrom(scan, stack, frame.end + 1);
@@ -600,8 +690,11 @@ function readAngleInTag(scan: Scan, stack: Frame[], frame: TagFrame, at: number)
 /** Opens or closes a `<` of `frame`'s type arguments at the character at `at` in `scan`. The `>` of `=>` closes none. */
 function trackAngle(scan: Scan, frame: CodeFrame, at: number): void {
   const { text } = scan;
-  if (text[at] === "<") frame.open.push({ at, around: scan.openParentheses });
-  else if (text[at] === ">" && text[at - 1] !== "=") frame.open.pop();
+  if (text[at] === "<") frame.open.push(enterOpener(scan, at));
+  else if (text[at] === ">" && text[at - 1] !== "=") {
+    const angle = frame.open.pop();
+    if (angle !== undefined) leaveOpener(scan, angle);
+  }
 }
 
 /** A reader of the sticky `pattern`: the index after its match at `at` in `text`, or `at` itself where it does not match there. */
