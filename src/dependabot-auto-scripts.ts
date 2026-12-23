@@ -228,7 +228,12 @@ echo "::notice::dependabot-auto: a commit on #$PR_NUMBER is not Dependabot's: to
 /** A pattern inside a bash single-quoted string. */
 const shq = (pattern: string): string => pattern.replaceAll("'", "'\\''");
 
-/** `red` step 1: read the failed `ci` run, and decide `action=rerun|comment|none`. It writes the comment to a file and reads, never writes, the pull request. */
+/**
+ * `red` step 1: read the failed `ci` run, and decide `action=rerun|comment|none`. It writes the comment to a file and reads, never writes, the pull request.
+ *
+ * A job its `timeout-minutes` cut ends `cancelled`, and so does its run, although `gate` ran and failed (HEY-278). A run a newer one superseded is `cancelled`
+ * too, but its `gate` is cancelled with it: so a cancelled run is handled only when its `gate` failed.
+ */
 export const RED_READ_SCRIPT = String.raw`set -euo pipefail
 none() {
   echo "::notice::dependabot-auto: $1"
@@ -255,10 +260,15 @@ if gh api --paginate "repos/$REPOSITORY/issues/$pr/comments" | jq -s -e --arg ma
 fi
 dir=$(mktemp -d "$RUNNER_TEMP/dependabot-auto-red.XXXXXX")
 gh api --paginate "repos/$REPOSITORY/actions/runs/$RUN_ID/attempts/$ATTEMPT/jobs" \
-  | jq -c '.jobs[] | select(.conclusion == "failure") | {id, name, url: .html_url}' \
-  | jq -s -c 'if length > 1 then map(select(.name != "gate")) else . end | .[]' > "$dir/failed.jsonl"
+  | jq -s -c --arg run "$RUN_CONCLUSION" '
+    map(.jobs[])
+    | if $run != "cancelled" then map(select(.conclusion == "failure"))
+      elif any(.[]; .name == "gate" and .conclusion == "failure") then map(select(.conclusion == "failure" or .conclusion == "cancelled"))
+      else [] end
+    | if length > 1 then map(select(.name != "gate")) else . end
+    | .[] | {id, name, url: .html_url}' > "$dir/failed.jsonl"
 failed=$(wc -l < "$dir/failed.jsonl")
-[ "$failed" -gt 0 ] || none "run $RUN_ID failed with no failed job to read"
+[ "$failed" -gt 0 ] || none "run $RUN_ID ended $RUN_CONCLUSION with no failed job to read"
 ansi='\x1b\[[0-?]*[ -/]*[@-~]'
 stamp='^\d{4}-\d\d-\d\dT[\d:.]+Z\s*'
 clean='split("\n") | map(gsub($ansi; "") | sub($stamp; "") | gsub("^\\s+|\\s+$"; ""))'
@@ -284,7 +294,9 @@ if [ "$all_infra" = yes ] && [ "$ATTEMPT" = 1 ] && [ "$RUN_EVENT" = pull_request
   echo "action=rerun" >> "$GITHUB_OUTPUT"
   exit 0
 fi
-if [ "$all_infra" = yes ]; then cause="The failure reads as infrastructure, but this was attempt $ATTEMPT of a $RUN_EVENT run, so it is not rerun again."; else cause="This is a real failure, not a lost runner or a rate limit. It stays open and unmerged until gate is green."; fi
+if [ "$all_infra" = yes ]; then cause="The failure reads as infrastructure, but this was attempt $ATTEMPT of a $RUN_EVENT run, so it is not rerun again."
+elif [ "$RUN_CONCLUSION" = cancelled ]; then cause="A job was cancelled before it ended, as one that reaches its time limit is. It stays open and unmerged until gate is green."
+else cause="This is a real failure, not a lost runner or a rate limit. It stays open and unmerged until gate is green."; fi
 {
   printf '%s\n' "$marker"
   printf '**gate is red on this Dependabot pull request** ([run %s, attempt %s](%s)). %s\n' "$RUN_ID" "$ATTEMPT" "$RUN_URL" "$cause"

@@ -5,7 +5,7 @@
  * are not run: an Octo STS mint answers with the token `TOKEN-<identity>`, so a test can read which identity made which call. `gh` is a fake that records every call and answers from routes; `jq`, `awk`, `sed` and `bash` are real.
  */
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { parse } from "yaml";
@@ -76,6 +76,13 @@ process.stderr.write("fake gh: no route for: " + line + "\\n");
 process.exit(99);
 `;
 
+/** The host's `jq`, wherever its `PATH` has it: a step's own `PATH` holds system folders only, and `jq` is often installed outside them. */
+function hostJq(): string {
+  const found = (process.env.PATH ?? "").split(delimiter).map((folder) => join(folder, "jq")).find((path) => existsSync(path));
+  if (found === undefined) throw new Error("these tests run the workflow's real jq: install jq and put it on PATH");
+  return found;
+}
+
 type Setup = { dir: string; bin: string; calls: string; routes: string; state: string };
 function setUp(routes: Route[]): Setup {
   const dir = mkdtempSync(join(tmpdir(), "dependabot-auto-"));
@@ -83,6 +90,7 @@ function setUp(routes: Route[]): Setup {
   mkdirSync(bin);
   writeFileSync(join(bin, "gh"), FAKE_GH(process.execPath));
   chmodSync(join(bin, "gh"), 0o755);
+  symlinkSync(hostJq(), join(bin, "jq"));
   const setup = { dir, bin, calls: join(dir, "calls.jsonl"), routes: join(dir, "routes.json"), state: join(dir, "state.json") };
   writeFileSync(setup.calls, "");
   writeFileSync(setup.routes, JSON.stringify(routes.map((route) => ({ ...route, match: route.match.source }))));

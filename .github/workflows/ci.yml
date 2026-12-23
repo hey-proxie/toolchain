@@ -39,6 +39,7 @@ jobs:
 
   checks:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
         with:
@@ -88,6 +89,7 @@ jobs:
   # `plan` step's question, and this job does not ask it).
   release-dry-run:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
     steps:
@@ -136,6 +138,7 @@ jobs:
     needs: [changeset, checks, release-dry-run]
     if: always() && !cancelled()
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - name: Every job ran, and ran clean
         run: |

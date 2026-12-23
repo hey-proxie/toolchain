@@ -178,6 +178,7 @@ jobs:
   version:
     needs: [gate]
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       contents: read
     outputs:
@@ -294,6 +295,7 @@ jobs:
     needs: [version]
     if: inputs.kind == 'npm' && needs.version.outputs.released == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     # THE ONLY CONTROL THAT HOLDS AGAINST A BRANCH: no `if:` in a file can keep a branch from publishing, because the branch author writes the
     # file. This environment's deployment branches are limited to `main` and the npm trusted-publisher entry names it, so a job on another ref
     # is never minted a token that carries that name.
@@ -459,6 +461,7 @@ jobs:
     # `publish` is skipped for the `tag` kind, and a skipped job would skip this one; `!cancelled()` says to run when it succeeded OR was skipped.
     if: ${{ !cancelled() && needs.version.outputs.released == 'true' && (needs.publish.result == 'success' || needs.publish.result == 'skipped') }}
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       # The tags and the Releases are the only writes. No `pull-requests`, no `id-token`, and no caller code runs here.
       contents: write
