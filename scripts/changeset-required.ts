@@ -23,7 +23,7 @@
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
-/** `GET /pulls/{n}/files` stops at 3000 files; a list that long may have been cut, and a pass read off a cut list is a guess. */
+/** `GET /pulls/{n}/files` stops at 3000 files; a list that long may have been cut. A changeset seen in it, or a `no-release:` line, still answers; that nothing releasable changed cannot be read from it. */
 export const FILE_LIST_LIMIT = 3000;
 const SHOWN = 5;
 const TEST_FILE = /\.(test|spec)\.[^/]*$/;
@@ -82,12 +82,13 @@ function listed(names: string[]): string {
  * @returns {{ ok: boolean, reason: string }}
  */
 export function decide({ files, body, releasablePaths }: { files: ChangedFile[]; body: string; releasablePaths: string[]; }): { ok: boolean; reason: string; } {
-  if (files.length >= FILE_LIST_LIMIT) return { ok: false, reason: `the pull request lists ${files.length} files, and the API stops at ${FILE_LIST_LIMIT}, so the list may be cut and this cannot be judged: add a changeset or a \`no-release: <reason>\` line` };
   const releasable = [...new Set(files.flatMap((file) => releasableNamesOf(file, releasablePaths)))];
-  if (releasable.length === 0) return { ok: true, reason: `no non-test file changed under ${releasablePaths.join(" ")}` };
+  const isCut = files.length >= FILE_LIST_LIMIT;
+  if (!isCut && releasable.length === 0) return { ok: true, reason: `no non-test file changed under ${releasablePaths.join(" ")}` };
   if (files.some(addsAChangeset)) return { ok: true, reason: "the pull request adds a changeset" };
   const reason = noReleaseReason(body);
   if (reason) return { ok: true, reason: `the body says no-release: ${reason}` };
+  if (isCut) return { ok: false, reason: `the pull request lists ${files.length} files, and the API stops at ${FILE_LIST_LIMIT}, so the list may be cut and this cannot be judged: add a changeset or a \`no-release: <reason>\` line` };
   return {
     ok: false,
     reason: `${releasable.length} releasable file(s) changed (${listed(releasable)}) and the pull request adds no .changeset/<name>.md and its body has no \`no-release: <reason>\` line. Nothing would release this: add a changeset (\`pnpm exec changeset\`), or a body line \`no-release: <why nothing should ship>\`.`,
