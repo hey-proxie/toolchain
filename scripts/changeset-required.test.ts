@@ -129,6 +129,13 @@ test("a file list GitHub truncated is refused, not read as a pass", () => {
   assert.match(reason, /3000/);
 });
 
+test("a truncated file list that shows a changeset passes, and so does one whose body says no-release", () => {
+  const files = added(...Array.from({ length: 2999 }, (_, i) => `src/${i}.ts`));
+  assert.equal(verdict([...files, ...added(".changeset/large.md")]).ok, true);
+  assert.equal(verdict([...files, ...added("src/last.ts")], { body: "no-release: only the tests' names changed" }).ok, true);
+  assert.equal(verdict([...files, ...added("src/last.ts")]).ok, false, "CONTROL: the same list with neither is refused");
+});
+
 // THE COMMAND LINE, which is what the workflow runs: the file list as JSON lines (what `gh api --jq '.[] | {...}'` prints), the body and the paths in the environment.
 function runCli(files: File[], env: Record<string, string>) {
   const dir = mkdtempSync(join(tmpdir(), "changeset-required-"));
