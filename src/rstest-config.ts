@@ -49,7 +49,8 @@
  * - **AN AGENT SESSION'S REPORT ENDS IN A VERDICT LINE AND CARRIES ONLY WHAT FAILED (#2541).** The markdown report says
  *   `"status": "pass"` over a run that matched nothing, and the direct form of the command never passes through
  *   `assert-glob-not-empty.mjs`, so `verdict-reporter.mjs` is the LAST reporter and prints `VERDICT pass: 154 tests in 11
- *   files`, or `VERDICT REFUSED: 0 tests run`. The failure blocks use the `compact` preset and no candidate files (no
+ *   files`, or `VERDICT REFUSED: 0 tests run`. A run that a signal ended, or with a file that has no result, is
+ *   `VERDICT fail` naming those files, in every session and in CI (HEY-577). The failure blocks use the `compact` preset and no candidate files (no
  *   code frames, no stack, no list of files the trace touched), which is the trim a session's context pays for; `A11Y_RSTEST_FULL_REPORT=1` gives the whole
  *   report back, and the verdict line names that flag. **CI is not trimmed** (`isCi`): an Acceptance and a PR body quote
  *   the CI log as evidence. The `json` record is written either way. A pass is already 44 lines, so it is not touched.
@@ -60,7 +61,7 @@ import { availableParallelism } from "node:os";
 import { existsSync, readdirSync, rmSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import type { RstestConfig } from "@rstest/core";
-import { FULL_REPORT_FLAG, createVerdictReporter } from "./verdict-reporter.ts";
+import { FULL_REPORT_FLAG, createPlannedFiles, createVerdictReporter, type PlannedFiles } from "./verdict-reporter.ts";
 
 type Env = Record<string, string | undefined>;
 type RunIdentity = { root: string; env: Env; now: Date; pid: number };
@@ -135,12 +136,13 @@ function trimsReport(env: Env): boolean {
 
 /**
  * #2199: the reporters of this run, in the order rstest runs them: the console report, then the record, then #2541's
- * verdict line, which has to come last to be the last line. A run started INSIDE an rstest worker -- a test that spawns
+ * verdict line, which has to come last to be the last line. Every run has it: outside an agent's session it speaks only
+ * for a run that stopped short (HEY-577). A run started INSIDE an rstest worker -- a test that spawns
  * rstest to measure it, of which the suite has dozens -- writes no record unless it was told where, because it is not a
  * session's run and each one would push a real record out of the bounded directory: one whole-suite run would evict the
  * previous fifty, red one included, which is the incident. rstest sets `RSTEST_WORKER_ID` in every worker it forks.
  */
-function reportersFor(run: RunIdentity): Reporters {
+function reportersFor(run: RunIdentity, planned: PlannedFiles): Reporters {
   const agent = agentReporterFor(run.env) === "md";
   const trimmed = trimsReport(run.env);
   const console: unknown[] = agent ? [["md", trimmed ? { preset: "compact", candidateFiles: false } : { preset: "normal" }]] : ["default"];
@@ -149,8 +151,9 @@ function reportersFor(run: RunIdentity): Reporters {
   // `A11Y_RSTEST_RECORD_DIR`: that variable is the switch that makes a run inside a worker record, and a test that spawns rstest
   // (the suite has dozens) inherited it and left fourteen records beside the one `verify` meant to read.
   const summary = run.env.A11Y_RSTEST_SUMMARY_FILE && !run.env.RSTEST_WORKER_ID ? [["json", { outputPath: run.env.A11Y_RSTEST_SUMMARY_FILE }]] : [];
-  const verdict = agent ? [createVerdictReporter({ hint: trimmed ? `full report: ${FULL_REPORT_FLAG}=1` : undefined })] : [];
-  return [...console, ...record, ...summary, ...verdict] as Reporters;
+  const verdict = createVerdictReporter({ planned, root: run.root, quietWhenComplete: !agent,
+    hint: trimmed ? `full report: ${FULL_REPORT_FLAG}=1` : undefined });
+  return [...console, ...record, ...summary, verdict] as Reporters;
 }
 
 /**
@@ -207,12 +210,16 @@ function limitFor(option: "testTimeout" | "hookTimeout", value: number): number 
   return value;
 }
 
-/** The one shared rstest config, as a plain object a repository exports. */
+/**
+ * The one shared rstest config, as a plain object a repository exports. A repository with `projects` gives each one this
+ * object's `plugins`, or the verdict names only the unfinished files that had started (HEY-577).
+ */
 export function defineToolchainConfig(
   { root, include, preloads = [], forceRerunTriggers = [], testTimeout = DEFAULT_TEST_TIMEOUT_MS, hookTimeout = DEFAULT_HOOK_TIMEOUT_MS, run = {} }: ToolchainOptions,
 ): RstestConfig {
   const env = run.env ?? process.env;
   const registerHook = siblingPath("register-node-test-alias.mjs");
+  const planned = createPlannedFiles({ include });
   return {
     root,
     include,
@@ -234,7 +241,8 @@ export function defineToolchainConfig(
     testTimeout: limitFor("testTimeout", testTimeout),
     hookTimeout: limitFor("hookTimeout", hookTimeout),
     performance: { buildCache: buildCacheFor(env) },
-    reporters: reportersFor({ root, env, now: run.now ?? new Date(), pid: run.pid ?? process.pid }),
+    plugins: [planned.plugin],
+    reporters: reportersFor({ root, env, now: run.now ?? new Date(), pid: run.pid ?? process.pid }, planned),
     forceRerunTriggers: [...SHARED_RERUN_TRIGGERS, ...forceRerunTriggers],
   };
 }
