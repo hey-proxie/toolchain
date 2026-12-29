@@ -236,18 +236,27 @@ process.exit(await leaseHostSuite({ argv: [process.execPath, ${JSON.stringify(co
     delete env.ATOMAUT_TICKET_HOST;
     delete env.ATOMAUT_RUN_UNIT;
     const ran = await endedUnlessHeld(spawn(process.execPath, ["--import", "tsx", driver], { cwd: ROOT, env, detached: true }));
-    if (ran.held !== null) return context.skip(`the host gives no lease now: ${ran.held}`);
+    if (ran.held !== null) return context.skip(`the host is short of memory: ${ran.held}`);
     assert.equal(ran.status, 7, ran.output);
     assert.match(ran.output, /under \d+:toolchain-suite/);
   }));
 
-/** How `child` ended, with all it said; ended early, with what it said as `held`, when the command says the host has no room for it. */
+/** Whether the command's `output` says it waits because the host is short of memory, the one case the real start is skipped in (the plan, under Tests). */
+const isShortOfMemory = (output: string): boolean => output.includes("waits for memory");
+
+test("only a host short of memory is a reason to skip the real start", () => {
+  assert.equal(isShortOfMemory("budget: board not answering: local estimate; waits for memory: the host has 0.1 GB available; waiting"), true);
+  for (const said of ["budget: waits for CPU: asks for 8 jobs, 1 free; waiting", "budget: waits while the host is under pressure (io); waiting",
+    "budget: board not answering: local estimate (connect ENOENT)"]) assert.equal(isShortOfMemory(said), false, said);
+});
+
+/** How `child` ended, with all it said; ended early, with what it said as `held`, when the command says the host is short of memory. */
 async function endedUnlessHeld(child: ReturnType<typeof spawn>): Promise<{ status: number | null; output: string; held: string | null }> {
   let output = "";
   let held: string | null = null;
   const hear = (chunk: Buffer): void => {
     output += chunk;
-    if (held !== null || !/waits (?:while|for) /.test(output)) return;
+    if (held !== null || !isShortOfMemory(output)) return;
     held = output.trim();
     process.kill(-(child.pid as number), "SIGTERM");
   };
