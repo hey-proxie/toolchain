@@ -62,7 +62,7 @@ function isSuiteRun(argv: readonly string[]): boolean {
 
 const isTestFile = (path: string): boolean => TEST_FILE.test(path) && (statSync(path, { throwIfNoEntry: false })?.isFile() ?? false);
 
-/** The arguments of `atomaut` that run the command of `argv` again as a suite, on half the host's `cores`. */
+/** The arguments of `atomaut` that run the command of `argv` again as a suite, on half the host's `cores`: the host's, since `availableParallelism` says only what a CPU quota leaves the caller. */
 function leaseArguments(argv: readonly string[], cores: number): string[] {
   const jobs = Math.max(1, Math.floor(cores / 2));
   return ["budget", "run", "--name=toolchain-suite", "--suite", `--jobs=${jobs}`, "--", process.execPath, ...process.execArgv, ...argv.slice(1)];
