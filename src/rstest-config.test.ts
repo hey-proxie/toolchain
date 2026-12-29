@@ -22,13 +22,13 @@ function reporterKinds(env: Record<string, string | undefined>, recordDir: strin
   return (config.reporters as unknown[]).map((r) => (Array.isArray(r) ? String(r[0]) : typeof r === "string" ? r : "verdict"));
 }
 
-test("the verdict reporter is LAST for an agent and absent otherwise; a plain run keeps rstest's default and the record", () => {
+test("the verdict reporter is LAST in every run; a plain run keeps rstest's default and the record", () => {
   const dir = mkdtempSync(join(tmpdir(), "toolchain-config-"));
   try {
     assert.deepEqual(reporterKinds(AGENT, dir), ["md", "json", "verdict"]);
     assert.deepEqual(reporterKinds({ ...AGENT, RSTEST_WORKER_ID: "1" }, dir).at(-1), "verdict", "a nested run keeps it");
-    assert.deepEqual(reporterKinds({}, dir), ["default", "json"], "CONTROL: a plain run has none");
-    assert.deepEqual(reporterKinds({ ...AGENT, RSTEST_NO_AGENT: "1" }, dir), ["default", "json"], "RSTEST_NO_AGENT switches the agent report off");
+    assert.deepEqual(reporterKinds({}, dir), ["default", "json", "verdict"], "CONTROL: a plain run has no markdown report");
+    assert.deepEqual(reporterKinds({ ...AGENT, RSTEST_NO_AGENT: "1" }, dir), ["default", "json", "verdict"], "RSTEST_NO_AGENT switches the agent report off");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

@@ -6,7 +6,7 @@ A ready-made test, build and release toolchain for TypeScript repositories. Inst
 
 | You get | From |
 |---|---|
-| The rstest config as a function of what differs per repository, the run record and the `VERDICT pass\|fail\|REFUSED` line | `@hey-proxie/toolchain/rstest-config`, `/verdict-reporter` |
+| The rstest config as a function of what differs per repository, the run record and the `VERDICT pass\|fail\|REFUSED` line, red for a test file with no result | `@hey-proxie/toolchain/rstest-config`, `/verdict-reporter` |
 | A `node:test` shim, so an existing suite runs on rstest unedited | `/node-test-shim`, `/register-node-test-alias` |
 | Rslib presets: one entry per `exports` key, no `dist` emptying, `new URL(..., import.meta.url)` left as written | `/rslib-presets` |
 | A strict NodeNext TypeScript base | `@hey-proxie/toolchain/tsconfig.base.json` |
@@ -145,6 +145,14 @@ Every input has a neutral default; set only what differs.
 | `run` | no | `{ env, now, pid }`, injectable so a test can drive the run record |
 
 Everything else (`forks` and isolated, the CI-only build cache, the local worker cap, the `json` run record, the verdict line) is the same everywhere on purpose.
+
+### The verdict line
+
+An agent's run ends in one line that starts `VERDICT`. A run passed only when it exits 0 and that line says `pass`.
+
+A run that a signal ended (SIGINT, SIGTERM, SIGTSTP), or with a test file that has no result, is `VERDICT fail`, names up to 20 of those files, and never exits 0. CI and a person's terminal print the line only in that case. A run killed outright (SIGKILL) prints no line: take a run with no `VERDICT` line as red.
+
+The files a run is to do are read by a plugin that `defineToolchainConfig` returns in `plugins`. Rstest does not hand a root config's plugins to its inline `projects`, so give each one `plugins: shared.plugins`; without it only the files that had started are named. A project in a config file of its own that calls `defineToolchainConfig` has them already. A run ended under `--onlyFailures` may also name files that option left out. A config that sets its own `plugins` keeps these beside them.
 
 ### `.github/dependabot-extra.json`
 
