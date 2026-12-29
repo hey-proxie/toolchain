@@ -6,7 +6,7 @@
  */
 import { type ChildProcess, spawn } from "node:child_process";
 import { statSync } from "node:fs";
-import { availableParallelism, constants } from "node:os";
+import { constants, cpus } from "node:os";
 
 /** Set for the run started under `budget run`, so a lease that marks nothing cannot start a chain of restarts. */
 export const RESTARTED_ENV = "TOOLCHAIN_SUITE_LEASED";
@@ -34,7 +34,7 @@ export interface SuiteLeaseRequest {
  * needs no lease, it is already under one, or the host has no `atomaut`. A lease that is refused is never gone around: its status is not 0.
  */
 export async function leaseHostSuite(request: SuiteLeaseRequest = {}): Promise<number | null> {
-  const { argv = process.argv, env = process.env, write = toStderr, cores = availableParallelism() } = request;
+  const { argv = process.argv, env = process.env, write = toStderr, cores = cpus().length } = request;
   if (env.CI || isInsideBudgetRun(env) || !isSuiteRun(argv)) return null;
   if (env[RESTARTED_ENV] !== undefined) {
     write("host-suite-lease: `atomaut budget run` marked no lease on the run it started, so this suite does not run\n");

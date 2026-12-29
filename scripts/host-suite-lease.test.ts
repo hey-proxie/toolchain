@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { availableParallelism, tmpdir } from "node:os";
+import { cpus, tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { leaseHostSuite, leasedWorkers } from "./host-suite-lease.ts";
@@ -64,7 +64,7 @@ test("the arguments are a suite's budget run of this very command, and its exit 
   inTemporary(async (directory) => {
     const env = hostEnv({ PATH: standIn(directory, RECORDS) });
     assert.deepEqual(await lease(["run", "-t", "a name"], env), { status: 7, said: [] });
-    const jobs = Math.max(1, Math.floor(availableParallelism() / 2));
+    const jobs = Math.max(1, Math.floor(cpus().length / 2));
     assert.deepEqual(askedOf(directory), ["budget", "run", "--name=toolchain-suite", "--suite", `--jobs=${jobs}`, "--",
       process.execPath, ...process.execArgv, RSTEST, "run", "-t", "a name"]);
   }));
