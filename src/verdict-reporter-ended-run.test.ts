@@ -63,7 +63,9 @@ async function runFixture({ files, overrides = "", options = `include: ["*.test.
     // What the test waits on: a line as each file starts and as each has its result.
     `const progress = { onTestFileStart: (file) => process.stdout.write("START " + file.testPath + "\\n"),`,
     `  onTestFileResult: (file) => process.stdout.write("DONE " + file.testPath + "\\n") };`,
-    `export default { ...shared, reporters: [progress, ...shared.reporters], ${overrides} };`,
+    // One worker for each of three files, whatever the host's cores: with one, the hanging file starts first and the others never do.
+    `const three = { ...shared, pool: { ...shared.pool, maxWorkers: 3 } };`,
+    `export default { ...three, reporters: [progress, ...shared.reporters], ${overrides} };`,
     "",
   ].join("\n"));
   const env: NodeJS.ProcessEnv = { ...sandboxGitEnv(), A11Y_RSTEST_RECORD_DIR: dir };
