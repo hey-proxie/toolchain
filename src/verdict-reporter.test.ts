@@ -1,11 +1,13 @@
 /**
  * #2541, moved from the source repository (a11ign/a11ign#3578): `verdictLine` reads a run the way rstest's own markdown report does not, and refuses zero.
  * the source repository's `test-verdict-line.test.ts` also drives REAL rstest runs through its shipped config; that half stays with the repository whose
- * config it is, and `rstest-config.test.ts` here pins where the reporter sits in the list.
+ * config it is, and `rstest-config.test.ts` here pins where the reporter sits in the list. The real runs that are ended are in
+ * `verdict-reporter-ended-run.test.ts` (HEY-577).
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createPlannedFiles, createVerdictReporter, FULL_REPORT_FLAG, verdictLine, type PlannedFiles } from "./verdict-reporter.ts";
+import { createPlannedFiles, type PlannedFiles } from "./planned-files.ts";
+import { createVerdictReporter, FULL_REPORT_FLAG, verdictLine } from "./verdict-reporter.ts";
 
 const THREE_TESTS = 3;
 const file = (status: string) => ({ status });

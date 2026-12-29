@@ -61,7 +61,8 @@ import { availableParallelism } from "node:os";
 import { existsSync, readdirSync, rmSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import type { RstestConfig } from "@rstest/core";
-import { FULL_REPORT_FLAG, createPlannedFiles, createVerdictReporter, type PlannedFiles } from "./verdict-reporter.ts";
+import { createPlannedFiles, type PlannedFiles } from "./planned-files.ts";
+import { FULL_REPORT_FLAG, createVerdictReporter } from "./verdict-reporter.ts";
 
 type Env = Record<string, string | undefined>;
 type RunIdentity = { root: string; env: Env; now: Date; pid: number };
