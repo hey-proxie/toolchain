@@ -12,15 +12,17 @@
  * another reporter's text, so it does not depend on which console report precedes it.
  *
  * A FILE WITH NO RESULT IS RED, AND NAMED (HEY-577). A run sent SIGTERM calls this reporter with only the files that finished,
- * so a hung test file read as a pass. The files the run is to do come from the bundler (`createPlannedFiles`), which has them
- * all before the first worker starts; those, and every file that started, less those with a result, are the missing ones.
+ * so a hung test file read as a pass. The missing files are those that started and have no result and, in a run a signal ended,
+ * those the bundler had (`createPlannedFiles`, all of them before the first worker starts) with no result. A run that ends on its
+ * own has a result for every file rstest selected, and the bundler's list can hold more than it selected (`--changed`,
+ * `--related`, `--onlyFailures`), so it is not read then.
  *
  * THE EXIT CODE is changed in one case: a run with a missing file, or one a signal ended, never exits 0. Otherwise it is
  * rstest's: a run with no test file already exits 1, and whether a run of only skips should is not this file's decision.
  * A run killed outright (SIGKILL) calls no reporter, so it prints no line at all: its reader takes that as red.
  */
 import { constants } from "node:os";
-import { isAbsolute, matchesGlob, relative } from "node:path";
+import { isAbsolute, matchesGlob, relative, resolve } from "node:path";
 
 /** The variable that gives an agent session rstest's full markdown report again. Named in the verdict line it trims for. */
 export const FULL_REPORT_FLAG = "A11Y_RSTEST_FULL_REPORT";
@@ -82,7 +84,7 @@ const keyOf = (environment: string, path: string): string => `${environment}\0${
 type Entries = Record<string, unknown>;
 type RspackConfig = { entry?: unknown };
 type Environment = { name: string; config: { root: string } };
-type ProjectConfig = { name?: string; include?: string[] };
+type ProjectConfig = { name?: string; include?: string[]; includeSource?: string[]; setupFiles?: string[] | string; globalSetup?: string[] | string };
 /** The two hooks of an Rsbuild plugin this file uses, typed here so that the package needs no import of the bundler. */
 type PluginApi = {
   useExposed: (id: string) => { modifyRstestConfig?: (callback: (config: ProjectConfig) => void) => void } | undefined;
@@ -96,41 +98,72 @@ export type PlannedFiles = {
   list: () => [string, string][];
 };
 
+/** What one environment's bundle holds, and the project's root its patterns and setup files are read from. */
+type Bundle = { root: string; paths: string[] };
+/** What one project's config says of which bundled files are test files. */
+type Selection = { include?: string[]; setup: string[] };
+
 /**
- * THE FILES A RUN IS TO DO, read from the bundler's entries, which rstest makes before any worker starts, after its filters and
- * its `--shard`. The entries also hold `setupFiles` and `globalSetup`, which never have a result, so an entry counts only when
- * its path, from its project's root, matches that project's `include` (the config's own where rstest does not tell a plugin).
+ * ONE PER PROCESS, not per plugin: a project kept in its own directory or config file calls `defineToolchainConfig` itself, and
+ * the root config's reporter must see its files. Each bundler instance empties `bundles` as it starts, so that the build rstest
+ * makes only to find the files `--changed` or `--related` reach leaves nothing behind for the run's own.
+ */
+const bundles = new Map<string, Bundle>();
+const selections = new Map<string, Selection>();
+
+const listOf = (value: string[] | string | undefined): string[] => (value === undefined ? [] : [value].flat());
+
+/** A project split by `@rstest-environment` comments runs as `<name>-environment-<n>`. */
+const selectionOf = (environment: string): Selection | undefined =>
+  selections.get(environment) ?? selections.get(environment.replace(/-environment-\d+$/, ""));
+
+/** The bundled files that are test files: those matching the project's `include`, less its setup files, which never have a result. */
+function testFilesOf(environment: string, { root, paths }: Bundle, include: string[]): string[] {
+  const { include: patterns = include, setup = [] } = selectionOf(environment) ?? {};
+  const excluded = new Set(setup.map((path) => resolve(root, path)));
+  const matches = (path: string, pattern: string): boolean =>
+    matchesGlob(isAbsolute(pattern) ? path : relative(root, path), pattern.replace(/^\.\//, ""));
+  return paths.filter((path) => !excluded.has(resolve(path)) && patterns.some((pattern) => matches(path, pattern)));
+}
+
+function rememberSelection({ name = DEFAULT_PROJECT, include, includeSource, setupFiles, globalSetup }: ProjectConfig): void {
+  selections.set(environmentOf(name), {
+    include: include && [...include, ...listOf(includeSource)],
+    setup: [...listOf(setupFiles), ...listOf(globalSetup)],
+  });
+}
+
+function recordBundle({ name, config }: Environment, entries: Entries | undefined): void {
+  const paths = Object.values(entries ?? {}).filter((path): path is string => typeof path === "string");
+  bundles.set(name, { root: config.root, paths });
+}
+
+/**
+ * THE FILES A RUN IS TO DO, read from the bundler's entries, which rstest makes before any worker starts, after its file filters and
+ * its `--shard`. The entries also hold `setupFiles` and `globalSetup`, so an entry counts only when `testFilesOf` says it is a
+ * test file, by the project's own `include` (the config's where rstest does not tell a plugin the project's).
  */
 export function createPlannedFiles({ include }: { include: string[] }): PlannedFiles {
-  const planned = new Map<string, string[]>();
-  const includes = new Map<string, string[]>();
-  const record = ({ name, config }: Environment, entries: Entries): void => {
-    // A project split by `@rstest-environment` comments runs as `<name>-environment-<n>`.
-    const patterns = includes.get(name) ?? includes.get(name.replace(/-environment-\d+$/, "")) ?? include;
-    const isTestFile = (path: string): boolean => patterns.some((pattern) =>
-      matchesGlob(isAbsolute(pattern) ? path : relative(config.root, path), pattern.replace(/^\.\//, "")));
-    planned.set(name, Object.values(entries).filter((path): path is string => typeof path === "string" && isTestFile(path)));
-  };
   return {
     plugin: {
       name: "toolchain:planned-files",
       setup(api) {
-        api.useExposed("rstest")?.modifyRstestConfig?.(({ name = DEFAULT_PROJECT, include: own }) => {
-          if (own) includes.set(environmentOf(name), own);
-        });
+        bundles.clear();
+        api.useExposed("rstest")?.modifyRstestConfig?.(rememberSelection);
         api.modifyRspackConfig((config, { environment }) => {
           const { entry } = config;
-          if (typeof entry !== "function") return record(environment, (entry ?? {}) as Entries);
+          if (typeof entry !== "function") return recordBundle(environment, entry as Entries | undefined);
           // Watch mode: the entries are read again at each build.
           config.entry = async () => {
-            const entries = (await (entry as () => Promise<Entries>)()) ?? {};
-            record(environment, entries);
+            const entries = await (entry as () => Promise<Entries>)();
+            recordBundle(environment, entries);
             return entries;
           };
         });
       },
     },
-    list: () => [...planned].flatMap(([environment, paths]) => paths.map((path): [string, string] => [environment, path])),
+    list: () => [...bundles].flatMap(([environment, bundle]) =>
+      testFilesOf(environment, bundle, include).map((path): [string, string] => [environment, path])),
   };
 }
 
@@ -178,8 +211,9 @@ export function createVerdictReporter(
       if (testPath) started.push([environmentOf(project), testPath]);
     },
     onTestRunEnd(run) {
-      const missing = missingFiles([...(planned?.list() ?? []), ...started.splice(0)], run.results, root);
       const signal = signalOf(proc.exitCode);
+      const expected = signal ? (planned?.list() ?? []) : [];
+      const missing = missingFiles([...expected, ...started.splice(0)], run.results, root);
       const unfinished = missing.length > 0 || signal !== undefined;
       if (unfinished && !proc.exitCode) proc.exitCode = 1;
       if (quietWhenComplete && !unfinished) return;

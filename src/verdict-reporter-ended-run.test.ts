@@ -4,11 +4,12 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { sandboxGitEnv } from "./lib/git-env.ts";
 
 const PACKAGE_ROOT = resolve(import.meta.dirname, "..");
 const BUILT_CONFIG = pathToFileURL(join(PACKAGE_ROOT, "dist", "rstest-config.mjs")).href;
@@ -27,17 +28,35 @@ type Fixture = {
   options?: string;
   args?: string[];
   agent?: boolean;
+  /** Commit the files in a git repository of their own before the run, then write `dirty` over them. */
+  commit?: boolean;
+  dirty?: Record<string, string>;
+  /** Run this many times and resolve with the last. */
+  runs?: number;
   /** Send `signal` to the run once its output matches every one of `when`. */
   end?: { signal: NodeJS.Signals; when: RegExp[] };
 };
 
-/** Run the fixture and resolve with its exit and everything it printed. */
-async function runFixture({ files, overrides = "", options = `include: ["*.test.mjs"]`, args = [], agent = true, end }: Fixture) {
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), "rstest-ended-")));
+function writeFiles(dir: string, files: Record<string, string>): void {
   for (const [name, body] of Object.entries(files)) {
     mkdirSync(dirname(join(dir, name)), { recursive: true });
     writeFileSync(join(dir, name), body);
   }
+}
+
+function commitAll(dir: string): void {
+  const git = (...args: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", ...args],
+    { cwd: dir, env: sandboxGitEnv(), stdio: "ignore" });
+  git("init", "-q");
+  git("add", "-A");
+  git("commit", "-qm", "fixture", "--no-gpg-sign");
+}
+
+/** Run the fixture and resolve with its exit and everything it printed. */
+async function runFixture({ files, overrides = "", options = `include: ["*.test.mjs"]`, args = [], agent = true, end, commit, dirty = {},
+  runs = 1 }: Fixture) {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "rstest-ended-")));
+  writeFiles(dir, files);
   writeFileSync(join(dir, "rstest.config.mjs"), [
     `import { defineToolchainConfig } from ${JSON.stringify(BUILT_CONFIG)};`,
     `const shared = defineToolchainConfig({ root: ${JSON.stringify(dir)}, ${options} });`,
@@ -47,10 +66,21 @@ async function runFixture({ files, overrides = "", options = `include: ["*.test.
     `export default { ...shared, reporters: [progress, ...shared.reporters], ${overrides} };`,
     "",
   ].join("\n"));
-  const env: NodeJS.ProcessEnv = { ...process.env, A11Y_RSTEST_RECORD_DIR: dir };
+  const env: NodeJS.ProcessEnv = { ...sandboxGitEnv(), A11Y_RSTEST_RECORD_DIR: dir };
   for (const name of ["RSTEST_WORKER_ID", "A11Y_RSTEST_SUMMARY_FILE", "CI", "CLAUDECODE", "AI_AGENT", "RSTEST_NO_AGENT"]) delete env[name];
   if (agent) env.AI_AGENT = "toolchain-test";
   else env.RSTEST_NO_AGENT = "1";
+  if (commit) commitAll(dir);
+  writeFiles(dir, dirty);
+  try {
+    for (let run = 1; run < runs; run += 1) await runOnce(dir, args, env, undefined);
+    return await runOnce(dir, args, env, end);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+async function runOnce(dir: string, args: string[], env: NodeJS.ProcessEnv, end: Fixture["end"]) {
   // Its own process group, so that a worker left behind by a killed run goes with it.
   const child = spawn(process.execPath, [RSTEST, "run", ...args], { cwd: dir, env, detached: true });
   let output = "";
@@ -83,7 +113,6 @@ async function runFixture({ files, overrides = "", options = `include: ["*.test.
   } finally {
     clearTimeout(limit);
     killGroup();
-    rmSync(dir, { recursive: true, force: true });
   }
 }
 
@@ -155,4 +184,58 @@ test("each project's own include says which of its entries are test files, and a
   });
   assert.match(run.verdict, /^VERDICT fail: 2 of 2 files have no result: one\/a\.spec\.mjs, two\/b\.check\.mjs, ended by SIGTERM/, run.output);
   assert.doesNotMatch(run.verdict, /setup\.mjs/, run.output);
+});
+
+const IMPORTING = (source: string) => `import { test } from "node:test";\nimport "./${source}";\ntest("settles", () => {});\n`;
+const project = (name: string) => `{ name: "${name}", globals: true, include: ["${name}/*.test.mjs"], plugins: shared.plugins }`;
+
+/** `before` commits the fixture, so that `--changed` selects from what `dirty` holds. */
+const CHANGED = {
+  "p/x.mjs": "export {};\n", "p/a.test.mjs": IMPORTING("x.mjs"), "q/y.mjs": "export {};\n", "q/b.test.mjs": IMPORTING("y.mjs"), ".gitignore": "*.json\n",
+};
+
+test("--changed that reaches no test file is not a run with missing files", async () => {
+  const run = await runFixture({ files: CHANGED, options: `include: ["*/*.test.mjs"]`, args: ["--changed"], commit: true });
+  assert.match(run.verdict, /^VERDICT REFUSED: 0 tests run/, run.output);
+  assert.equal(run.status, 0, run.output);
+});
+
+test("--changed with projects does not name the files of a project it reaches nothing in, ended or not", async () => {
+  const fixture: Fixture = { files: CHANGED, overrides: `projects: [${project("p")}, ${project("q")}]`, args: ["--changed"], commit: true,
+    dirty: { "p/x.mjs": "export const x = 2;\n" } };
+  const complete = await runFixture(fixture);
+  assert.match(complete.verdict, /^VERDICT pass: 1 test in 1 file/, complete.output);
+  assert.equal(complete.status, 0, complete.output);
+  const ended = await runFixture({ ...fixture, dirty: { "p/x.mjs": "export const x = 2;\n", "p/a.test.mjs": HANGING },
+    end: { signal: "SIGTERM", when: [/START \S*a\.test\.mjs/] } });
+  assert.match(ended.verdict, /^VERDICT fail: 1 of 1 file has no result: p\/a\.test\.mjs, ended by SIGTERM/, ended.output);
+});
+
+test("--onlyFailures, which leaves bundled files out, is not a run with missing files", async () => {
+  const run = await runFixture({
+    files: { "a.test.mjs": PASSING, "b.test.mjs": `import { test } from "node:test";\nimport { existsSync, writeFileSync } from "node:fs";\n`
+      + `test("fails once", () => { if (!existsSync("ran")) { writeFileSync("ran", ""); throw new Error("first"); } });\n` },
+    args: ["--onlyFailures"], runs: 2,
+  });
+  assert.match(run.output, /1 deselected/, run.output);
+  assert.match(run.verdict, /^VERDICT pass: 1 test in 1 file/, run.output);
+  assert.equal(run.status, 0, run.output);
+});
+
+test("a setup file that the include matches is not named", async () => {
+  const run = await runFixture({
+    files: { "test/a.mjs": HANGING, "test/setup.mjs": "export {};\n" }, options: `include: ["test/*.mjs"]`,
+    overrides: `setupFiles: ["./test/setup.mjs"], exclude: ["test/setup.mjs"]`, end: { signal: "SIGTERM", when: [/START \S*a\.mjs/] },
+  });
+  assert.match(run.verdict, /^VERDICT fail: 1 of 1 file has no result: test\/a\.mjs, ended by SIGTERM/, run.output);
+});
+
+test("a project in a config file of its own has its queued files named by the root's verdict", async () => {
+  const own = (name: string) => `import { defineToolchainConfig } from ${JSON.stringify(BUILT_CONFIG)};\n`
+    + `export default { ...defineToolchainConfig({ root: import.meta.dirname, include: ["*.test.mjs"] }), name: "${name}" };\n`;
+  const run = await runFixture({
+    files: { "p/rstest.config.mjs": own("p"), "p/a.test.mjs": HANGING, "q/rstest.config.mjs": own("q"), "q/b.test.mjs": PASSING },
+    overrides: `projects: ["./p", "./q"], pool: { ...shared.pool, maxWorkers: 1 }`, end: { signal: "SIGTERM", when: [/START \S*a\.test\.mjs/] },
+  });
+  assert.match(run.verdict, /^VERDICT fail: 2 of 2 files have no result: p\/a\.test\.mjs, q\/b\.test\.mjs, ended by SIGTERM/, run.output);
 });

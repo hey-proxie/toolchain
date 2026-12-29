@@ -68,14 +68,26 @@ const ran = (project: string, testPath: string) => ({ status: "pass", project, t
 
 test("a file is known by its project and its path, and each project that did not run it is named", () => {
   const run = { results: [ran("a b", "/r/x.test.ts")], testResults: pass(1) };
-  assert.equal(report(run, { expected: [["a_b", "/r/x.test.ts"], ["c", "/r/x.test.ts"]] }).written,
-    "VERDICT fail: 1 of 2 files has no result: x.test.ts (c)\n");
+  assert.equal(report(run, { expected: [["a_b", "/r/x.test.ts"], ["c", "/r/x.test.ts"]], exitCode: 143 }).written,
+    "VERDICT fail: 1 of 2 files has no result: x.test.ts (c), ended by SIGTERM\n");
+});
+
+test("a run that ends on its own does not read the planned files, which may hold files rstest left out (--changed)", () => {
+  const left = report(ONE_PASS, { expected: [["rstest", "/r/x.test.ts"]] });
+  assert.equal(left.written, "VERDICT pass: 1 test in 1 file\n");
+  assert.equal(left.exitCode, undefined);
 });
 
 test("a red run that would exit 0 exits 1, and any other exit code stays", () => {
-  const expected: ReturnType<PlannedFiles["list"]> = [["rstest", "/r/x.test.ts"]];
-  assert.equal(report(ONE_PASS, { expected }).exitCode, 1);
-  assert.equal(report(ONE_PASS, { expected, exitCode: 143 }).exitCode, 143);
+  const exitOf = (exitCode?: number) => {
+    const proc = { exitCode };
+    const reporter = createVerdictReporter({ write: () => {}, root: "/r", proc });
+    reporter.onTestFileStart({ testPath: "/r/x.test.ts" });
+    reporter.onTestRunEnd(ONE_PASS);
+    return proc.exitCode;
+  };
+  assert.equal(exitOf(), 1);
+  assert.equal(exitOf(143), 143);
   assert.equal(report(ONE_PASS).exitCode, undefined, "CONTROL: a complete run's exit code is left alone");
   assert.equal(report({ results: [], testResults: [] }).exitCode, undefined, "a refusal for zero tests is left to rstest");
 });
@@ -104,13 +116,15 @@ test("a file that started and has no result is missing though no plan named it, 
 
 type Plugin = ReturnType<typeof createPlannedFiles>["plugin"];
 type Api = Parameters<Plugin["setup"]>[0];
+type Callbacks = Parameters<Api["modifyRspackConfig"]>[0];
+type Exposed = Parameters<NonNullable<NonNullable<ReturnType<Api["useExposed"]>>["modifyRstestConfig"]>>[0];
 
-/** Drive the plugin as the bundler does, for one environment, and resolve with the config it was handed. */
-async function bundle(plugin: Plugin, name: string, entry: unknown, projectInclude?: string[]) {
+/** Drive the plugin as the bundler does, for one environment. */
+async function bundle(plugin: Plugin, name: string, entry: unknown, project?: Parameters<Exposed>[0]) {
   const config = { entry };
   const api: Api = {
-    useExposed: () => projectInclude && { modifyRstestConfig: (callback) => callback({ name: name.replace(/-environment-1$/, ""), include: projectInclude }) },
-    modifyRspackConfig: (callback) => callback(config, { environment: { name, config: { root: "/r" } } }),
+    useExposed: () => project && { modifyRstestConfig: (callback: Exposed) => callback(project) },
+    modifyRspackConfig: (callback: Callbacks) => callback(config, { environment: { name, config: { root: "/r" } } }),
   };
   plugin.setup(api);
   if (typeof config.entry === "function") await (config.entry as () => Promise<unknown>)();
@@ -118,12 +132,21 @@ async function bundle(plugin: Plugin, name: string, entry: unknown, projectInclu
 
 test("watch mode's entry function is read at each build, and a split environment keeps its project's include", async () => {
   const planned = createPlannedFiles({ include: ["nothing"] });
-  await bundle(planned.plugin, "p-environment-1", async () => ({ a: "/r/a.test.ts", setup: "/r/setup.ts" }), ["./*.test.ts"]);
+  await bundle(planned.plugin, "p-environment-1", async () => ({ a: "/r/a.test.ts", setup: "/r/setup.ts" }),
+    { name: "p", include: ["./*.test.ts"] });
   assert.deepEqual(planned.list(), [["p-environment-1", "/r/a.test.ts"]]);
 });
 
-test("where rstest tells a plugin no include, the config's own is used", async () => {
+test("a setup file that the include matches is not a test file, and an in-source test file is one", async () => {
+  const planned = createPlannedFiles({ include: [] });
+  await bundle(planned.plugin, "q", { a: "/r/test/a.ts", setup: "/r/test/setup.ts", once: "/r/test/once.ts", inside: "/r/src/inside.ts" },
+    { name: "q", include: ["test/**/*.ts"], includeSource: ["src/**/*.ts"], setupFiles: ["./test/setup.ts"], globalSetup: "test/once.ts" });
+  assert.deepEqual(planned.list(), [["q", "/r/test/a.ts"], ["q", "/r/src/inside.ts"]]);
+});
+
+test("where rstest tells a plugin no include, the config's own is used, and a new bundler drops the last one's files", async () => {
   const planned = createPlannedFiles({ include: ["*.test.ts"] });
-  await bundle(planned.plugin, "rstest", { a: "/r/a.test.ts", setup: "/r/setup.ts" });
-  assert.deepEqual(planned.list(), [["rstest", "/r/a.test.ts"]]);
+  await bundle(planned.plugin, "gone", { a: "/r/a.test.ts" });
+  await bundle(planned.plugin, "rstest-default", { a: "/r/a.test.ts", setup: "/r/setup.ts" });
+  assert.deepEqual(planned.list(), [["rstest-default", "/r/a.test.ts"]]);
 });
