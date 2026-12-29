@@ -50,6 +50,9 @@ const ownRun = (args: string[], env: NodeJS.ProcessEnv) => {
   return { status: ran.status, stderr: ran.stderr, output: `${ran.stdout}${ran.stderr}` };
 };
 
+/** What the stand-in that records was asked, one argument each. */
+const askedOf = (directory: string): string[] => readFileSync(join(directory, "asked"), "utf8").split("\0").slice(0, -1);
+
 /** What the helper answers for `rstest` with `args`, on the `PATH` and environment given. */
 async function lease(args: string[], env: NodeJS.ProcessEnv): Promise<{ status: number | null; said: string[] }> {
   const said: string[] = [];
@@ -62,9 +65,18 @@ test("the arguments are a suite's budget run of this very command, and its exit 
     const env = hostEnv({ PATH: standIn(directory, RECORDS) });
     assert.deepEqual(await lease(["run", "-t", "a name"], env), { status: 7, said: [] });
     const jobs = Math.max(1, Math.floor(availableParallelism() / 2));
-    const asked = readFileSync(join(directory, "asked"), "utf8").split("\0").slice(0, -1);
-    assert.deepEqual(asked, ["budget", "run", "--name=toolchain-suite", "--suite", `--jobs=${jobs}`, "--",
+    assert.deepEqual(askedOf(directory), ["budget", "run", "--name=toolchain-suite", "--suite", `--jobs=${jobs}`, "--",
       process.execPath, ...process.execArgv, RSTEST, "run", "-t", "a name"]);
+  }));
+
+test("the suite asks for half the host's cores, and for no fewer than 1", () =>
+  inTemporary(async (directory) => {
+    const env = hostEnv({ PATH: standIn(directory, RECORDS) });
+    for (const [cores, jobs] of [[16, 8], [5, 2], [1, 1]] as const) {
+      rmSync(join(directory, "asked"), { force: true });
+      await leaseHostSuite({ argv: [process.execPath, RSTEST, "run"], env, cores });
+      assert.ok(askedOf(directory).includes(`--jobs=${jobs}`), `${cores} cores: ${askedOf(directory).join(" ")}`);
+    }
   }));
 
 test("on a runner, inside a budget run, on another verb and on a few named files nothing is started", () =>
