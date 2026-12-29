@@ -103,12 +103,18 @@ async function runOnce(dir: string, args: string[], env: NodeJS.ProcessEnv, end:
       // The group has ended.
     }
   };
-  const limit = setTimeout(killGroup, RUN_LIMIT_MS);
+  let overran = false;
+  const limit = setTimeout(() => {
+    overran = true;
+    killGroup();
+  }, RUN_LIMIT_MS);
   try {
     const status = await new Promise<number | string | null>((done) => child.on("exit", (code, signal) => {
       killGroup();
       child.on("close", () => done(code ?? signal));
     }));
+    assert.ok(!overran, `the run did not end within ${RUN_LIMIT_MS} ms: ${output}`);
+    assert.equal(signalled, end !== undefined, `the run ended before it could be sent the signal: ${output}`);
     return { status, output, verdict: output.split("\n").filter((line) => line.startsWith("VERDICT")).join("\n") };
   } finally {
     clearTimeout(limit);
