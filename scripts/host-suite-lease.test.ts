@@ -185,7 +185,7 @@ test("a run that watches, lists, merges, initialises or names a few test files s
 test("rstest is known by either of its file names, and no other program asks for a lease", () =>
   inTemporary(async (directory) => {
     const env = hostEnv({ PATH: standIn(directory, RECORDS) });
-    const answers = async (argv: string[]) => (await leaseHostSuite({ argv: [process.execPath, ...argv], env })) ?? null;
+    const answers = async (argv: string[]) => leaseHostSuite({ argv: [process.execPath, ...argv], env });
     assert.equal(await answers(["/somewhere/rstest"]), 7);
     rmSync(join(directory, "asked"));
     for (const argv of [[], ["command.mjs"], ["command.mjs", "run"], ["/somewhere/not-rstest.js", "run"]]) {

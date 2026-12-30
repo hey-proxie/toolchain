@@ -1,7 +1,7 @@
 /**
  * THIS REPOSITORY'S SUITE RUNS UNDER A LEASE OF THE HOST (HEY-578), where the host has atomaut: a whole one-shot run, with or without the word
- * `run`, starts itself again under `atomaut budget run --suite`, so it waits its turn among the host's other suites. It asks by the COMMAND, what atomaut offers other repositories:
- * a file inside the installed tool can move, and did, which left the suite running uncounted.
+ * `run`, starts itself again under `atomaut budget run --suite`, so it waits its turn among the host's other suites.
+ * It asks by the COMMAND, what atomaut offers other repositories: a file inside the installed tool can move, and did, which left the suite running uncounted.
  * The published package learns nothing of atomaut (HEY-298), and a machine without it needs nothing.
  */
 import { type ChildProcess, spawn } from "node:child_process";
@@ -69,7 +69,10 @@ function isSuiteRun(argv: readonly string[]): boolean {
   return named !== null && (named.length === 0 || named.length > FEW_FILES || !named.every(isTestFile));
 }
 
-/** The words of a one-shot run without its verb, read as rstest 0.12.6 reads them; null when `words` watch, list or run no test. */
+/**
+ * The words of a one-shot run without its verb; null when `words` watch, list or run no test.
+ * A short rule after rstest 0.12.6, not a copy of its option table: of an option it does not know, it can mistake a filter or a value spelled like a verb.
+ */
 function oneShotWords(words: readonly string[]): string[] | null {
   const end = words.indexOf("--");
   const read = end === -1 ? words : words.slice(0, end);
