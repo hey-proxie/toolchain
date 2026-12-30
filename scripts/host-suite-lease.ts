@@ -1,12 +1,13 @@
 /**
- * THIS REPOSITORY'S SUITE RUNS UNDER A LEASE OF THE HOST (HEY-578), where the host has atomaut: a whole `rstest run` starts itself again under
- * `atomaut budget run --suite`, so it waits its turn among the host's other suites. It asks by the COMMAND, what atomaut offers other repositories:
+ * THIS REPOSITORY'S SUITE RUNS UNDER A LEASE OF THE HOST (HEY-578), where the host has atomaut: a whole one-shot run, with or without the word
+ * `run`, starts itself again under `atomaut budget run --suite`, so it waits its turn among the host's other suites. It asks by the COMMAND, what atomaut offers other repositories:
  * a file inside the installed tool can move, and did, which left the suite running uncounted.
  * The published package learns nothing of atomaut (HEY-298), and a machine without it needs nothing.
  */
 import { type ChildProcess, spawn } from "node:child_process";
 import { statSync } from "node:fs";
 import { constants, cpus } from "node:os";
+import { basename } from "node:path";
 
 /** Set for the run started under `budget run`, so a lease that marks nothing cannot start a chain of restarts. */
 export const RESTARTED_ENV = "TOOLCHAIN_SUITE_LEASED";
@@ -18,6 +19,14 @@ const SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
 /** As many named test files as atomaut runs without a suite's turn. */
 const FEW_FILES = 4;
 const TEST_FILE = /\.test\.[cm]?[jt]sx?$/;
+/** The file names rstest is started by. */
+const PROGRAMS = ["rstest", "rstest.js"];
+/** The words rstest takes for a verb; any other first word is a filter. */
+const VERBS = ["run", "watch", "list", "merge-reports", "init"];
+/** The options that take the next word, whatever it says. */
+const VALUE_OPTIONS = ["--config", "-c", "--testNamePattern", "-t", "--project", "--reporter", "--reporters"];
+/** `--watch`, or `-w` alone or in a group of short options, unless it is set to false. */
+const WATCH_OPTION = /^(--watch|-[a-zA-Z]*w[a-zA-Z]*)(=(?!false$).*)?$/;
 
 type Env = Record<string, string | undefined>;
 
@@ -53,11 +62,44 @@ const toStderr = (text: string): void => void process.stderr.write(text);
 
 const isInsideBudgetRun = (env: Env): boolean => env[RUN_ENV] !== undefined || env[JOBS_ENV] !== undefined;
 
-/** Whether `argv` is an `rstest run` of more than a few named test files. A folder, a pattern or an option may select the whole suite. */
+/** Whether `argv` is a one-shot rstest run of more than a few named test files. A folder, a pattern or an option may select the whole suite. */
 function isSuiteRun(argv: readonly string[]): boolean {
-  if (argv[2] !== "run") return false;
-  const named = argv.slice(3);
-  return named.length === 0 || named.length > FEW_FILES || !named.every(isTestFile);
+  if (!PROGRAMS.includes(basename(argv[1] ?? ""))) return false;
+  const named = oneShotWords(argv.slice(2));
+  return named !== null && (named.length === 0 || named.length > FEW_FILES || !named.every(isTestFile));
+}
+
+/** The words of a one-shot run without its verb, read as rstest 0.12.6 reads them; null when `words` watch, list or run no test. */
+function oneShotWords(words: readonly string[]): string[] | null {
+  const end = words.indexOf("--");
+  const read = end === -1 ? words : words.slice(0, end);
+  const at = verbAt(read);
+  if (at === null) return isWatching(read) ? null : [...words];
+  return words[at] === "run" ? words.filter((_, index) => index !== at) : null;
+}
+
+/** Where the verb stands: the first word that is no option and no option's value, if it is a verb. */
+function verbAt(words: readonly string[]): number | null {
+  for (let at = 0; at < words.length; at += 1) {
+    const word = words[at] as string;
+    if (VERBS.includes(word)) return at;
+    if (!word.startsWith("-")) return null;
+    if (takesNext(word, words[at + 1])) at += 1;
+  }
+  return null;
+}
+
+/** Whether `next` is `option`'s value. No verb knows the watch option, so a verb after it is a filter. Of an option not listed, a verb is taken for the verb. */
+function takesNext(option: string, next = ""): boolean {
+  if (VALUE_OPTIONS.includes(option) || WATCH_OPTION.test(option)) return true;
+  return !option.includes("=") && !next.startsWith("-") && !VERBS.includes(next);
+}
+
+/** `--no-watch` undoes every watch option but a `--watch` after it. */
+function isWatching(words: readonly string[]): boolean {
+  const off = words.lastIndexOf("--no-watch");
+  if (off !== -1) return words.lastIndexOf("--watch") > off;
+  return words.some((word, at) => WATCH_OPTION.test(word) && words[at + 1] !== "false");
 }
 
 const isTestFile = (path: string): boolean => TEST_FILE.test(path) && (statSync(path, { throwIfNoEntry: false })?.isFile() ?? false);

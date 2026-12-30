@@ -114,6 +114,89 @@ test("a folder, a pattern, a missing file, five files and an option each ask for
     for (const args of cases) assert.equal((await lease(args, env)).status, 7, args.join(" "));
   }));
 
+test("a one-shot run without the word `run`, or with its verb behind an option, asks for a lease with its own command line", () =>
+  inTemporary(async (directory) => {
+    const env = hostEnv({ PATH: standIn(directory, RECORDS) });
+    const cases = [
+      [],
+      ["scripts"],
+      ["--coverage"],
+      ["--config", "rstest.config.ts", "run"],
+      ["-c", "list"],
+      ["-t", "list"],
+      ["--testNamePattern", "list"],
+      ["--project", "list"],
+      ["--reporter", "list"],
+      ["--reporters", "list"],
+      ["--config=rstest.config.ts"],
+      ["scripts", "list"],
+      ["--coverage", "scripts"],
+      ["--", "list"],
+      ["--", "-w"],
+      ["-t", "one", "--", "--watch"],
+      ["--watch=false"],
+      ["-w=false"],
+      ["--watch", "false"],
+      ["--no-watch"],
+      ["--watch", "--no-watch"],
+      ["--no-watch", "-w"],
+    ];
+    for (const args of cases) {
+      rmSync(join(directory, "asked"), { force: true });
+      assert.equal((await lease(args, env)).status, 7, args.join(" "));
+      const asked = askedOf(directory);
+      assert.deepEqual(asked.slice(asked.indexOf("--") + 1), [process.execPath, ...process.execArgv, RSTEST, ...args], args.join(" "));
+    }
+  }));
+
+test("a run that watches, lists, merges, initialises or names a few test files starts nothing", () =>
+  inTemporary(async (directory) => {
+    const env = hostEnv({ PATH: standIn(directory, RECORDS) });
+    const file = "scripts/tsconfig-base.test.ts";
+    const cases = [
+      [file],
+      [file, file, file, file],
+      ["watch"],
+      ["-t", "one", "watch"],
+      ["-w"],
+      ["--watch"],
+      ["--watch=true"],
+      ["scripts", "-w"],
+      ["-uw"],
+      ["-wu"],
+      ["-w", "run"],
+      ["--watch", "run"],
+      ["--no-watch", "--watch"],
+      ["--config", "rstest.config.ts", "list"],
+      ["--config=rstest.config.ts", "list"],
+      ["--shard", "1/1", "list"],
+      ["--globals", "list"],
+      ["merge-reports"],
+      ["init"],
+    ];
+    for (const args of cases) assert.deepEqual(await lease(args, env), { status: null, said: [] }, args.join(" "));
+    assert.equal(existsSync(join(directory, "asked")), false);
+  }));
+
+test("rstest is known by either of its file names, and no other program asks for a lease", () =>
+  inTemporary(async (directory) => {
+    const env = hostEnv({ PATH: standIn(directory, RECORDS) });
+    const answers = async (argv: string[]) => (await leaseHostSuite({ argv: [process.execPath, ...argv], env })) ?? null;
+    assert.equal(await answers(["/somewhere/rstest"]), 7);
+    rmSync(join(directory, "asked"));
+    for (const argv of [[], ["command.mjs"], ["command.mjs", "run"], ["/somewhere/not-rstest.js", "run"]]) {
+      assert.equal(await answers(argv), null, argv.join(" "));
+    }
+    assert.equal(existsSync(join(directory, "asked")), false);
+  }));
+
+test("a refusal makes this repository's run without the word `run` red, with its reason", () =>
+  inTemporary((directory) => {
+    const ran = ownRun(["--passWithNoTests", "no-such-test-file"], hostEnv({ PATH: standIn(directory, REFUSES) }));
+    assert.equal(ran.status, 1, ran.output);
+    assert.match(ran.stderr, /budget: this stand-in refuses/);
+  }));
+
 test("on a host without the command the helper says nothing and lets the run go on", () =>
   inTemporary(async (directory) => {
     assert.deepEqual(await lease(["run"], hostEnv({ PATH: directory })), { status: null, said: [] });
@@ -227,7 +310,8 @@ test("a command really starts under the installed `budget run --suite`, and its 
   inTemporary(async (directory) => {
     // A host file whose state directory holds no board: nothing is asked of the host's board, which this suite may itself be waiting on.
     writeFileSync(join(directory, "host.json"), JSON.stringify({ stateDir: directory }));
-    const command = join(directory, "command.mjs");
+    // Named as rstest, or no lease is asked for.
+    const command = join(directory, "rstest.js");
     writeFileSync(command, `console.log("under " + process.env.ATOMAUT_BUDGET_RUN); process.exit(7);\n`);
     const driver = join(directory, "driver.mjs");
     writeFileSync(driver, `const { leaseHostSuite } = await import(${JSON.stringify(pathToFileURL(HELPER).href)});
