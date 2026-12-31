@@ -100,6 +100,8 @@ function verbAt(words: readonly string[]): number | null {
 function takesNext(option: string, next = ""): boolean {
   if (VALUE_OPTIONS.includes(option)) return true;
   if (option.includes("=") || next.startsWith("-")) return false;
+  // `--no-watch` has no value in rstest: the word after it is a filter, which only a verb has to be read past.
+  if (option === "--no-watch") return VERBS.includes(next);
   return isWatchOption(option) || !VERBS.includes(next);
 }
 

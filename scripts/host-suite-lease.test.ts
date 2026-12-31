@@ -152,6 +152,9 @@ test("a one-shot run without the word `run`, or with its verb behind an option, 
       ["--no-watch", "--no-watch"],
       ["-w=false", "--watch", "--watch"],
       ["--no-watch", "-w", "-w=false"],
+      ["--no-watch", "scripts", "list"],
+      ["--no-watch", "true", "init"],
+      ["--watch", "--no-watch", "scripts", "list"],
     ];
     for (const args of cases) {
       rmSync(join(directory, "asked"), { force: true });
