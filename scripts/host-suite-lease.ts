@@ -25,8 +25,12 @@ const PROGRAMS = ["rstest", "rstest.js"];
 const VERBS = ["run", "watch", "list", "merge-reports", "init"];
 /** The options that take the next word, whatever it says. */
 const VALUE_OPTIONS = ["--config", "-c", "--testNamePattern", "-t", "--project", "--reporter", "--reporters"];
-/** `--watch`, or `-w` alone or in a group of short options, unless it is set to false. */
-const WATCH_OPTION = /^(--watch|-[a-zA-Z]*w[a-zA-Z]*)(=(?!false$).*)?$/;
+/** The long spellings of the watch option, its negation included. */
+const LONG_WATCH = /^--(?:no-)?watch(?:=|$)/;
+/** `-w`, alone or in a group of short options. */
+const SHORT_WATCH = /^-[a-zA-Z]*w[a-zA-Z]*(?:=|$)/;
+/** A watch option that says no by itself. */
+const WATCH_OFF = /^--no-watch$|=false$/;
 
 type Env = Record<string, string | undefined>;
 
@@ -94,16 +98,29 @@ function verbAt(words: readonly string[]): number | null {
 
 /** Whether `next` is `option`'s value. No verb knows the watch option, so a verb after it is a filter. Of an option not listed, a verb is taken for the verb. */
 function takesNext(option: string, next = ""): boolean {
-  if (VALUE_OPTIONS.includes(option) || WATCH_OPTION.test(option)) return true;
-  return !option.includes("=") && !next.startsWith("-") && !VERBS.includes(next);
+  if (VALUE_OPTIONS.includes(option)) return true;
+  if (option.includes("=") || next.startsWith("-")) return false;
+  // `--no-watch` has no value in rstest: the word after it is a filter, which only a verb has to be read past.
+  if (option === "--no-watch") return VERBS.includes(next);
+  return isWatchOption(option) || !VERBS.includes(next);
 }
 
-/** `--no-watch` undoes every watch option but a `--watch` after it. */
+const isWatchOption = (word: string): boolean => LONG_WATCH.test(word) || SHORT_WATCH.test(word);
+
+/**
+ * Whether `words`, which hold no verb, ask rstest to watch. Of its two spellings, long and short, the one written first decides.
+ * rstest 0.12.6 keeps the values of a repeated option as a list, which always watches; `--no-watch` starts the long spelling's list again.
+ */
 function isWatching(words: readonly string[]): boolean {
-  const off = words.lastIndexOf("--no-watch");
-  if (off !== -1) return words.lastIndexOf("--watch") > off;
-  return words.some((word, at) => WATCH_OPTION.test(word) && words[at + 1] !== "false");
+  const first = words.find(isWatchOption);
+  if (first === undefined) return false;
+  const spelling = LONG_WATCH.test(first) ? LONG_WATCH : SHORT_WATCH;
+  const reset = spelling === LONG_WATCH ? words.lastIndexOf("--no-watch") : 0;
+  const [at, ...repeats] = words.flatMap((word, index) => (index >= reset && spelling.test(word) ? [index] : []));
+  return repeats.length > 0 || !saysNo(words[at as number] as string, words[(at as number) + 1]);
 }
+
+const saysNo = (option: string, next?: string): boolean => WATCH_OFF.test(option) || next === "false";
 
 const isTestFile = (path: string): boolean => TEST_FILE.test(path) && (statSync(path, { throwIfNoEntry: false })?.isFile() ?? false);
 
