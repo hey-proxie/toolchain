@@ -105,14 +105,20 @@ function takesNext(option: string, next = ""): boolean {
 
 const isWatchOption = (word: string): boolean => LONG_WATCH.test(word) || SHORT_WATCH.test(word);
 
-/** Whether `words`, which hold no verb, ask rstest to watch. Of its two spellings, long and short, the one written first decides, and of that one the last written. */
+/**
+ * Whether `words`, which hold no verb, ask rstest to watch. Of its two spellings, long and short, the one written first decides.
+ * rstest 0.12.6 keeps the values of a repeated option as a list, which always watches; `--no-watch` starts the long spelling's list again.
+ */
 function isWatching(words: readonly string[]): boolean {
   const first = words.find(isWatchOption);
   if (first === undefined) return false;
   const spelling = LONG_WATCH.test(first) ? LONG_WATCH : SHORT_WATCH;
-  const at = words.lastIndexOf(words.filter((word) => spelling.test(word)).at(-1) as string);
-  return !WATCH_OFF.test(words[at] as string) && words[at + 1] !== "false";
+  const reset = spelling === LONG_WATCH ? words.lastIndexOf("--no-watch") : 0;
+  const [at, ...repeats] = words.flatMap((word, index) => (index >= reset && spelling.test(word) ? [index] : []));
+  return repeats.length > 0 || !saysNo(words[at as number] as string, words[(at as number) + 1]);
 }
+
+const saysNo = (option: string, next?: string): boolean => WATCH_OFF.test(option) || next === "false";
 
 const isTestFile = (path: string): boolean => TEST_FILE.test(path) && (statSync(path, { throwIfNoEntry: false })?.isFile() ?? false);
 
