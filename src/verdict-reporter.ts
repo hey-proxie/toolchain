@@ -52,8 +52,8 @@ function namesOf(missing: string[]): string {
 
 /** The line of a run with a file that has no result: how many, which, and whatever else is known of the run. */
 function missingLine(missing: string[], finished: number,
-  { failed, ran, errors, signal }: { failed: number; ran: number; errors: string | false; signal?: string }): string {
-  const also = [failed > 0 && `${failed} of ${plural(ran, "test")} failed`, errors, signal && `ended by ${signal}`];
+  { failed, ran, unloaded, errors, signal }: { failed: number; ran: number; unloaded: string | false; errors: string | false; signal?: string }): string {
+  const also = [failed > 0 && `${failed} of ${plural(ran, "test")} failed`, unloaded, errors, signal && `ended by ${signal}`];
   const total = plural(finished + missing.length, "file");
   const have = missing.length === 1 ? "has" : "have";
   return `VERDICT fail: ${missing.length} of ${total} ${have} no result: ${[namesOf(missing), ...also.filter(Boolean)].join(", ")}`;
@@ -68,11 +68,12 @@ export function verdictLine({ results, testResults, unhandledErrors = [], missin
   const skipped = count("skip") + count("todo");
   const files = plural(results.length, "file");
   const errors = unhandledErrors.length > 0 && plural(unhandledErrors.length, "unhandled error");
-  if (missing.length > 0) return missingLine(missing, results.length, { failed, ran, errors, signal });
+  // A file that fails with no failing test in it (it would not load) is the one a count of tests cannot show.
+  const unloaded = failed === 0 && failedFiles > 0 && `${plural(failedFiles, "file")} failed`;
+  if (missing.length > 0) return missingLine(missing, results.length, { failed, ran, unloaded, errors, signal });
   if (signal) return `VERDICT fail: the run was ended by ${signal}`;
   if (failed > 0 || failedFiles > 0 || unhandledErrors.length > 0) {
-    // A file that fails with no failing test in it (it would not load) is the one a count of tests cannot show.
-    const also = [failed === 0 && failedFiles > 0 && `${plural(failedFiles, "file")} failed`, errors].filter(Boolean);
+    const also = [unloaded, errors].filter(Boolean);
     return `VERDICT fail: ${failed} of ${plural(ran, "test")} failed in ${files}${also.map((part) => `, ${part}`).join("")}`;
   }
   if (ran === 0) return `VERDICT REFUSED: 0 tests run${skipped > 0 ? ` (${skipped} skipped)` : ""}`;

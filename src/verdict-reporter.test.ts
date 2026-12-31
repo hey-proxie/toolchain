@@ -196,3 +196,9 @@ test("of two projects that run one path, only the one whose worker was signalled
   reporter.onTestRunEnd(run);
   assert.equal(written.join(""), "VERDICT fail: 1 of 2 files has no result: c.test.ts (b), ended by SIGTERM\n");
 });
+
+test("beside a cut-off file, a file that would not load and an unhandled error are still told", () => {
+  const broken = { status: "fail", testPath: "/r/b.test.ts", errors: [{ message: "SyntaxError" }] };
+  assert.equal(report({ results: [broken, cut(exited("SIGTERM"))], testResults: [], unhandledErrors: [new Error("x")] }).written,
+    "VERDICT fail: 1 of 2 files has no result: c.test.ts, 1 file failed, 1 unhandled error, ended by SIGTERM\n");
+});
