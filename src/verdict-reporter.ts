@@ -17,6 +17,10 @@
  * own has a result for every file rstest selected, and the bundler's list can hold more than it selected (`--changed`,
  * `--related`, `--onlyFailures`), so it is not read then.
  *
+ * A FILE WHOSE WORKER AN ENDING SIGNAL KILLED HAS NO RESULT (HEY-620). A signal to everything a run started can end a worker before
+ * the run acts on its own, and rstest then records the file as failed, with the signal only in the error's message. That file is
+ * named as missing, and that error is not counted as a test's failure. SIGKILL and an exit with a code stay failures.
+ *
  * THE EXIT CODE is changed in one case: a run with a missing file, or one a signal ended, never exits 0. Otherwise it is
  * rstest's: a run with no test file already exits 1, and whether a run of only skips should is not this file's decision.
  * A run killed outright (SIGKILL) calls no reporter, so it prints no line at all: its reader takes that as red.
@@ -30,11 +34,11 @@ export const FULL_REPORT_FLAG = "A11Y_RSTEST_FULL_REPORT";
 
 const plural = (count: number, noun: string): string => `${count} ${noun}${count === 1 ? "" : "s"}`;
 
-export type Outcome = { status: string };
+export type Outcome = { status: string; errors?: { message?: string }[] };
 /** A test file, known by its project and its path: two projects may run one file. */
 export type TestFile = { project?: string; testPath?: string };
 /** rstest's `onTestRunEnd` arguments, reduced to what the verdict reads. */
-export type RunEnd = { results: (Outcome & TestFile)[]; testResults: Outcome[]; unhandledErrors?: unknown[] };
+export type RunEnd = { results: (Outcome & TestFile)[]; testResults: (Outcome & TestFile)[]; unhandledErrors?: unknown[] };
 /** How a run stopped short: the files with no result, as they are to be named, and the signal that ended it. */
 export type Unfinished = { missing?: string[]; signal?: string };
 
@@ -83,9 +87,30 @@ const ENDING_SIGNALS = ["SIGINT", "SIGTERM", "SIGTSTP"] as const;
 const signalOf = (exitCode: unknown): string | undefined =>
   ENDING_SIGNALS.find((signal) => exitCode === 128 + constants.signals[signal]);
 
+/** How rstest words a worker that a signal killed, in the error it puts on the file it ran or on the test that was running. */
+const SIGNALLED_WORKER = /^Worker (?:exited unexpectedly|exited before start ack) \(code=null, signal=(\w+)\)/;
+
+/** The ending signal that killed the worker, when this file or test result is only rstest's record of that. */
+function workerSignalOf({ errors = [] }: Outcome): string | undefined {
+  const signals = errors.map(({ message }) => message?.match(SIGNALLED_WORKER)?.[1]);
+  return ENDING_SIGNALS.find((signal) => signals.includes(signal));
+}
+
+const identityOf = ({ project = DEFAULT_PROJECT, testPath = "" }: TestFile): [string, string] => [environmentOf(project), testPath];
+
+/** Take out of a run what a signal to a worker left in it: its file has no result, and that error is no test's failure. */
+function withoutCutOff(run: RunEnd): { kept: RunEnd; cutOff: [string, string][]; workerSignal?: string } {
+  const ended = [...run.results, ...run.testResults].filter((outcome) => workerSignalOf(outcome));
+  const cutOff = ended.map(identityOf);
+  const cutKeys = new Set(cutOff.map((identity) => keyOf(...identity)));
+  const results = run.results.filter((file) => !cutKeys.has(keyOf(...identityOf(file))));
+  const testResults = run.testResults.filter((test) => !workerSignalOf(test));
+  return { kept: { ...run, results, testResults }, cutOff, workerSignal: ended.map(workerSignalOf)[0] };
+}
+
 /** The files of `expected` with no result, named from `root`; a path two projects run carries its project's name. */
 function missingFiles(expected: [string, string][], results: TestFile[], root: string): string[] {
-  const done = new Set(results.map(({ project = DEFAULT_PROJECT, testPath = "" }) => keyOf(environmentOf(project), testPath)));
+  const done = new Set(results.map((file) => keyOf(...identityOf(file))));
   const all = new Map(expected.map(([environment, path]) => [keyOf(environment, path), { environment, path }]));
   const shared = (path: string): boolean => [...all.values()].filter((file) => file.path === path).length > 1;
   return [...all].filter(([key]) => !done.has(key))
@@ -121,13 +146,16 @@ export function createVerdictReporter(
       if (testPath) started.push([environmentOf(project), testPath]);
     },
     onTestRunEnd(run) {
-      const signal = signalOf(proc.exitCode);
-      const expected = signal ? (planned?.list() ?? []) : [];
-      const missing = missingFiles([...expected, ...started.splice(0)], run.results, root);
+      const { kept, cutOff, workerSignal } = withoutCutOff(run);
+      // The planned files are read for the run's own signal only: a run that finished can have left some of them out.
+      const runSignal = signalOf(proc.exitCode);
+      const expected = runSignal ? (planned?.list() ?? []) : [];
+      const missing = missingFiles([...expected, ...cutOff, ...started.splice(0)], kept.results, root);
+      const signal = runSignal ?? workerSignal;
       const unfinished = missing.length > 0 || signal !== undefined;
       if (unfinished && !proc.exitCode) proc.exitCode = 1;
       if (quietWhenComplete && !unfinished) return;
-      write(`${verdictLine({ ...run, missing, signal })}${hint ? ` -- ${hint}` : ""}\n`);
+      write(`${verdictLine({ ...kept, missing, signal })}${hint ? ` -- ${hint}` : ""}\n`);
     },
   };
 }
