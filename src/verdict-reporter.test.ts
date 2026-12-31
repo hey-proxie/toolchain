@@ -152,3 +152,53 @@ test("where rstest tells a plugin no include, the config's own is used, and a ne
   await bundle(planned.plugin, "rstest-default", { a: "/r/a.test.ts", setup: "/r/setup.ts" });
   assert.deepEqual(planned.list(), [["rstest-default", "/r/a.test.ts"]]);
 });
+
+const exited = (signal: string) => ({ message: `Worker exited unexpectedly (code=null, signal=${signal})\n\nMaybe relevant test case` });
+const cut = (message: { message: string }, project = "rstest") => ({ status: "fail", project, testPath: "/r/c.test.ts", errors: [message] });
+const NAMED = "VERDICT fail: 1 of 1 file has no result: c.test.ts, ended by SIGTERM\n";
+
+test("a worker's ending signal on its file or on a test leaves the file named and the run red (HEY-620)", () => {
+  const beforeStart = { message: "Worker exited before start ack (code=null, signal=SIGTERM)" };
+  for (const error of [exited("SIGTERM"), beforeStart]) {
+    const onFile = report({ results: [cut(error)], testResults: [] });
+    assert.deepEqual(onFile, { written: NAMED, exitCode: 1 });
+    const onTest = report({ results: [{ ...cut(error), errors: [] }], testResults: [cut(error)] });
+    assert.deepEqual(onTest, { written: NAMED, exitCode: 1 });
+  }
+  assert.match(report({ results: [cut(exited("SIGINT"))], testResults: [] }).written, /, ended by SIGINT\n$/);
+});
+
+test("a real failure in a cut-off file is still counted", () => {
+  const real = { status: "fail", testPath: "/r/c.test.ts", errors: [{ message: "expected 1" }] };
+  assert.equal(report({ results: [cut(exited("SIGTERM"))], testResults: [real, cut(exited("SIGTERM"))] }).written,
+    "VERDICT fail: 1 of 1 file has no result: c.test.ts, 1 of 1 test failed, ended by SIGTERM\n");
+});
+
+test("a SIGKILL death, an exit with a code and an assertion that only quotes the words stay failures", () => {
+  const messages = [exited("SIGKILL").message, "Worker exited unexpectedly (code=1, signal=null)",
+    `expected "${exited("SIGTERM").message}"`];
+  for (const message of messages) {
+    assert.equal(report({ results: [cut({ message })], testResults: [cut({ message })] }).written,
+      "VERDICT fail: 1 of 1 test failed in 1 file\n", message);
+  }
+});
+
+test("the planned files are not read when only a worker was signalled", () => {
+  const run = { results: [cut(exited("SIGTERM"))], testResults: [] };
+  assert.equal(report(run, { expected: [["rstest", "/r/x.test.ts"]] }).written, NAMED);
+});
+
+test("of two projects that run one path, only the one whose worker was signalled is named", () => {
+  const run = { results: [ran("a", "/r/c.test.ts"), cut(exited("SIGTERM"), "b")], testResults: pass(1) };
+  const written: string[] = [];
+  const reporter = createVerdictReporter({ write: (text) => written.push(text), root: "/r", proc: {} });
+  reporter.onTestFileStart({ project: "a", testPath: "/r/c.test.ts" });
+  reporter.onTestRunEnd(run);
+  assert.equal(written.join(""), "VERDICT fail: 1 of 2 files has no result: c.test.ts (b), ended by SIGTERM\n");
+});
+
+test("beside a cut-off file, a file that would not load and an unhandled error are still told", () => {
+  const broken = { status: "fail", testPath: "/r/b.test.ts", errors: [{ message: "SyntaxError" }] };
+  assert.equal(report({ results: [broken, cut(exited("SIGTERM"))], testResults: [], unhandledErrors: [new Error("x")] }).written,
+    "VERDICT fail: 1 of 2 files has no result: c.test.ts, 1 file failed, 1 unhandled error, ended by SIGTERM\n");
+});

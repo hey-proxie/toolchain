@@ -152,6 +152,8 @@ An agent's run ends in one line that starts `VERDICT`. A run passed only when it
 
 A run that a signal ended (SIGINT, SIGTERM, SIGTSTP), or with a test file that has no result, is `VERDICT fail`, names up to 20 of those files, and never exits 0. CI and a person's terminal print the line only in that case. A run killed outright (SIGKILL) prints no line: take a run with no `VERDICT` line as red.
 
+A file whose worker one of those signals killed counts as a file with no result, even where the run itself finished: it is named, and the line says `ended by` that signal. A worker killed with SIGKILL, or one that exits with a code, is a failure.
+
 The files a run is to do are read by a plugin that `defineToolchainConfig` returns in `plugins`. Rstest does not hand a root config's plugins to its inline `projects`, so give each one `plugins: shared.plugins`; without it only the files that had started are named. A project in a config file of its own that calls `defineToolchainConfig` has them already. A run ended under `--onlyFailures` may also name files that option left out. A config that sets its own `plugins` keeps these beside them.
 
 ### `.github/dependabot-extra.json`

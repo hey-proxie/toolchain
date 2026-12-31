@@ -33,9 +33,12 @@ type Fixture = {
   dirty?: Record<string, string>;
   /** Run this many times and resolve with the last. */
   runs?: number;
-  /** Send `signal` to the run once its output matches every one of `when`. */
-  end?: { signal: NodeJS.Signals; when: RegExp[] };
+  /** The signals to send, in order. */
+  end?: Kill | Kill[];
 };
+
+/** Send `signal` once the run's output matches every one of `when`: to the run, or to the worker that printed `WORKER <pid>`. */
+type Kill = { signal: NodeJS.Signals; when: RegExp[]; to?: "worker" };
 
 function writeFiles(dir: string, files: Record<string, string>): void {
   for (const [name, body] of Object.entries(files)) {
@@ -86,16 +89,18 @@ async function runOnce(dir: string, args: string[], env: NodeJS.ProcessEnv, end:
   // Its own process group, so that a worker left behind by a killed run goes with it.
   const child = spawn(process.execPath, [RSTEST, "run", ...args], { cwd: dir, env, detached: true });
   let output = "";
-  let signalled = false;
-  const endOnce = (): void => {
-    if (!end || signalled || !end.when.every((pattern) => pattern.test(output))) return;
-    signalled = true;
-    child.kill(end.signal);
+  const pending = [end ?? []].flat();
+  const endInTurn = (): void => {
+    while (pending[0]?.when.every((pattern) => pattern.test(output))) {
+      const { signal, to } = pending.shift() as Kill;
+      if (to === "worker") process.kill(Number(/WORKER (\d+)/.exec(output)?.[1]), signal);
+      else child.kill(signal);
+    }
   };
   for (const stream of [child.stdout, child.stderr]) {
     stream.on("data", (chunk: Buffer) => {
       output += chunk.toString();
-      endOnce();
+      endInTurn();
     });
   }
   const killGroup = (): void => {
@@ -116,7 +121,7 @@ async function runOnce(dir: string, args: string[], env: NodeJS.ProcessEnv, end:
       child.on("close", () => done(code ?? signal));
     }));
     assert.ok(!overran, `the run did not end within ${RUN_LIMIT_MS} ms: ${output}`);
-    assert.equal(signalled, end !== undefined, `the run ended before it could be sent the signal: ${output}`);
+    assert.equal(pending.length, 0, `the run ended before it could be sent every signal: ${output}`);
     return { status, output, verdict: output.split("\n").filter((line) => line.startsWith("VERDICT")).join("\n") };
   } finally {
     clearTimeout(limit);
@@ -247,3 +252,31 @@ test("a project in a config file of its own has its queued files named by the ro
   });
   assert.match(run.verdict, /^VERDICT fail: 2 of 2 files have no result: p\/a\.test\.mjs, q\/b\.test\.mjs, ended by SIGTERM/, run.output);
 });
+
+// HEY-620: a signal sent to everything a run started can end the hung file's worker first. rstest then has a result for the file.
+const SAYS_ITS_WORKER = `console.log("WORKER " + process.pid);\n`;
+const HANGS_AND_SAYS_ITS_WORKER = `import { test } from "node:test";\ntest("hangs", () => new Promise(() => { ${SAYS_ITS_WORKER}setInterval(() => {}, 1_000); }));\n`;
+const HANGS_AS_IT_LOADS = `${SAYS_ITS_WORKER}setInterval(() => {}, 1_000);\nawait new Promise(() => {});\n`;
+/** Prints what a worker logs, which the agent's report does not. */
+const LOGS = `{ onUserConsoleLog: (log) => { process.stdout.write(log.content + "\\n"); } }`;
+const SAYS_WORKER_LOGS = `reporters: [${LOGS}, progress, ...shared.reporters]`;
+/** Holds the run open on the hung file's result, so that a signal to the run cannot come after it has finished. */
+const HOLD = `{ onTestFileResult: (file) => file.testPath.endsWith("c.test.mjs") ? new Promise((done) => setTimeout(done, 30_000)) : undefined }`;
+const HOLDS_ON_HUNG_RESULT = `reporters: [${LOGS}, progress, ${HOLD}, ...shared.reporters]`;
+const WORKER_FIRST: Kill = { signal: "SIGTERM", to: "worker", when: [/WORKER \d+/] };
+const NAMES_THE_CUT_OFF_FILE = /^VERDICT fail: 1 of 3 files has no result: c\.test\.mjs, ended by SIGTERM( --.*)?$/;
+
+test("a file whose worker died of SIGTERM before the run had it is named, not counted as failed", async () => {
+  const run = await runFixture({ files: { ...THREE, "c.test.mjs": HANGS_AND_SAYS_ITS_WORKER }, overrides: HOLDS_ON_HUNG_RESULT,
+    end: [{ ...WORKER_FIRST, when: [...OTHER_TWO_DONE, /WORKER \d+/] }, { signal: "SIGTERM", when: [/DONE \S*c\.test\.mjs/] }] });
+  assert.match(run.verdict, NAMES_THE_CUT_OFF_FILE, run.output);
+  assert.equal(run.status, EXIT_SIGTERM, run.output);
+});
+
+for (const [when, hung] of [["a test runs", HANGS_AND_SAYS_ITS_WORKER], ["it loads", HANGS_AS_IT_LOADS]] as const) {
+  test(`a file whose worker alone is sent SIGTERM while ${when} is named, and the run is red`, async () => {
+    const run = await runFixture({ files: { ...THREE, "c.test.mjs": hung }, overrides: SAYS_WORKER_LOGS, end: WORKER_FIRST });
+    assert.match(run.verdict, NAMES_THE_CUT_OFF_FILE, run.output);
+    assert.notEqual(run.status, 0, run.output);
+  });
+}
