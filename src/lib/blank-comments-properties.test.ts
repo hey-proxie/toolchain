@@ -180,7 +180,7 @@ function fault(source: Source, excused: (source: Source) => boolean): string | n
   const { path, text } = source;
   const blanked = blankComments(text, { jsx: isJsxFile(path) });
   if (blanked.length !== text.length) return "the length changed";
-  const changed = [...blanked.split("")].some((character, at) => character !== text[at] && (character !== " " || /[\r\n]/.test(text[at])));
+  const changed = blanked.split("").some((character, at) => character !== text[at] && (character !== " " || /[\r\n]/.test(text[at])));
   if (changed) return "a character became something other than a space, or a line break was lost";
   return parses(source) && blanked !== blankedByTypescript(path, text) && !excused(source) ? "the comments are not TypeScript's" : null;
 }
