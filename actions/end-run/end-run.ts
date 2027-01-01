@@ -11,7 +11,8 @@ import { escapeData, failedSteps, isEndRunStep, messageOf, readJobs, realDeps, r
 
 /** The words `scripts/early-end-minutes.ts` and `run-verdict` find a run that was ended early by. */
 export const MARK = "ENDED EARLY";
-const ENDS = ["pull_request", "merge_group"];
+/** Never `merge_group`: no run is ended early in the merge queue. */
+const ENDS = ["pull_request"];
 const JOB_READS = 3;
 const JOB_WAIT_MS = 3000;
 
