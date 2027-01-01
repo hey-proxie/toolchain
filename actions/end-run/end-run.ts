@@ -1,21 +1,19 @@
 /**
- * END A RUN AT ITS FIRST FAILURE (HEY-680). The last step of a job, with `if: failure() || cancelled()`. The job that failed, or hit its limit,
- * writes why as an annotation and cancels the run. It then exits 1: the failed step is the mark that tells this job from one the cancel only
- * stopped, since GitHub reads both as `cancelled`.
+ * END A RUN AT ITS FIRST FAILURE (HEY-680). The one step of a small job, `end-<job>`, that waits for `<job>` and runs only when it failed or was cut
+ * short. It writes why as an annotation, cancels the run and exits 1: its failed step is the mark that tells a run that was ended from one that was
+ * cancelled. A job of its own, so that only a job that runs none of the repository's code holds `actions: write`.
  *
  * The runner runs this file with `node` and installs nothing.
  */
 import { readFileSync, realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { escapeData, isEndRunStep, messageOf, readJobs, realDeps, request, type Deps, type Env, type Job } from "../shared/run-api.ts";
+import { escapeData, failedSteps, isEndRunStep, messageOf, readJobs, realDeps, request, type Deps, type Env, type Job } from "../shared/run-api.ts";
 
 /** The words `scripts/early-end-minutes.ts` and `run-verdict` find a run that was ended early by. */
 export const MARK = "ENDED EARLY";
 const ENDS = ["pull_request", "merge_group"];
-/** GitHub's start time is to the second, and the limit's clock may start a moment after it. */
-const LIMIT_TOLERANCE_SECONDS = 10;
-const STEP_READS = 3;
-const STEP_WAIT_MS = 3000;
+const JOB_READS = 3;
+const JOB_WAIT_MS = 3000;
 
 const input = (env: Env, name: string): string => (env[`INPUT_${name.toUpperCase()}`] ?? "").trim();
 
@@ -31,59 +29,52 @@ const isNamed = (job: Job, name: string): boolean => job.name === name || job.na
 /** The mark: this action's own step, failed. */
 const endedTheRun = (job: Job): boolean => (job.steps ?? []).some((step) => isEndRunStep(step) && step.conclusion === "failure");
 
-type Found = { jobs: Job[]; own: Job | undefined; now: number };
+/** A failure of the job this one waits for, or of one before it that the run was left to go on past. */
+type Cause = { cause: string; isOwn: boolean };
 
-function ownFailure(env: Env, { own, now }: Found): string | undefined {
-  const name = own?.name ?? String(env.GITHUB_JOB);
-  const at = own?.html_url ?? `${env.GITHUB_SERVER_URL}/${env.GITHUB_REPOSITORY}/actions/runs/${env.GITHUB_RUN_ID}`;
-  if (input(env, "job-status") === "failure") {
-    const step = own?.steps?.find(({ conclusion }) => conclusion === "failure")?.name;
-    return `job \`${name}\` failed${step === undefined ? "" : ` at step \`${step}\``} (${at})`;
+/** Why the job that is waited for did not end well, or undefined when it did. */
+function breakOf(named: Job[]): string | undefined {
+  const failed = named.find(({ conclusion }) => conclusion === "failure");
+  if (failed !== undefined) {
+    const step = failedSteps(failed)[0]?.name;
+    return `job \`${failed.name}\` failed${step === undefined ? "" : ` at step \`${step}\``} (${failed.html_url})`;
   }
-  const limit = Number(input(env, "limit-minutes"));
-  const ran = own?.started_at ? (now - Date.parse(own.started_at)) / 1000 : 0;
-  return limit > 0 && ran >= limit * 60 - LIMIT_TOLERANCE_SECONDS ? `job \`${name}\` hit its limit of ${limit} minutes (${at})` : undefined;
+  // The run is not cancelled, or this job would not run: a job of it that reads `cancelled` was cut by itself.
+  const cut = named.find(({ conclusion }) => conclusion === "cancelled");
+  return cut === undefined ? undefined : `job \`${cut.name}\` was cancelled before it ended, as at its time limit (${cut.html_url})`;
 }
 
-/** Why this run should end now, or a line saying why it should not. */
-function causeOf(env: Env, found: Found): { cause: string } | { quiet: string } {
-  const failedJob = input(env, "failed-job");
-  if (failedJob !== "") {
-    const job = found.jobs.find((each) => isNamed(each, failedJob) && each.conclusion === "failure");
-    return { cause: `job \`${job?.name ?? failedJob}\` failed (${job?.html_url ?? "see the run"})` };
-  }
-  if (input(env, "job-status") === "success") {
-    const earlier = found.jobs.find((job) => job.id !== found.own?.id && endedTheRun(job));
-    return earlier ? { cause: `job \`${earlier.name}\` failed earlier (${earlier.html_url})` } : { quiet: "no job has failed" };
-  }
-  const cause = ownFailure(env, found);
-  return cause === undefined ? { quiet: "this job was cancelled before its limit, by a newer run or by a person" } : { cause };
+/** Why this run should end now, or undefined when nothing has failed. */
+function causeOf(waitedFor: string, jobs: Job[]): Cause | undefined {
+  const named = jobs.filter((job) => isNamed(job, waitedFor));
+  // The jobs could not be read. This job runs only after a failure, so the run is ended all the same.
+  if (named.length === 0) return { cause: `job \`${waitedFor}\` failed (see the run)`, isOwn: true };
+  const own = breakOf(named);
+  if (own !== undefined) return { cause: own, isOwn: true };
+  const earlier = jobs.find(endedTheRun);
+  return earlier && { cause: `job \`${earlier.name}\` ended the run earlier (${earlier.html_url})`, isOwn: false };
 }
 
 /** The named jobs that have not finished, one that is not listed yet included. */
-function unfinished(env: Env, { jobs, own }: Found): string[] {
+function unfinished(env: Env, jobs: Job[]): string[] {
   const names = input(env, "must-finish").split(/[,\n]/).map((name) => name.trim()).filter(Boolean);
   return names.filter((name) => {
-    if (own && isNamed(own, name)) return jobs.some((job) => job.id !== own.id && isNamed(job, name) && job.status !== "completed");
     const named = jobs.filter((job) => isNamed(job, name));
     return named.length === 0 || named.some((job) => job.status !== "completed");
   });
 }
 
-/** GitHub records a step's result a few seconds after it ends: a job that failed and shows no failed step yet is read again. */
-const lacksItsFailedStep = (env: Env, own: Job | undefined): boolean =>
-  input(env, "job-status") === "failure" && own !== undefined && !own.steps?.some(({ conclusion }) => conclusion === "failure");
-
-async function find(env: Env, deps: Deps, attempt = 1): Promise<Found> {
+/** The run's jobs, read again while the one waited for is not yet recorded as completed. */
+async function jobsOf(env: Env, deps: Deps, attempt = 1): Promise<Job[]> {
   try {
-    const { jobs, now } = await readJobs(env, deps);
-    const own = jobs.find((job) => job.runner_name === env.RUNNER_NAME && job.status === "in_progress");
-    if (attempt === STEP_READS || !lacksItsFailedStep(env, own)) return { jobs, now, own };
-    await deps.sleep(STEP_WAIT_MS);
-    return find(env, deps, attempt + 1);
+    const { jobs } = await readJobs(env, deps);
+    const pending = jobs.some((job) => isNamed(job, input(env, "failed-job")) && job.status !== "completed");
+    if (!pending || attempt === JOB_READS) return jobs;
+    await deps.sleep(JOB_WAIT_MS);
+    return jobsOf(env, deps, attempt + 1);
   } catch (cause) {
     deps.log(`::warning::end-run: ${escapeData(messageOf(cause))}`);
-    return { jobs: [], now: Date.now(), own: undefined };
+    return [];
   }
 }
 
@@ -103,15 +94,19 @@ export async function run(env: Env, deps: Deps): Promise<number> {
   };
   if (!ENDS.includes(String(env.GITHUB_EVENT_NAME))) return quiet(`a ${env.GITHUB_EVENT_NAME} run goes to the end`);
   if (readOnly(env)) return quiet("this run's token is read-only, so nothing is ended");
-  const found = await find(env, deps);
-  const why = causeOf(env, found);
-  if ("quiet" in why) return quiet(why.quiet);
+  const waitedFor = input(env, "failed-job");
+  if (waitedFor === "") {
+    deps.log("::error::end-run: the input failed-job names no job, so nothing is ended");
+    return 1;
+  }
+  const jobs = await jobsOf(env, deps);
+  const why = causeOf(waitedFor, jobs);
+  if (why === undefined) return quiet("no job has failed");
   // Before the cancel, which may stop this step before it writes anything.
   deps.log(`::error title=${MARK}::${MARK}: ${escapeData(why.cause)}`);
-  // A must-finish job that succeeded ends the run for another, and must not read as failed itself. The job that stands in for a called
-  // workflow's job fails whatever its status: it carries the mark that job cannot.
-  const marked = input(env, "failed-job") === "" && input(env, "job-status") === "success" ? 0 : 1;
-  const waiting = unfinished(env, found);
+  // A job that ends the run for an earlier failure, after its own job finished well, must not read as failed.
+  const marked = why.isOwn ? 1 : 0;
+  const waiting = unfinished(env, jobs);
   if (waiting.length > 0) {
     deps.log(`::notice::end-run: leaving the run to finish ${escapeData(waiting.join(", "))}`);
     return marked;

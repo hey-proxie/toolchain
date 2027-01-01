@@ -31,16 +31,16 @@ export function limitProblems(workflow: Workflow): Problem[] {
 }
 
 /** `from` is the called workflow that makes the call, when it is one of another repository: its `./` paths are that repository's. */
-type Call = { tree: WorkflowTree; readCalled: ReadCalled; depth: number; from?: string };
+export type Call = { tree: WorkflowTree; readCalled: ReadCalled; depth: number; from?: string };
 
 /** `uses` as this tree names it: a `./` path inside another repository's workflow is a file of that repository, at the same ref. */
-function resolved(uses: string, from: string | undefined): string {
+export function resolved(uses: string, from: string | undefined): string {
   const remote = /^([^/.][^/]*\/[^/]+)\/[^@]+@(.+)$/.exec(from ?? "");
   return remote !== null && uses.startsWith("./") ? `${remote[1]}/${uses.slice(2)}@${remote[2]}` : uses;
 }
 
 /** The workflow `uses` names: a `./` path from the tree, any other at its own ref. */
-async function calledWorkflow(uses: string, { tree, readCalled }: Call): Promise<Workflow> {
+export async function calledWorkflow(uses: string, { tree, readCalled }: Call): Promise<Workflow> {
   if (!uses.startsWith("./")) return parseWorkflow(uses, await readCalled(uses));
   const path = uses.slice(2);
   if (tree[path] === undefined) throw new Error(`${uses} is called and is not in the tree`);

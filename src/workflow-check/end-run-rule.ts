@@ -1,6 +1,6 @@
 /**
- * THE `end-run` RULE. A workflow that ends its runs at the first failure has to do so from every job, and its `gate` has to say why a run was
- * ended. Each condition here is one without which a run either goes on, or an ended run could read green.
+ * THE `end-run` RULE. A workflow that ends its runs at the first failure has a job `end-<job>` beside every job, and its `gate` has to say why a
+ * run was ended. Each condition here is one without which a run either goes on, or an ended run could read green.
  */
 import { expressionOf, jobName, type Job, type Problem, type Step, type Workflow } from "./workflows.ts";
 
@@ -8,9 +8,12 @@ export const END_RUN = "hey-proxie/toolchain/actions/end-run";
 export const RUN_VERDICT = "hey-proxie/toolchain/actions/run-verdict";
 export const GATE_IF =
   "always() && (!cancelled() || (github.actor != 'dependabot[bot]' && github.event.pull_request.head.repo.fork != true))";
-const STEP_IF = "failure() || cancelled()";
-const MUST_FINISH_IF = "always()";
+const ENDER_PREFIX = "end-";
+const MUST_FINISH_IF = "!cancelled()";
 const GATE = "gate";
+
+/** A job cut at its time limit reads `cancelled`; `!cancelled()` keeps a run a newer push took over from being read as one. */
+export const enderIf = (waitedFor: string): string => `!cancelled() && (needs.${waitedFor}.result == 'failure' || needs.${waitedFor}.result == 'cancelled')`;
 
 const isPinned = (step: Step | undefined, action: string): boolean => new RegExp(`^${action}@[0-9a-f]{40}$`).test(step?.uses ?? "");
 const isEndRun = (step: Step): boolean => /(^|\/)actions\/end-run(@|$)/.test(step.uses ?? "");
@@ -26,33 +29,27 @@ function applies({ on, jobs }: Workflow): boolean {
   return ("pull_request" in on || "merge_group" in on) && Object.entries(jobs).some(isGate);
 }
 
-/** A token that can cancel runs must not be left in the checkout, where the pull request's own code can read it. */
-function keptCredentials({ steps = [] }: Job): string[] {
-  const keeps = steps.some((step) => /^actions\/checkout@/.test(step.uses ?? "") && String(step.with?.["persist-credentials"]) !== "false");
-  return keeps ? ["a checkout in a job with actions: write lacks persist-credentials: false"] : [];
+/** The id of the job that `id` ends the run for, when it is an `end-<job>` with the step. */
+function waitedForBy(id: string, jobs: Workflow["jobs"]): string | undefined {
+  if (!id.startsWith(ENDER_PREFIX) || endRunStep(jobs[id]) === undefined) return undefined;
+  const waitedFor = id.slice(ENDER_PREFIX.length);
+  return jobs[waitedFor] === undefined ? undefined : waitedFor;
 }
 
-const permissionFaults = (job: Job): string[] =>
-  (grantsActionsWrite(job) ? keptCredentials(job) : ["its permissions lack actions: write, so it cannot cancel the run"]);
+type Facts = { jobs: Workflow["jobs"]; mustFinish: string[]; ends: string[] };
 
-function gateFaults(job: Job): string[] {
+const permissionFaults = (job: Job): string[] => (grantsActionsWrite(job) ? [] : ["its permissions lack actions: write, so it cannot cancel the run"]);
+
+function gateFaults(job: Job, { ends }: Facts): string[] {
   const faults = expressionOf(job.if) === GATE_IF ? [] : [`its if is not exactly \`${GATE_IF}\``];
   const verdict = job.steps?.[0];
   if (!isPinned(verdict, RUN_VERDICT)) faults.push(`its first step is not ${RUN_VERDICT}@<full sha>`);
   if (allowedToFail(job) || (verdict !== undefined && allowedToFail(verdict))) faults.push("continue-on-error would let it pass an ended run: neither gate nor its first step may have it");
   if (verdict?.if !== undefined) faults.push("its first step has an if, so an ended run could skip it");
   if (endRunStep(job) !== undefined) faults.push("it carries the end-run step, which gate must not");
+  const unheard = ends.filter((id) => ![job.needs].flat().includes(id));
+  if (unheard.length > 0) faults.push(`its needs lacks ${unheard.join(", ")}, so it may judge the run before it was ended`);
   return [...faults, ...permissionFaults(job)];
-}
-
-/** The job that ends the run for a called workflow's job, which cannot carry the step itself. */
-function enderFaults(job: Job, step: Step, mustFinish: string[]): string[] {
-  const faults = expressionOf(job.if) === "failure()" ? [] : ["it names failed-job, so its if must be `failure()`"];
-  if (!isPinned(step, END_RUN)) faults.push(`its step is not ${END_RUN}@<full sha>`);
-  if (step.if !== undefined) faults.push("its end-run step has an if, and in a job that only ends the run that step must always run");
-  if (step.name !== undefined) faults.push("its end-run step has a name, by which gate no longer finds it");
-  if (![job.needs].flat().includes(String(step.with?.["failed-job"]))) faults.push("its needs lacks the job it names in failed-job");
-  return [...faults, ...mustFinishFaults(step, mustFinish), ...permissionFaults(job)];
 }
 
 /** A step that names fewer jobs would cancel one that the others wait for. */
@@ -61,39 +58,44 @@ function mustFinishFaults(step: Step, mustFinish: string[]): string[] {
   return same ? [] : [`its must-finish differs from another job's: every step names ${mustFinish.join(", ")}`];
 }
 
-function stepFaults(job: Job, step: Step, mustFinish: boolean): string[] {
-  const faults: string[] = [];
-  if (!isPinned(step, END_RUN)) faults.push(`its last step is not ${END_RUN}@<full sha>`);
+/** The job holds the token that cancels runs, so it is the step and nothing else: no checkout, no install, no `run`, no other permission. */
+function shapeFaults(job: Job, step: Step): string[] {
+  const faults = job.steps?.length === 1 ? [] : ["it has a step besides end-run, and a job that may cancel runs does nothing else"];
+  if (Object.keys(job.permissions ?? {}).join() !== "actions") faults.push("its permissions are not `actions: write` alone");
+  if (!isPinned(step, END_RUN)) faults.push(`its step is not ${END_RUN}@<full sha>`);
+  if (step.if !== undefined) faults.push("its end-run step has an if, and in a job that only ends the run that step must always run");
   if (step.name !== undefined) faults.push("its end-run step has a name, by which gate no longer finds it");
-  const wanted = mustFinish ? MUST_FINISH_IF : STEP_IF;
-  if (expressionOf(step.if) !== wanted) faults.push(`its end-run step's if is not exactly \`${wanted}\``);
-  const limit = step.with?.["limit-minutes"];
-  if (limit !== job["timeout-minutes"]) {
-    faults.push(`limit-minutes is ${JSON.stringify(limit)} and timeout-minutes is ${JSON.stringify(job["timeout-minutes"])}: they must be equal`);
-  }
+  if (allowedToFail(job) || allowedToFail(step)) faults.push("continue-on-error would hide that the run was not ended");
   return faults;
 }
 
-type Facts = { mustFinish: string[]; ended: Set<string> };
+function enderFaults(job: Job, waitedFor: string, { jobs, mustFinish }: Facts): string[] {
+  const step = endRunStep(job) as Step;
+  const name = jobName(waitedFor, jobs[waitedFor]);
+  const wanted = mustFinish.includes(name) ? MUST_FINISH_IF : enderIf(waitedFor);
+  const faults = expressionOf(job.if) === wanted ? [] : [`its if is not exactly \`${wanted}\``];
+  if ([job.needs].flat().join() !== waitedFor) faults.push(`its needs is not ${waitedFor} alone`);
+  if (step.with?.["failed-job"] !== name) faults.push(`its failed-job is not ${name}`);
+  return [...faults, ...shapeFaults(job, step), ...mustFinishFaults(step, mustFinish), ...permissionFaults(job)];
+}
 
-function jobFaults([id, job]: [string, Job], { mustFinish, ended }: Facts): string[] {
-  const step = endRunStep(job);
-  if (isGate([id, job])) return gateFaults(job);
-  if (allowedToFail(job)) return step === undefined ? [] : ["it has continue-on-error, so its failure is allowed and it must not end the run"];
-  if (job.uses !== undefined) {
-    return ended.has(id) ? [] : ["it calls a workflow, so a job with `needs: " + id + "`, `if: failure()` and end-run's `failed-job: " + id + "` must end the run for it"];
-  }
-  if (step?.with?.["failed-job"] !== undefined) return enderFaults(job, step, mustFinish);
-  if (step === undefined || job.steps?.at(-1) !== step) return ["its last step is not end-run"];
-  const named = mustFinish.includes(jobName(id, job));
-  return [...stepFaults(job, step, named), ...mustFinishFaults(step, mustFinish), ...permissionFaults(job)];
+function jobFaults([id, job]: [string, Job], facts: Facts): string[] {
+  if (isGate([id, job])) return gateFaults(job, facts);
+  const waitedFor = waitedForBy(id, facts.jobs);
+  if (waitedFor !== undefined) return enderFaults(job, waitedFor, facts);
+  if (endRunStep(job) !== undefined) return ["it carries the end-run step, which only a job named end-<job> does"];
+  const faults = grantsActionsWrite(job) ? ["it holds actions: write, which only an end-<job> job and gate may"] : [];
+  const ender = `${ENDER_PREFIX}${id}`;
+  if (allowedToFail(job)) return facts.ends.includes(ender) ? [...faults, `it has continue-on-error, so its failure is allowed and ${ender} must not end the run`] : faults;
+  return facts.ends.includes(ender) ? faults : [...faults, `no job ${ender} ends the run for it`];
 }
 
 function factsOf({ jobs }: Workflow): Facts {
   const steps = Object.values(jobs).flatMap((job) => endRunStep(job) ?? []);
   return {
+    jobs,
     mustFinish: [...new Set(steps.flatMap((step) => namesOf(step.with?.["must-finish"])))].sort(),
-    ended: new Set(steps.flatMap((step) => namesOf(step.with?.["failed-job"]))),
+    ends: Object.keys(jobs).filter((id) => waitedForBy(id, jobs) !== undefined),
   };
 }
 

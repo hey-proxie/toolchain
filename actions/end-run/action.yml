@@ -1,15 +1,11 @@
 name: end-run
-description: The last step of a job. It ends the run when this job failed or hit its time limit, on a pull request and in the merge queue.
+description: The one step of a job that waits for another and runs only when that one failed. It ends the run, on a pull request and in the merge queue.
 inputs:
-  limit-minutes:
-    description: This job's timeout-minutes. It tells a time limit from a newer run that took over. Not needed with failed-job.
+  failed-job:
+    description: The job this one waits for, by the name GitHub shows for it.
+    required: true
   must-finish:
     description: Names of jobs that must finish, separated by commas or lines. The run is not ended while one of them is unfinished.
-  failed-job:
-    description: The job that failed, for a small job that ends the run on behalf of a called workflow's job.
-  job-status:
-    default: ${{ job.status }}
-    description: Left as it is.
   token:
     default: ${{ github.token }}
     description: A token with actions write. Left as it is.

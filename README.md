@@ -196,7 +196,7 @@ Each runs from the repository root with `pnpm exec <bin>` or `npx --yes --packag
 | Bin | One line |
 |---|---|
 | `layout-check [dir]` | fails on a workspace of one, a directory not named for its package, a second README or a leftover `lerna.json`; exit `0` clean, `1` a failure, `2` unreadable |
-| `workflow-check [--root <dir>] [--write]` | fails on a job with no `timeout-minutes` (or one above 60 with no reason), a called workflow whose jobs have none, a newer push that does not end the older run, and early ending set up wrong; warns of a job that became slower; exit `0` clean, `1` a problem, `2` unreadable |
+| `workflow-check [--root <dir>] [--write]` | fails on a job with no `timeout-minutes` (or one above 60 with no reason), a called workflow whose jobs have none, a newer push that does not end the older run, early ending set up wrong, and a job that holds `actions: write` and runs code; warns of a job that became slower; exit `0` clean, `1` a problem, `2` unreadable |
 | `boundary-check --root=.` | lists what the tree reaches into another repository (`cross-repo-import`, `tool-path`, `laid-source`); never fails a build for what it lists; `--baseline=<json>` accepts known crossings |
 | `js-to-ts [dir]` | renames `.js`/`.mjs`/`.cjs` sources to `.ts`, applies TypeScript's JSDoc fix, rewrites the paths and prints the residue; `--dry-run`, `--exclude <path>`, `--json` |
 | `dependabot-config --write\|--check` | writes or checks `.github/dependabot.yml` and `.github/workflows/dependabot-auto.yml`; exit `0` in step, `1` drift, `2` unreadable |
@@ -226,43 +226,48 @@ A workflow that must keep older runs says why, above `on:` or `concurrency:`: `#
 
 ### Ending a run early
 
-Every job except `gate` ends with this step, and holds `actions: write`. Its checkouts set `persist-credentials: false`, so that the pull request's code cannot read that token. Give the step no `name:`: `gate` finds the job that failed by it.
+Every job has a job `end-<job>` beside it. GitHub skips it while the job is well. When the job fails, or is cut at its time limit, it cancels the run. It holds `actions: write` and does nothing else, so that the token that cancels runs never reaches the repository's code or a dependency's.
 
 ```yaml
 checks:
   runs-on: ubuntu-latest
   timeout-minutes: 15
-  permissions: { contents: read, actions: write }
+  permissions: { contents: read }
+  steps: [...]
+
+end-checks:
+  needs: checks
+  if: ${{ !cancelled() && (needs.checks.result == 'failure' || needs.checks.result == 'cancelled') }}
+  runs-on: ubuntu-latest
+  timeout-minutes: 5
+  permissions: { actions: write }
   steps:
-    - uses: actions/checkout@v7
-      with: { persist-credentials: false }
-    # ... the job's own steps ...
-    - if: ${{ failure() || cancelled() }}
-      uses: hey-proxie/toolchain/actions/end-run@<full sha of a release>
-      with: { limit-minutes: 15 } # equal to timeout-minutes
+    - uses: hey-proxie/toolchain/actions/end-run@<full sha of a release>
+      with: { failed-job: checks }
 ```
 
-`gate` runs even when the run was cancelled, and begins by reading why:
+A job cut at its time limit reads `cancelled`, where `failure()` is false, hence the `needs` results. Give the step no `name:`: `gate` finds the job that ended the run by it. A job that calls a reusable workflow is ended the same way. A matrix job is ended once all its legs are over.
+
+`gate` runs even when the run was cancelled, and begins by reading why. It needs the `end-` jobs, so that it judges the run after it was ended:
 
 ```yaml
 gate:
-  needs: [checks]
+  needs: [checks, end-checks]
   if: ${{ always() && (!cancelled() || (github.actor != 'dependabot[bot]' && github.event.pull_request.head.repo.fork != true)) }}
   runs-on: ubuntu-latest
   timeout-minutes: 5
   permissions: { actions: write }
   steps:
     - uses: hey-proxie/toolchain/actions/run-verdict@<full sha of a release>
-    # ... the repository's own step that reads needs.*.result ...
+    # ... the repository's own step that reads needs.<job>.result ...
 ```
 
 | In a workflow | Do this |
 |---|---|
-| A job must finish whatever else fails | name it in every step's `must-finish: <job>`, and give its own step `if: ${{ always() }}` |
-| A job calls a reusable workflow | add a job with `needs: <job>`, `if: failure()`, and the step with `with: { failed-job: <job> }` |
-| A job has `continue-on-error` | leave the step out |
+| A job must finish whatever else fails | name it in every `end-` job's `must-finish: <job>`, and give its own `end-` job `if: ${{ !cancelled() }}` |
+| A job has `continue-on-error` | give it no `end-` job |
 
-Only `pull_request` and `merge_group` runs are ended: nightly, release, dispatched and measurement runs go to the end. Nothing is ended on a fork's or Dependabot's runs. A fork's token is read-only. Dependabot's is read-only only by default: a job that asks for `actions: write` gets it there too, so a new dependency version that the job installs or runs can reach a token that cancels and reruns runs. Rerun an ended run with **all** jobs: the job that failed reads `cancelled`.
+`workflow-check` refuses a job that holds `actions: write` and has a checkout, an install or a `run` of repository code, in any workflow. Only `pull_request` and `merge_group` runs are ended: nightly, release, dispatched and measurement runs go to the end. Nothing is ended on a fork's or Dependabot's runs. Rerun an ended run with **all** jobs.
 
 ## The Rslib presets
 

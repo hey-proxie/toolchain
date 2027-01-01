@@ -376,7 +376,7 @@ test("`gate`, the required check, waits for the changeset check and for the test
   assert.ok(testing.length > 0 && testing.every((name) => needs.includes(name)), "every other job");
   assert.match(String(gate.if), /always\(\)/, "a gate that is skipped when a need fails reads as passed");
   const run = (gate.steps ?? []).map((step) => step.run ?? "").join("\n");
-  for (const name of needs) assert.match(run, new RegExp(`needs\\.${name}\\.result`), name);
+  for (const name of needs.filter((each) => !onlyEnds(each))) assert.match(run, new RegExp(`needs\\.${name}\\.result`), name);
   assert.doesNotMatch(run, /skipped/, "skipped is not success: a changeset check that did not run is a check that did not pass");
   assert.equal(jobs.gate.uses, undefined);
 });
