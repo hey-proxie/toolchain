@@ -442,7 +442,7 @@ test("the same name ignored in another ecosystem does not cover a freeze", () =>
   });
 });
 
-test("a freeze is read from a hand-edited file too: other quotes, a comment of its own, a comment after the name", () => {
+test("a freeze is read from a hand-edited file too: other quotes, a comment of its own, a comment after the name, a blank line", () => {
   for (const lines of [
     ["      # FROZEN: held", "      - dependency-name: 'left-pad'"],
     ["      # FROZEN: held", "      # see the runbook", "      - dependency-name: left-pad # by hand"],

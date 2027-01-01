@@ -317,7 +317,7 @@ function freezesIn(text: string): Freeze[] {
   return freezes;
 }
 
-/** An ecosystem the new file no longer has is not here: nothing in it is proposed, so nothing it froze can move. */
+/** The committed freezes `entries` would end. One in an ecosystem the new file no longer has is not counted: nothing there is proposed. */
 function lostFreezes(committed: string, entries: Entry[]): Freeze[] {
   return freezesIn(committed).filter(({ ecosystem, name }) => entries.some((entry) => entry.ecosystem === ecosystem && !entry.ignore.some((ignored) => ignored.name === name)));
 }
