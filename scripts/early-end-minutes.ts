@@ -19,7 +19,7 @@ const EVENTS = ["pull_request", "merge_group"];
 const RED_RUNS_COUNTED = 10;
 
 type Run = { id: number; workflow_id: number; event: string; created_at: string; html_url: string };
-type Job = { id: number; name: string; conclusion: string | null; started_at: string | null; completed_at: string | null; runner_id: number | null; steps?: { conclusion: string | null }[] };
+type Job = { id: number; name: string; conclusion: string | null; started_at: string | null; completed_at: string | null; runner_id: number | null; steps?: { name?: string; conclusion: string | null }[] };
 export type Row = { url: string; created: string; minutes: number };
 
 const minutesOf = (job: Job): number => (job.runner_id && job.started_at && job.completed_at
@@ -46,11 +46,14 @@ function greenMinutes(api: Api, repository: string, workflow: number): Map<strin
   return new Map([...times].map(([name, minutes]) => [name, median(minutes)]));
 }
 
-/** Whether a job of the run wrote the mark. Only a job with a failed step can have, and only a run with a cancelled job was ended. */
+/** A job that may have written the mark: it has a failed step, or its end-run step was cut by the cancel it asked for. */
+const mayHaveEnded = ({ steps = [] }: Job): boolean =>
+  steps.some(({ name = "", conclusion }) => conclusion === "failure" || (conclusion === "cancelled" && name.includes("/actions/end-run@")));
+
+/** Whether a job of the run wrote the mark. Only a run with a cancelled job was ended. */
 function wasEnded(api: Api, repository: string, jobs: Job[]): boolean {
   if (!jobs.some(({ conclusion }) => conclusion === "cancelled")) return false;
-  const failed = jobs.filter(({ steps = [] }) => steps.some(({ conclusion }) => conclusion === "failure"));
-  return failed.some(({ id }) => (api(`repos/${repository}/check-runs/${id}/annotations`) as { title: string | null }[]).some(({ title }) => title === MARK));
+  return jobs.filter(mayHaveEnded).some(({ id }) => (api(`repos/${repository}/check-runs/${id}/annotations`) as { title: string | null }[]).some(({ title }) => title === MARK));
 }
 
 export function rowsOf(api: Api, repository: string): Row[] {

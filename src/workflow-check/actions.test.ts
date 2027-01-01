@@ -161,6 +161,16 @@ test("run-verdict names the job a run was ended for, what end-run said, and its 
   assert.deepEqual(result.posts, []);
 });
 
+test("run-verdict finds the job whose end-run step the cancel cut, by what it said (HEY-680)", async () => {
+  const ender = done({ id: 2, name: "changeset-failed", conclusion: "cancelled", steps: carrying("cancelled") });
+  const said = await verdict({ jobs: [GATE, ender], log: "T ##[error]ENDED EARLY: job `changeset / changeset` failed (u)" });
+  assert.equal(said.lines[0], "::error title=The job that failed::job `changeset / changeset` failed (u)");
+  assert.deepEqual([said.posts, said.code], [[], 1]);
+  const stopped = await verdict({ jobs: [GATE, ender], log: "T ##[error]The operation was canceled." });
+  assert.equal(stopped.code, 1);
+  assert.match(stopped.said(), /cancelled before they ended: changeset-failed/);
+});
+
 test("run-verdict adds the step that end-run could not yet see", async () => {
   const cause = done({ conclusion: "cancelled", steps: carrying("failure", "Run pnpm test") });
   const result = await verdict({ jobs: [GATE, cause], log: "T ##[error]ENDED EARLY: job `checks` failed (u)" });
