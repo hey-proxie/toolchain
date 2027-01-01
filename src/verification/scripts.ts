@@ -1,0 +1,53 @@
+/** What the scripts of a `package.json` call, read from their text (HEY-683). */
+
+/** Words that start another command and are not it. */
+const RUNNERS = new Set(["npx", "pnpm", "yarn", "npm", "exec", "dlx", "bunx", "cross-env", "env"]);
+const PACKAGE_MANAGERS = new Set(["npm", "pnpm", "yarn"]);
+
+const unquoted = (word: string): string => word.replace(/^(["'])(.*)\1$/, "$2");
+
+/** The commands of a script, each as its words. */
+export function commandsOf(script: string): string[][] {
+  return script.split(/&&|\|\||[;|&\n]/).map((command) => (command.match(/"[^"]*"|'[^']*'|\S+/g) ?? []).map(unquoted))
+    .filter((words) => words.length > 0);
+}
+
+/** The words from the program a command runs: its variables and runners dropped, and the program named without its directory. */
+function programOf(words: string[]): string[] {
+  let at = 0;
+  while (at < words.length - 1 && (RUNNERS.has(words[at]) || /^[A-Za-z_]\w*=/.test(words[at]) || words[at].startsWith("-"))) at += 1;
+  return [words[at].split("/").at(-1) ?? "", ...words.slice(at + 1)];
+}
+
+/** The commands of `script` that run `program`, each as the words after its name. */
+export function callsOf(script: string, program: string): string[][] {
+  return commandsOf(script).map(programOf).filter(([name]) => name === program).map(([, ...args]) => args);
+}
+
+/** The value of `--config` or `-c` in one call. */
+export function configFlagOf(args: string[]): string | undefined {
+  const at = args.findIndex((arg) => arg === "--config" || arg === "-c");
+  if (at >= 0) return args[at + 1];
+  return args.find((arg) => arg.startsWith("--config="))?.slice("--config=".length);
+}
+
+/** The script a command runs by name (`npm run x`, `pnpm x`, `yarn x`, `npm test`), when `scripts` has it. */
+function ranScript(words: string[], scripts: Record<string, string>): string | undefined {
+  const [manager, ...rest] = words;
+  if (!PACKAGE_MANAGERS.has(manager)) return undefined;
+  const args = rest.filter((word) => !word.startsWith("-"));
+  const name = args[0] === "run" || args[0] === "run-script" ? args[1] : args[0];
+  return name !== undefined && Object.hasOwn(scripts, name) ? name : undefined;
+}
+
+/** Whether running the script `name` reaches `toolchain check`, through any number of scripts it runs. */
+export function reachesCheck(name: string, scripts: Record<string, string>, seen = new Set<string>()): boolean {
+  if (seen.has(name) || !Object.hasOwn(scripts, name)) return false;
+  seen.add(name);
+  const script = scripts[name];
+  if (callsOf(script, "toolchain").some((args) => args[0] === "check")) return true;
+  return commandsOf(script).some((words) => {
+    const next = ranScript(words, scripts);
+    return next !== undefined && reachesCheck(next, scripts, seen);
+  });
+}

@@ -1,0 +1,7 @@
+{
+  "package.json": "{\n  \"name\": \"root\",\n  \"private\": true\n}\n",
+  "tools/gadget/package.json": "{\n  \"name\": \"gadget\",\n  \"scripts\": {\n    \"test\": \"rstest run -c rstest.gadget.mjs\"\n  }\n}\n",
+  "tools/gadget/rstest.gadget.mjs": "export default {};\n",
+  "tools/gadget/src/g.spec.ts": "",
+  "src/fixtures/fake/package.json": "{\n  \"name\": \"fake\",\n  \"scripts\": {\n    \"test\": \"rstest run\"\n  }\n}\n"
+}
