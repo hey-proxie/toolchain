@@ -131,6 +131,15 @@ test("called-limit: a workflow called by a called workflow is read too, and an e
   await assert.rejects(checkWorkflowTree({ [CI]: GOOD, ".github/workflows/called.yml": loop }, noCalls), /more than 10 workflows deep/);
 });
 
+test("called-limit: ten workflows deep are read, and an eleventh is refused", async () => {
+  const chain = (length: number): Record<string, string> => Object.fromEntries(Array.from({ length }, (_, at) => [
+    `.github/workflows/${at === 0 ? "called" : `deep${at}`}.yml`,
+    at === length - 1 ? CALLED : `on: workflow_call\njobs:\n  next:\n    uses: ./.github/workflows/deep${at + 1}.yml\n`,
+  ]));
+  assert.deepEqual((await checkWorkflowTree({ [CI]: GOOD, ...chain(10) }, noCalls)).problems, []);
+  await assert.rejects(checkWorkflowTree({ [CI]: GOOD, ...chain(11) }, noCalls), /more than 10 workflows deep/);
+});
+
 const GROUP = "  group: ci-${{ github.event.pull_request.number || github.ref }}\n";
 const CANCEL = "  cancel-in-progress: ${{ github.event_name == 'pull_request' }}\n";
 
@@ -158,6 +167,11 @@ test("newer-push: a workflow that says why it keeps older runs is accepted, and 
   assert.deepEqual(await broken(`concurrency:\n${GROUP}${CANCEL}`, "# workflow-check: keeps older runs: each run reports on its own commit\nconcurrency:\n  group: x\n"), []);
   only(await broken(GROUP, "  group: x\n").then((lines) => lines), /does not name/);
   assert.deepEqual(await broken(`  pull_request:\n  merge_group:\nconcurrency:\n${GROUP}`, "  pull_request:\n    types: [opened]\n  merge_group:\nconcurrency:\n  group: x\n"), []);
+});
+
+test("newer-push: only the comment straight above the key says that older runs are kept", async () => {
+  const apart = "# workflow-check: keeps older runs: once meant\nenv: {}\nconcurrency:\n  group: x\n";
+  only(await broken(`concurrency:\n${GROUP}${CANCEL}`, apart), /does not name the pull request/);
 });
 
 const STEP = `      - if: \${{ failure() || cancelled() }}
@@ -320,6 +334,14 @@ jobs:
     runs-on: ubuntu-latest # new
     steps: [{ run: "true" }]
 `;
+
+test("--write takes a workflow GitHub does not know yet as never run, and stops on any other failure", async () => {
+  const failing = (stderr: string): Reads["api"] => () => () => { throw Object.assign(new Error("gh failed"), { stderr }); };
+  const tree = { [CI]: "on: push\njobs:\n  a:\n    runs-on: x\n" };
+  assert.match((await command(tree, ["--write"], failing("gh: Not Found (HTTP 404)"))).text, /timeout-minutes: 30 # no run measured yet/);
+  const refused = await command(tree, ["--write"], failing("gh: rate limit (HTTP 403)"));
+  assert.deepEqual([refused.code, refused.text], [2, tree[CI]]);
+});
 
 test("--write refuses a job written in braces rather than break the file", async () => {
   const braces = "on: push\njobs:\n  a: {\n    runs-on: x,\n    steps: []\n  }\n";

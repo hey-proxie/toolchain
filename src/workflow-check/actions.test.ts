@@ -149,6 +149,24 @@ test("run-verdict passes when no job was cancelled or failed for, so that the re
   assert.equal((await verdict({ jobs: [GATE, passed, allowed, done({ id: 3, conclusion: "skipped" })] })).code, 0);
 });
 
+test("a job listed with no steps, and a passing job with a step that failed, are no cause", async () => {
+  const bare = { ...done({ id: 2, name: "bare", conclusion: "failure" }), steps: undefined };
+  const tolerated = done({ id: 3, conclusion: "success", steps: carrying("skipped", "Run optional") });
+  assert.equal((await verdict({ jobs: [GATE, bare, tolerated] })).code, 0);
+  const env = { "INPUT_JOB-STATUS": "success" };
+  assert.deepEqual((await end({ jobs: [jobOf({}), bare] }, env)).posts, []);
+});
+
+test("a request GitHub fails is tried three times in all", async () => {
+  for (const [failures, code, tries] of [[2, 0, 3], [9, 1, 3]]) {
+    let asked = 0;
+    const world = github({ jobs: [GATE] });
+    const flaky = (async (url: string, init?: RequestInit) => (++asked <= failures ? new Response("", { status: 503 }) : world.deps.fetch(url, init))) as typeof fetch;
+    assert.equal(await runVerdict({ ...ENV, RUNNER_NAME: "runner-gate" }, { ...world.deps, fetch: flaky }), code);
+    assert.equal(asked, tries, `${failures} failures`);
+  }
+});
+
 test("run-verdict names the job a run was ended for, what end-run said, and its log", async () => {
   const cause = done({ conclusion: "cancelled", steps: carrying("failure") });
   const stopped = done({ id: 2, name: "slow", conclusion: "cancelled" });
