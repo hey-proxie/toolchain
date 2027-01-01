@@ -14,7 +14,7 @@ jobs:
     timeout-minutes: 5
     permissions: { actions: write }
     steps:
-      - uses: hey-proxie/toolchain/actions/end-run@b6f6201427e05b1e7f8e3a21dbad3340cebbda07
+      - uses: hey-proxie/toolchain/actions/end-run@5701c4ab2f557862376df58e56696c0ce0cb7477
         with: { failed-job: changeset }
   sleeps:
     runs-on: ubuntu-latest
@@ -23,7 +23,7 @@ jobs:
     steps:
       - run: sleep 300
       - if: ${{ failure() || cancelled() }}
-        uses: hey-proxie/toolchain/actions/end-run@b6f6201427e05b1e7f8e3a21dbad3340cebbda07
+        uses: hey-proxie/toolchain/actions/end-run@5701c4ab2f557862376df58e56696c0ce0cb7477
         with: { limit-minutes: 10 }
   gate:
     needs: [changeset, sleeps]
@@ -32,5 +32,5 @@ jobs:
     timeout-minutes: 5
     permissions: { actions: write }
     steps:
-      - uses: hey-proxie/toolchain/actions/run-verdict@b6f6201427e05b1e7f8e3a21dbad3340cebbda07
+      - uses: hey-proxie/toolchain/actions/run-verdict@5701c4ab2f557862376df58e56696c0ce0cb7477
       - run: '[ "${{ contains(needs.*.result, ''failure'') || contains(needs.*.result, ''cancelled'') || contains(needs.*.result, ''skipped'') }}" = false ]'
