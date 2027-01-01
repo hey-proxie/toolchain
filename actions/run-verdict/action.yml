@@ -1,0 +1,9 @@
+name: run-verdict
+description: The first step of gate. It says why a run was ended, and never lets an ended run read green.
+inputs:
+  token:
+    default: ${{ github.token }}
+    description: A token with actions write. Left as it is.
+runs:
+  using: node24
+  main: run-verdict.ts

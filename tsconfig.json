@@ -6,5 +6,5 @@
     "noEmit": true,
     "rewriteRelativeImportExtensions": true
   },
-  "include": ["src/**/*.ts", "rslib.config.ts", "scripts/**/*.ts", "rstest.config.ts"]
+  "include": ["src/**/*.ts", "rslib.config.ts", "scripts/**/*.ts", "actions/**/*.ts", "rstest.config.ts"]
 }
