@@ -26,7 +26,8 @@ import { newerPushProblems } from "./workflow-check/newer-push-rule.ts";
 import { fetchCalled } from "./workflow-check/read-called.ts";
 import { describeSlower, slowerJobs } from "./workflow-check/slower-jobs.ts";
 import { isWorkflowPath, parseWorkflow, type Problem, type WorkflowTree } from "./workflow-check/workflows.ts";
-import { ghApi, writeLimits, type GhApi } from "./workflow-check/write-limits.ts";
+import { ghApi, type GhApi } from "./workflow-check/job-times.ts";
+import { writeLimits } from "./workflow-check/write-limits.ts";
 
 export type { Problem, RuleName, WorkflowTree } from "./workflow-check/workflows.ts";
 export type { ReadCalled } from "./workflow-check/limit-rules.ts";

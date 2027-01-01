@@ -7,7 +7,7 @@
  */
 import { basename } from "node:path";
 import { isWorkflowPath, parseWorkflow, type WorkflowTree } from "./workflows.ts";
-import { secondsOf, successfulJobs, type GhApi, type RanJob } from "./write-limits.ts";
+import { secondsOf, successfulJobs, type GhApi, type RanJob } from "./job-times.ts";
 
 const DAY_MS = 86_400_000;
 const WINDOW_DAYS = 7;

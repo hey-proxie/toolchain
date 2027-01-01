@@ -3,62 +3,19 @@
  * writes why as an annotation and cancels the run. It then exits 1: the failed step is the mark that tells this job from one the cancel only
  * stopped, since GitHub reads both as `cancelled`.
  *
- * Self-contained: the runner runs this file with `node` and installs nothing.
+ * The runner runs this file with `node` and installs nothing.
  */
 import { readFileSync, realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { escapeData, isEndRunStep, messageOf, readJobs, realDeps, request, type Deps, type Env, type Job } from "../shared/run-api.ts";
 
 /** The words `scripts/early-end-minutes.ts` and `run-verdict` find a run that was ended early by. */
 export const MARK = "ENDED EARLY";
 const ENDS = ["pull_request", "merge_group"];
-const ATTEMPTS = 3;
 /** GitHub's start time is to the second, and the limit's clock may start a moment after it. */
 const LIMIT_TOLERANCE_SECONDS = 10;
 
-export type Env = Record<string, string | undefined>;
-export type Deps = { fetch: typeof fetch; log: (line: string) => void; sleep: (ms: number) => Promise<void> };
-
-type Step = { name: string; conclusion: string | null };
-export type Job = {
-  id: number;
-  name: string;
-  status: string;
-  conclusion: string | null;
-  started_at: string | null;
-  html_url: string;
-  runner_name: string | null;
-  steps?: Step[];
-};
-
 const input = (env: Env, name: string): string => (env[`INPUT_${name.toUpperCase()}`] ?? "").trim();
-const escapeData = (text: string): string => text.replaceAll("%", "%25").replaceAll("\r", "%0D").replaceAll("\n", "%0A");
-
-const repositoryUrl = (env: Env): string => `${env.GITHUB_API_URL}/repos/${env.GITHUB_REPOSITORY}`;
-
-async function request(env: Env, deps: Deps, path: string, method = "GET"): Promise<Response> {
-  const headers = { authorization: `Bearer ${input(env, "token")}`, accept: "application/vnd.github+json" };
-  for (let attempt = 1; ; attempt += 1) {
-    try {
-      const response = await deps.fetch(`${repositoryUrl(env)}/${path}`, { method, headers });
-      if (response.status < 500 || attempt === ATTEMPTS) return response;
-    } catch (cause) {
-      if (attempt === ATTEMPTS) throw cause;
-    }
-    await deps.sleep(attempt * 2000);
-  }
-}
-
-/** The jobs of this attempt of the run, and the time by GitHub's clock. */
-async function readJobs(env: Env, deps: Deps): Promise<{ jobs: Job[]; now: number }> {
-  const jobs: Job[] = [];
-  for (let page = 1; ; page += 1) {
-    const response = await request(env, deps, `actions/runs/${env.GITHUB_RUN_ID}/attempts/${env.GITHUB_RUN_ATTEMPT}/jobs?per_page=100&page=${page}`);
-    if (!response.ok) throw new Error(`the run's jobs could not be read: HTTP ${response.status}`);
-    const body = (await response.json()) as { total_count: number; jobs: Job[] };
-    jobs.push(...body.jobs);
-    if (jobs.length >= body.total_count || body.jobs.length === 0) return { jobs, now: Date.parse(response.headers.get("date") ?? "") || Date.now() };
-  }
-}
 
 /** Whether GitHub gives this run a read-only token: a fork's pull request, or Dependabot's. */
 function readOnly(env: Env): boolean {
@@ -69,8 +26,8 @@ function readOnly(env: Env): boolean {
 /** Whether `job` is `name`, a matrix leg of it, or a job of the workflow it calls. */
 const isNamed = (job: Job, name: string): boolean => job.name === name || job.name.startsWith(`${name} (`) || job.name.startsWith(`${name} / `);
 
-/** The mark: this action's own step, failed. A job that may fail never carries the step. */
-export const endedTheRun = (job: Job): boolean => (job.steps ?? []).some((step) => step.name.includes("/actions/end-run@") && step.conclusion === "failure");
+/** The mark: this action's own step, failed. */
+const endedTheRun = (job: Job): boolean => (job.steps ?? []).some((step) => isEndRunStep(step) && step.conclusion === "failure");
 
 type Found = { jobs: Job[]; own: Job | undefined; now: number };
 
@@ -116,7 +73,7 @@ async function find(env: Env, deps: Deps): Promise<Found> {
     const { jobs, now } = await readJobs(env, deps);
     return { jobs, now, own: jobs.find((job) => job.runner_name === env.RUNNER_NAME && job.status === "in_progress") };
   } catch (cause) {
-    deps.log(`::warning::end-run: ${escapeData(cause instanceof Error ? cause.message : String(cause))}`);
+    deps.log(`::warning::end-run: ${escapeData(messageOf(cause))}`);
     return { jobs: [], now: Date.now(), own: undefined };
   }
 }
@@ -154,5 +111,5 @@ export async function run(env: Env, deps: Deps): Promise<number> {
 
 const entry = process.argv[1];
 if (entry !== undefined && realpathSync(entry) === realpathSync(fileURLToPath(import.meta.url))) {
-  process.exitCode = await run(process.env, { fetch, log: console.log, sleep: (ms) => new Promise((done) => setTimeout(done, ms)) });
+  process.exitCode = await run(process.env, realDeps);
 }
