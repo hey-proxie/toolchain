@@ -1,0 +1,147 @@
+{
+  "takenOn": "2027-01-01",
+  "repositories": [
+    {
+      "name": "a11ign/a11ign",
+      "commit": "6b0190f59b030cc175a24cf12af63744010e2eb1",
+      "manifests": {
+        "package.json": "0.17.4",
+        "packages/cli/package.json": "0.17.4",
+        "packages/judge/package.json": "0.17.4",
+        "packages/scorer/package.json": "0.17.4"
+      },
+      "workflows": {
+        ".github/workflows/release.yml": [
+          "hey-proxie/toolchain/.github/workflows/release-per-merge.yml@7b8fe584676232fecce1c3c1e626105b04874b4e"
+        ]
+      }
+    },
+    {
+      "name": "a11ign/lab",
+      "commit": "4996bb29823354a4c3a4d1234934509810fe98aa",
+      "manifests": {
+        "package.json": "0.17.4"
+      },
+      "workflows": {
+        ".github/workflows/ci.yml": [
+          "hey-proxie/toolchain/.github/workflows/changeset-required.yml@1aa1808e3b9696625a911fe41840311fb987eeba"
+        ],
+        ".github/workflows/release.yml": [
+          "hey-proxie/toolchain/.github/workflows/release-per-merge.yml@1aa1808e3b9696625a911fe41840311fb987eeba"
+        ]
+      }
+    },
+    {
+      "name": "a11ign/screenreader-fleet",
+      "commit": "a0b8bad495045bf576980483cee7e6a249288941",
+      "manifests": {
+        "package.json": "0.17.4"
+      },
+      "workflows": {
+        ".github/workflows/ci.yml": [
+          "hey-proxie/toolchain/.github/workflows/changeset-required.yml@1aa1808e3b9696625a911fe41840311fb987eeba"
+        ],
+        ".github/workflows/release.yml": [
+          "hey-proxie/toolchain/.github/workflows/release-per-merge.yml@7b8fe584676232fecce1c3c1e626105b04874b4e"
+        ]
+      }
+    },
+    {
+      "name": "a11ign/a11ign.github.io",
+      "commit": "76040ca49d5d4449a164e05d8565ea576fba0dc2",
+      "manifests": {
+        "package.json": "0.17.4"
+      },
+      "workflows": {}
+    },
+    {
+      "name": "a11ign/announcement-emulator",
+      "commit": "37ec96f737a9a35d77009c22c89c7cc919e1d39b",
+      "manifests": {
+        "middleware/package.json": "0.17.4"
+      },
+      "workflows": {
+        ".github/workflows/release.yml": [
+          "hey-proxie/toolchain/.github/workflows/release-per-merge.yml@1aa1808e3b9696625a911fe41840311fb987eeba"
+        ]
+      }
+    },
+    {
+      "name": "a11ign/zz-throwaway-rename-trial",
+      "commit": "505ddb5fff0f388f105aed6aab21fd50c50b6cbc",
+      "manifests": {},
+      "workflows": {}
+    },
+    {
+      "name": "a11ign/.github",
+      "commit": "78dbfdef5b462e1308179d8fe829a9324ac6f900",
+      "manifests": {},
+      "workflows": {}
+    },
+    {
+      "name": "a11ign/nvda-speech-stream",
+      "commit": "bcdf88382766a3db0b89f6689497d6a524f3942d",
+      "manifests": {
+        "package.json": "0.17.4"
+      },
+      "workflows": {}
+    },
+    {
+      "name": "a11ign/control",
+      "commit": "13baa96ff495640d88f10a208dc00d59a0e062b5",
+      "manifests": {
+        "package.json": "^0.17.3"
+      },
+      "workflows": {
+        ".github/workflows/ci.yml": [
+          "hey-proxie/toolchain/.github/workflows/changeset-required.yml@1aa1808e3b9696625a911fe41840311fb987eeba"
+        ],
+        ".github/workflows/release.yml": [
+          "hey-proxie/toolchain/.github/workflows/release-per-merge.yml@1aa1808e3b9696625a911fe41840311fb987eeba"
+        ]
+      }
+    },
+    {
+      "name": "a11ign/documents",
+      "commit": "49043105e6890195af53382de1ab2f2aaf2516bb",
+      "manifests": {
+        "package.json": "0.17.4"
+      },
+      "workflows": {
+        ".github/workflows/ci.yml": [
+          "hey-proxie/toolchain/.github/workflows/changeset-required.yml@1aa1808e3b9696625a911fe41840311fb987eeba"
+        ],
+        ".github/workflows/release.yml": [
+          "hey-proxie/toolchain/.github/workflows/release-per-merge.yml@1aa1808e3b9696625a911fe41840311fb987eeba"
+        ]
+      }
+    },
+    {
+      "name": "a11ign/screenreader-worker",
+      "commit": "56cb6a83823bd33dea87c9dc6969f1e563aa4aeb",
+      "manifests": {
+        "package.json": "0.17.2"
+      },
+      "workflows": {
+        ".github/workflows/ci.yml": [
+          "hey-proxie/toolchain/.github/workflows/changeset-required.yml@1aa1808e3b9696625a911fe41840311fb987eeba"
+        ],
+        ".github/workflows/release.yml": [
+          "hey-proxie/toolchain/.github/workflows/release-per-merge.yml@7b8fe584676232fecce1c3c1e626105b04874b4e"
+        ]
+      }
+    },
+    {
+      "name": "a11ign/zz-throwaway-bots-level-3633",
+      "commit": null,
+      "manifests": {},
+      "workflows": {}
+    },
+    {
+      "name": "a11ign/zz-throwaway-bots-team-flag-3633",
+      "commit": null,
+      "manifests": {},
+      "workflows": {}
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "package.json": "{\n  \"name\": \"root\",\n  \"private\": true,\n  \"packageManager\": \"pnpm@10.0.0\",\n  \"devDependencies\": {\n    \"@example-org/toolchain\": \"1.0.0\"\n  }\n}\n",
+  "pnpm-workspace.yaml": "packages:\n  - packages/*\n",
+  "packages/nested/package.json": "{\n  \"name\": \"@example-org/nested\",\n  \"engines\": {\n    \"node\": \">=22\"\n  },\n  \"dependencies\": {\n    \"@example-org/toolchain\": \"^0.9.0\"\n  },\n  \"scripts\": {\n    \"layout\": \"layout-check --root .\",\n    \"deps\": \"npx --yes --package @example-org/toolchain dependabot-config --check\"\n  }\n}\n",
+  "packages/nested/src/index.ts": "export { sandboxGitEnv } from \"@example-org/toolchain/lib/git-env\";\nimport { stripComments } from \"@example-org/toolchain/lib/source-text\";\nconst dist = \"node_modules/@example-org/toolchain/dist/layout-check.mjs\";\nconst root = process.env.TOOLCHAIN_PROJECT_ROOT;\nconst TOOLCHAIN_NAME = \"@example-org/toolchain\";\n",
+  "packages/nested/src/user.ts": "import { sandboxGitEnv } from \"./index.js\";\n",
+  "packages/nested/src/index.test.ts": "assert.match(source, \"@example-org/toolchain/rstest-config\");\n",
+  "packages/nested/tsconfig.json": "{\n  \"extends\": \"@example-org/toolchain/tsconfig.base.json\"\n}\n",
+  "packages/nested/rstest.config.ts": "import { defineToolchainConfig } from \"@example-org/toolchain/rstest-config\";\n",
+  "scripts/verify.ts": "const line = output.find((text) => text.startsWith(\"VERDICT \"));\n",
+  "pnpm-lock.yaml": "lockfileVersion: '9.0'\n---\nlockfileVersion: '9.0'\nimporters:\n  .:\n    devDependencies:\n      '@example-org/toolchain':\n        specifier: 1.0.0\n        version: 1.0.0(typescript@6.0.3)\n  packages/nested:\n    dependencies:\n      '@example-org/toolchain':\n        specifier: ^0.9.0\n        version: 0.9.4\nsnapshots:\n  '@example-org/toolchain@1.0.0(typescript@6.0.3)': {}\n  '@example-org/fleet@2.0.0':\n    dependencies:\n      '@example-org/toolchain': 0.5.0(typescript@6.0.3)\n"
+}

@@ -1,0 +1,100 @@
+[
+  {
+    "name": "a11ign/.github",
+    "state": "read",
+    "reason": null,
+    "defaultBranch": "main",
+    "commit": "78dbfdef5b462e1308179d8fe829a9324ac6f900"
+  },
+  {
+    "name": "a11ign/a11ign",
+    "state": "read",
+    "reason": null,
+    "defaultBranch": "main",
+    "commit": "b358cd19ffece5729092f50dee069fd7ad3f6a57"
+  },
+  {
+    "name": "a11ign/a11ign.github.io",
+    "state": "read",
+    "reason": null,
+    "defaultBranch": "main",
+    "commit": "76040ca49d5d4449a164e05d8565ea576fba0dc2"
+  },
+  {
+    "name": "a11ign/announcement-emulator",
+    "state": "read",
+    "reason": null,
+    "defaultBranch": "main",
+    "commit": "50c132a4973002a6656671ad3b88cd43a3859458"
+  },
+  {
+    "name": "a11ign/control",
+    "state": "read",
+    "reason": null,
+    "defaultBranch": "main",
+    "commit": "b1dc7838c4403969343171d5bc323b9c6f084a84"
+  },
+  {
+    "name": "a11ign/documents",
+    "state": "read",
+    "reason": null,
+    "defaultBranch": "main",
+    "commit": "49043105e6890195af53382de1ab2f2aaf2516bb"
+  },
+  {
+    "name": "a11ign/lab",
+    "state": "read",
+    "reason": null,
+    "defaultBranch": "main",
+    "commit": "4996bb29823354a4c3a4d1234934509810fe98aa"
+  },
+  {
+    "name": "a11ign/nvda-speech-stream",
+    "state": "read",
+    "reason": null,
+    "defaultBranch": "main",
+    "commit": "bcdf88382766a3db0b89f6689497d6a524f3942d"
+  },
+  {
+    "name": "a11ign/screenreader-fleet",
+    "state": "read",
+    "reason": null,
+    "defaultBranch": "main",
+    "commit": "a0b8bad495045bf576980483cee7e6a249288941"
+  },
+  {
+    "name": "a11ign/screenreader-worker",
+    "state": "read",
+    "reason": null,
+    "defaultBranch": "main",
+    "commit": "56cb6a83823bd33dea87c9dc6969f1e563aa4aeb"
+  },
+  {
+    "name": "a11ign/zz-throwaway-bots-level-3633",
+    "state": "archived",
+    "reason": "archived, and empty",
+    "defaultBranch": null,
+    "commit": null
+  },
+  {
+    "name": "a11ign/zz-throwaway-bots-team-flag-3633",
+    "state": "archived",
+    "reason": "archived, and empty",
+    "defaultBranch": null,
+    "commit": null
+  },
+  {
+    "name": "a11ign/zz-throwaway-rename-trial",
+    "state": "out-of-scope",
+    "reason": "a throwaway repository, by its name",
+    "defaultBranch": "main",
+    "commit": "505ddb5fff0f388f105aed6aab21fd50c50b6cbc"
+  },
+  {
+    "name": "hey-proxie/atomaut",
+    "state": "read",
+    "reason": null,
+    "defaultBranch": "main",
+    "commit": "ec5c89ba04784da6e32c56a6230312012251bd98"
+  }
+]

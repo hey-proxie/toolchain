@@ -1,0 +1,9 @@
+{
+  "package.json": "{\n  \"name\": \"history\",\n  \"private\": true,\n  \"scripts\": {\n    \"layout-check\": \"echo off\"\n  }\n}\n",
+  "CHANGELOG.md": "- moved to @example-org/toolchain\n",
+  ".changeset/a.md": "Uses `@example-org/toolchain/rstest-config`.\n",
+  "docs/adr/0001-toolchain.md": "We chose @example-org/toolchain.\n",
+  "README.md": "Install @example-org/toolchain.\n",
+  "src/a.ts": "// was: import x from \"@example-org/toolchain/lib/source-text\"\nconst a = 1; /* @example-org/toolchain */\n",
+  ".github/workflows/ci.yml": "name: ci\non: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      # uses: example-org/toolchain/.github/workflows/changeset-required.yml@main\n      - run: echo ok\n"
+}
