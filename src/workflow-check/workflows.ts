@@ -4,7 +4,7 @@
  */
 import { isMap, isScalar, parseDocument, type Document } from "yaml";
 
-export type RuleName = "limit" | "called-limit" | "newer-push" | "end-run";
+export type RuleName = "limit" | "called-limit" | "newer-push" | "end-run" | "write-token";
 export type Problem = { rule: RuleName; file: string; job?: string; why: string };
 /** `{ path: text }`, the paths relative to the repository's root. */
 export type WorkflowTree = Readonly<Record<string, string>>;
@@ -27,6 +27,7 @@ export type Workflow = {
   document: Document;
   on: Record<string, unknown>;
   concurrency?: unknown;
+  permissions?: unknown;
   jobs: Record<string, Job>;
 };
 
@@ -51,7 +52,7 @@ export function parseWorkflow(file: string, text: string): Workflow {
   const value = asRecord(document.toJS());
   const jobs = asRecord(value.jobs) as Record<string, Job>;
   if (Object.keys(jobs).length === 0) throw new Error(`${file} has no jobs`);
-  return { file, text, document, on: eventsOf(value.on), concurrency: value.concurrency, jobs };
+  return { file, text, document, on: eventsOf(value.on), concurrency: value.concurrency, permissions: value.permissions, jobs };
 }
 
 /** The name GitHub shows for a job. */

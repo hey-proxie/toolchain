@@ -267,12 +267,14 @@ gh api --paginate "repos/$REPOSITORY/actions/runs/$RUN_ID/attempts/$ATTEMPT/jobs
     map(.jobs[])
     | def cut: .conclusion == "cancelled" and (any(.steps[]?; .conclusion == "failure") | not);
       def marked: any(.steps[]?; .conclusion == "failure" and ((.name // "") | contains("/actions/end-run@")));
+      def ender: (.name | startswith("end-")) and any(.steps[]?; (.name // "") | contains("/actions/end-run@"));
       if $run != "cancelled" then map(select(.conclusion == "failure"))
       elif any(.[]; .name == "gate" and .conclusion == "failure") then
         map(select(.conclusion == "failure" or .conclusion == "cancelled"))
         | if any(.[]; marked) then map(select(cut | not)) else . end
       else [] end
     | if length > 1 then map(select(.name != "gate")) else . end
+    | if any(.[]; ender | not) then map(select(ender | not)) else . end
     | .[] | {id, name, url: .html_url, cut: cut}' > "$dir/failed.jsonl"
 failed=$(wc -l < "$dir/failed.jsonl")
 [ "$failed" -gt 0 ] || none "run $RUN_ID ended $RUN_CONCLUSION with no failed job to read"

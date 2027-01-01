@@ -367,11 +367,16 @@ test("`gate`, the required check, waits for the changeset check and for the test
   const gate = jobs.gate;
   const needs = [gate.needs ?? []].flat();
   assert.ok(needs.includes(callerName));
-  const testing = Object.keys(jobs).filter((name) => name !== "gate" && name !== callerName);
+  // A job that only ends the run for a called workflow's job (HEY-680) judges nothing: the result of that job is what `gate` holds.
+  const onlyEnds = (name: string): boolean => {
+    const steps = jobs[name].steps ?? [];
+    return steps.length > 0 && steps.every((step) => step.with?.["failed-job"] !== undefined);
+  };
+  const testing = Object.keys(jobs).filter((name) => name !== "gate" && name !== callerName && !onlyEnds(name));
   assert.ok(testing.length > 0 && testing.every((name) => needs.includes(name)), "every other job");
   assert.match(String(gate.if), /always\(\)/, "a gate that is skipped when a need fails reads as passed");
   const run = (gate.steps ?? []).map((step) => step.run ?? "").join("\n");
-  for (const name of needs) assert.match(run, new RegExp(`needs\\.${name}\\.result`), name);
+  for (const name of needs.filter((each) => !onlyEnds(each))) assert.match(run, new RegExp(`needs\\.${name}\\.result`), name);
   assert.doesNotMatch(run, /skipped/, "skipped is not success: a changeset check that did not run is a check that did not pass");
   assert.equal(jobs.gate.uses, undefined);
 });

@@ -7,6 +7,7 @@
  *   called-limit  a job that calls a reusable workflow whose jobs break `limit`, read at the ref it is called at
  *   newer-push    a workflow `pull_request` starts on `synchronize` that does not cancel the older run
  *   end-run       `actions/end-run` or `actions/run-verdict` missing, or set up so that it does not do its work
+ *   write-token   a job that holds `actions: write` and has a checkout, an install or a `run` of the repository's code
  *
  * It also WARNS, and does not fail, when a job took much longer in the last week than in the week before (`slower-jobs.ts`). That reads the
  * job times with `gh`, so in CI the step sets `GH_TOKEN`; where they cannot be read, it says so and the check goes on.
@@ -22,6 +23,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { calledLimitProblems, limitProblems, type ReadCalled } from "./workflow-check/limit-rules.ts";
 import { endRunProblems } from "./workflow-check/end-run-rule.ts";
+import { writeTokenProblems } from "./workflow-check/write-token-rule.ts";
 import { newerPushProblems } from "./workflow-check/newer-push-rule.ts";
 import { fetchCalled } from "./workflow-check/read-called.ts";
 import { describeSlower, slowerJobs } from "./workflow-check/slower-jobs.ts";
@@ -43,6 +45,7 @@ export async function checkWorkflowTree(tree: WorkflowTree, readCalled: ReadCall
   }
   const found = await Promise.all(workflows.map(async (workflow) => [
     ...limitProblems(workflow), ...await calledLimitProblems(workflow, tree, readCalled), ...newerPushProblems(workflow), ...endRunProblems(workflow),
+    ...await writeTokenProblems(workflow, { tree, readCalled }),
   ]));
   const problems = found.flat();
   return { ok: problems.length === 0, problems, message: problems.map(describeProblem).join("\n"), workflowCount: workflows.length };

@@ -56,83 +56,109 @@ async function end(api: Api, env: Record<string, string> = {}, payload: unknown 
     const event = join(directory, "event.json");
     writeFileSync(event, JSON.stringify(payload));
     const world = github(api);
-    const code = await endRun({ ...ENV, GITHUB_EVENT_PATH: event, "INPUT_LIMIT-MINUTES": "15", "INPUT_JOB-STATUS": "failure", ...env }, world.deps);
+    const code = await endRun({ ...ENV, GITHUB_EVENT_PATH: event, "INPUT_FAILED-JOB": "checks", ...env }, world.deps);
     return { code, ...world };
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
 }
 
-const OWN = jobOf({ steps: [{ name: "Run pnpm test", conclusion: "failure" }] });
+const BROKEN = jobOf({ status: "completed", conclusion: "failure", steps: [{ name: "Run pnpm test", conclusion: "failure" }] });
+const ENDER = jobOf({ id: 8, name: "end-checks" });
 
-test("a job that failed names itself and its step, cancels the run and exits 1", async () => {
-  const result = await end({ jobs: [OWN] });
-  assert.deepEqual(result.posts, ["cancel"]);
-  assert.equal(result.code, 1);
+test("the job that ends the run names the failed job and its step, cancels the run and exits 1", async () => {
+  const result = await end({ jobs: [BROKEN, ENDER] });
+  assert.deepEqual([result.posts, result.code], [["cancel"], 1]);
   assert.equal(result.lines[0], "::error title=ENDED EARLY::ENDED EARLY: job `checks` failed at step `Run pnpm test` (https://example.test/job/1)");
 });
 
-test("a cancelled job that ran for its limit names the limit; one cancelled before it does nothing", async () => {
-  const cancelled = { "INPUT_JOB-STATUS": "cancelled" };
-  const limit = await end({ jobs: [jobOf({})], elapsed: 15 * 60 - 5 }, cancelled);
-  assert.match(limit.said(), /ENDED EARLY: job `checks` hit its limit of 15 minutes/);
-  assert.deepEqual([limit.posts, limit.code], [["cancel"], 1]);
-  const replaced = await end({ jobs: [jobOf({})], elapsed: 15 * 60 - 60 }, cancelled);
-  assert.deepEqual([replaced.posts, replaced.code], [[], 0]);
-  assert.doesNotMatch(replaced.said(), /ENDED EARLY/);
+test("a job that reads cancelled, as at its time limit, ends the run too", async () => {
+  const result = await end({ jobs: [jobOf({ status: "completed", conclusion: "cancelled" }), ENDER] });
+  assert.deepEqual([result.posts, result.code], [["cancel"], 1]);
+  assert.match(result.said(), /ENDED EARLY: job `checks` was cancelled before it ended, as at its time limit/);
+});
+
+test("the failed leg of a matrix, or the failed job of a called workflow, is the one named", async () => {
+  for (const name of ["checks (b)", "checks / inner"]) {
+    const passed = jobOf({ id: 2, name: "checks (a)", status: "completed", conclusion: "success" });
+    const result = await end({ jobs: [passed, { ...BROKEN, name }] });
+    assert.ok(result.said().includes(`job \`${name}\` failed`), result.said());
+  }
 });
 
 test("only a pull request or merge queue run is ended", async () => {
   for (const event of ["workflow_dispatch", "schedule", "push", "release"]) {
-    const result = await end({ jobs: [OWN] }, { GITHUB_EVENT_NAME: event });
+    const result = await end({ jobs: [BROKEN] }, { GITHUB_EVENT_NAME: event });
     assert.deepEqual([result.posts, result.code], [[], 0], event);
   }
-  assert.deepEqual((await end({ jobs: [OWN] }, { GITHUB_EVENT_NAME: "merge_group" })).posts, ["cancel"]);
+  assert.deepEqual((await end({ jobs: [BROKEN] }, { GITHUB_EVENT_NAME: "merge_group" })).posts, ["cancel"]);
 });
 
 test("a fork's or Dependabot's run, or a refused cancel, does nothing and does not fail", async () => {
-  const fork = await end({ jobs: [OWN] }, {}, { pull_request: { head: { repo: { fork: true } } } });
-  const bot = await end({ jobs: [OWN] }, { GITHUB_ACTOR: "dependabot[bot]" });
+  const fork = await end({ jobs: [BROKEN] }, {}, { pull_request: { head: { repo: { fork: true } } } });
+  const bot = await end({ jobs: [BROKEN] }, { GITHUB_ACTOR: "dependabot[bot]" });
   for (const result of [fork, bot]) assert.deepEqual([result.posts, result.code, result.said().includes("ENDED EARLY")], [[], 0, false]);
-  const refused = await end({ jobs: [OWN], cancel: 403 });
+  const refused = await end({ jobs: [BROKEN], cancel: 403 });
   assert.equal(refused.code, 0);
   assert.match(refused.said(), /refused \(HTTP 403\)/);
 });
 
 test("a run another job is already cancelling is marked all the same", async () => {
-  assert.equal((await end({ jobs: [OWN], cancel: 409 })).code, 1);
+  assert.equal((await end({ jobs: [BROKEN], cancel: 409 })).code, 1);
 });
 
-test("jobs that cannot be read still end the run for a job that failed", async () => {
+test("jobs that cannot be read still end the run, since this job runs only after a failure", async () => {
   const result = await end({ jobsStatus: 404 });
   assert.deepEqual([result.posts, result.code], [["cancel"], 1]);
 });
 
+test("a must-finish job's end job, which runs after a success too, claims no failure when the jobs cannot be read", async () => {
+  const result = await end({ jobsStatus: 404 }, { "INPUT_MUST-FINISH": "checks" });
+  assert.deepEqual([result.posts, result.code, result.said().includes("ENDED EARLY")], [[], 0, false]);
+});
+
+test("a step that names no job to wait for fails and ends nothing", async () => {
+  const result = await end({ jobs: [BROKEN] }, { "INPUT_FAILED-JOB": "" });
+  assert.deepEqual([result.posts, result.code], [[], 1]);
+});
+
 test("the run is left alone while a must-finish job is unfinished or not listed", async () => {
   const env = { "INPUT_MUST-FINISH": "trace" };
-  for (const jobs of [[OWN], [OWN, jobOf({ id: 2, name: "trace (a)", runner_name: "runner-2" })]]) {
+  for (const jobs of [[BROKEN], [BROKEN, jobOf({ id: 2, name: "trace (a)" })]]) {
     const result = await end({ jobs }, env);
     assert.deepEqual([result.posts, result.code], [[], 1]);
     assert.match(result.said(), /ENDED EARLY[\s\S]*leaving the run to finish trace/);
   }
 });
 
-test("a must-finish job that succeeded ends the run for the job that failed earlier, and stays green", async () => {
-  const env = { "INPUT_MUST-FINISH": "trace", "INPUT_JOB-STATUS": "success" };
-  const trace = jobOf({ id: 2, name: "trace" });
-  const failed = jobOf({ id: 3, name: "checks", runner_name: "runner-2", status: "completed", conclusion: "failure", steps: carrying("failure", "Run x") });
-  const ended = await end({ jobs: [trace, failed] }, env);
+test("after a must-finish job that succeeded, its end job ends the run for an earlier failure and stays green", async () => {
+  const env = { "INPUT_MUST-FINISH": "trace", "INPUT_FAILED-JOB": "trace" };
+  const trace = jobOf({ id: 2, name: "trace", status: "completed", conclusion: "success" });
+  const marked = jobOf({ id: 3, name: "end-checks", status: "completed", conclusion: "failure", steps: carrying("failure") });
+  const ended = await end({ jobs: [trace, BROKEN, marked] }, env);
   assert.deepEqual([ended.posts, ended.code], [["cancel"], 0]);
-  assert.match(ended.said(), /job `checks` failed earlier/);
-  const allowed = { ...failed, steps: [{ name: "Run x", conclusion: "failure" }] };
-  assert.deepEqual((await end({ jobs: [trace, allowed] }, env)).posts, [], "a job without the step may fail");
+  assert.match(ended.said(), /job `end-checks` ended the run earlier/);
+  const allowed = await end({ jobs: [trace, BROKEN] }, env);
+  assert.deepEqual(allowed.posts, [], "a job with no end job may fail");
 });
 
-test("the job that ends the run for a called workflow names the called job", async () => {
-  const called = jobOf({ id: 4, name: "changeset / changeset", runner_name: "runner-9", status: "completed", conclusion: "failure" });
-  const result = await end({ jobs: [jobOf({ name: "changeset-failed" }), called] }, { "INPUT_FAILED-JOB": "changeset", "INPUT_JOB-STATUS": "success" });
-  assert.match(result.said(), /ENDED EARLY: job `changeset \/ changeset` failed \(https:\/\/example\.test\/job\/4\)/);
-  assert.deepEqual([result.posts, result.code], [["cancel"], 1], "it fails, so that it carries the mark the called job cannot");
+test("the job waited for is read again until it is recorded as completed", async () => {
+  let reads = 0;
+  const world = github({ jobs: [jobOf({})] });
+  const late = (async (url: string, init?: RequestInit) => {
+    if (url.includes("/jobs?") && ++reads === 2) return github({ jobs: [BROKEN] }).deps.fetch(url, init);
+    return world.deps.fetch(url, init);
+  }) as typeof fetch;
+  const directory = mkdtempSync(join(tmpdir(), "end-run-"));
+  try {
+    const event = join(directory, "event.json");
+    writeFileSync(event, "{}");
+    await endRun({ ...ENV, GITHUB_EVENT_PATH: event, "INPUT_FAILED-JOB": "checks" }, { ...world.deps, fetch: late });
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+  assert.equal(reads, 2);
+  assert.match(world.said(), /failed at step `Run pnpm test`/);
 });
 
 async function verdict(api: Api) {
@@ -153,8 +179,6 @@ test("a job listed with no steps, and a passing job with a step that failed, are
   const bare = { ...done({ id: 2, name: "bare", conclusion: "failure" }), steps: undefined };
   const tolerated = done({ id: 3, conclusion: "success", steps: carrying("skipped", "Run optional") });
   assert.equal((await verdict({ jobs: [GATE, bare, tolerated] })).code, 0);
-  const env = { "INPUT_JOB-STATUS": "success" };
-  assert.deepEqual((await end({ jobs: [jobOf({}), bare] }, env)).posts, []);
 });
 
 test("a request GitHub fails is tried three times in all", async () => {
@@ -189,29 +213,18 @@ test("run-verdict finds the job whose end-run step the cancel cut, by what it sa
   assert.match(stopped.said(), /cancelled before they ended: changeset-failed/);
 });
 
-test("run-verdict adds the step that end-run could not yet see", async () => {
-  const cause = done({ conclusion: "cancelled", steps: carrying("failure", "Run pnpm test") });
-  const result = await verdict({ jobs: [GATE, cause], log: "T ##[error]ENDED EARLY: job `checks` failed (u)" });
-  assert.equal(result.lines[0], "::error title=The job that failed::job `checks` failed (u), failed at step `Run pnpm test`");
-});
-
-test("end-run reads the jobs again while the failed step is not recorded yet", async () => {
-  let reads = 0;
-  const world = github({ jobs: [jobOf({})] });
-  const late = (async (url: string, init?: RequestInit) => {
-    if (url.includes("/jobs?") && ++reads === 2) return github({ jobs: [OWN] }).deps.fetch(url, init);
-    return world.deps.fetch(url, init);
+test("run-verdict prints the log of the job the run was ended for, not of the job that ended it", async () => {
+  const failed = done({ conclusion: "failure", steps: [{ name: "Run pnpm test", conclusion: "failure" }] });
+  const ender = done({ id: 2, name: "end-checks", conclusion: "failure", steps: carrying("failure") });
+  const logs: Record<string, string> = { "2": "T ##[error]ENDED EARLY: job `checks` failed (https://example.test/job/1)", "1": "AssertionError in checks" };
+  const world = github({ jobs: [GATE, failed, ender] });
+  const byJob = (async (url: string, init?: RequestInit) => {
+    const id = /jobs\/(\d+)\/logs/.exec(url)?.[1];
+    return id === undefined ? world.deps.fetch(url, init) : new Response(logs[id]);
   }) as typeof fetch;
-  const directory = mkdtempSync(join(tmpdir(), "end-run-"));
-  try {
-    const event = join(directory, "event.json");
-    writeFileSync(event, "{}");
-    await endRun({ ...ENV, GITHUB_EVENT_PATH: event, "INPUT_JOB-STATUS": "failure" }, { ...world.deps, fetch: late });
-  } finally {
-    rmSync(directory, { recursive: true, force: true });
-  }
-  assert.equal(reads, 2);
-  assert.match(world.said(), /failed at step `Run pnpm test`/);
+  assert.equal(await runVerdict({ ...ENV, RUNNER_NAME: "runner-gate" }, { ...world.deps, fetch: byJob }), 1);
+  assert.ok(world.lines.includes("AssertionError in checks"), world.said());
+  assert.ok(world.lines.includes("::group::The last 150 lines of checks"));
 });
 
 test("run-verdict names the step a job failed at, and prints only the last 150 lines", async () => {
@@ -219,7 +232,7 @@ test("run-verdict names the step a job failed at, and prints only the last 150 l
   const log = Array.from({ length: 200 }, (_, at) => `line ${at}`).join("\n");
   const result = await verdict({ jobs: [GATE, cause], log });
   assert.equal(result.code, 1);
-  assert.match(result.lines[0], /job `checks` failed at step `Run pnpm test`/);
+  assert.match(result.lines[0], /job `checks` ended the run/);
   assert.equal(result.lines.filter((line) => /^line \d+$/.test(line)).length, 150);
 });
 

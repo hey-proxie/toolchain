@@ -464,6 +464,21 @@ test("a run ended at its first failure is commented with the job that failed, an
   assert.match(body, /This is a real failure/);
 });
 
+const ENDER_JOB = { id: 14, name: "end-checks", conclusion: "failure", steps: [{ name: "Run hey-proxie/toolchain/actions/end-run@abc", conclusion: "failure" }] };
+
+test("the job that only ended the run is not quoted beside the job that failed (HEY-680)", () => {
+  const body = bodyOf(red({ conclusion: "cancelled" }, { jobs: [{ id: 11, name: "checks" }, ENDER_JOB, { id: 13, name: "gate" }] }));
+  assert.match(body, /### `checks`/);
+  assert.doesNotMatch(body, /### `end-checks`/);
+});
+
+test("for a job cut at its time limit, the job that ended the run is quoted, since its log names the cut one (HEY-680)", () => {
+  const cut = { id: 11, name: "checks", conclusion: "cancelled", steps: [{ conclusion: "cancelled" }] };
+  const jobs = [cut, ENDER_JOB, { id: 13, name: "gate" }];
+  const body = bodyOf(red({ conclusion: "cancelled" }, { jobs, logs: { 14: "##[error]ENDED EARLY: job `checks` was cancelled before it ended" } }));
+  assert.match(body, /### `end-checks`[^]*ENDED EARLY/);
+});
+
 test("a run ended by an infrastructure failure is rerun whole, since --failed can leave the job that failed out (HEY-680)", () => {
   const run = red({ conclusion: "cancelled" }, { ...ENDED, logs: { 11: LOST_RUNNER_LOG } });
   assert.deepEqual(reruns(run).map(({ line }) => line), [`run rerun ${RUN_ID} --repo ${REPO}`]);

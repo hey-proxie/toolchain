@@ -1,7 +1,7 @@
 /**
  * WHY A RUN WAS ENDED, AND THAT IT CANNOT READ GREEN (HEY-680). The first step of a `gate` that runs with `always()`. The first row that fits:
  *
- *   a job failed, and carries the end-run step   name it, print the end of its log, exit 1
+ *   a job ended the run with the end-run step    name the job it ended it for, print the end of that log, exit 1
  *   a job was cancelled, and a newer run exists  force-cancel this run, so that `gate` reads `cancelled` and a good head is not held
  *   a job was cancelled                          exit 1
  *   no job was cancelled or failed               exit 0, and the repository's own step decides
@@ -32,18 +32,6 @@ async function logOf(env: Env, deps: Deps, job: Job): Promise<string[]> {
   return (await response.text()).trimEnd().split("\n");
 }
 
-/** The failed step of the job itself, and not the end-run step that reports it. */
-const ownFailedStep = (job: Job): string | undefined => failedSteps(job).find((step) => !isEndRunStep(step))?.name;
-
-/** What `end-run` said, with the step it could not yet see; or, where it said nothing, what the job's steps show. */
-function headline(job: Job, said: string | undefined): string {
-  const step = ownFailedStep(job);
-  const at = step === undefined ? "" : ` at step \`${step}\``;
-  if (said !== undefined) return step === undefined || / at step | hit its limit /.test(said) ? said : `${said}, failed${at}`;
-  const how = step === undefined ? "was cut before a step failed, as at its time limit" : `failed${at}`;
-  return `job \`${job.name}\` ${how} (${job.html_url})`;
-}
-
 /** What `end-run` wrote in a job's log as the reason it ended the run. */
 const saidIn = (lines: string[]): string | undefined => lines.filter((line) => line.includes(SAID)).at(-1)?.split(SAID)[1];
 
@@ -65,14 +53,21 @@ async function causesAmong(env: Env, deps: Deps, jobs: Job[]): Promise<Job[]> {
   return jobs.filter((_job, at) => found[at]);
 }
 
-async function report(env: Env, deps: Deps, job: Job): Promise<void> {
-  let lines: string[];
+async function logOrWhyNot(env: Env, deps: Deps, job: Job): Promise<string[]> {
   try {
-    lines = await logOf(env, deps, job);
+    return await logOf(env, deps, job);
   } catch (cause) {
-    lines = [`(its log could not be read: ${messageOf(cause)}; see ${job.html_url})`];
+    return [`(its log could not be read: ${messageOf(cause)}; see ${job.html_url})`];
   }
-  deps.log(`::error title=The job that failed::${escapeData(headline(job, saidIn(lines)))}`);
+}
+
+/** Names the job the run was ended for and prints the end of its log. `ender` is the job that ended the run, whose log says which that was. */
+async function report(env: Env, deps: Deps, jobs: Job[], ender: Job): Promise<void> {
+  const ending = await logOrWhyNot(env, deps, ender);
+  const said = saidIn(ending);
+  deps.log(`::error title=The job that failed::${escapeData(said ?? `job \`${ender.name}\` ended the run (${ender.html_url})`)}`);
+  const job = jobs.find(({ html_url }) => said?.includes(`(${html_url})`)) ?? ender;
+  const lines = job === ender ? ending : await logOrWhyNot(env, deps, job);
   // A log holds whatever the pull request's code printed: none of it may be read as a workflow command.
   const token = randomUUID();
   deps.log(`::group::The last ${LOG_LINES} lines of ${job.name.replaceAll("\n", " ")}`);
@@ -105,7 +100,7 @@ async function verdict(env: Env, deps: Deps): Promise<number> {
   const jobs = (await readJobs(env, deps)).jobs.filter((job) => !(job.status === "in_progress" && job.runner_name === env.RUNNER_NAME));
   const causes = await causesAmong(env, deps, jobs);
   if (causes.length > 0) {
-    for (const job of causes) await report(env, deps, job);
+    for (const ender of causes) await report(env, deps, jobs, ender);
     return 1;
   }
   const cancelled = jobs.filter(({ conclusion }) => conclusion === "cancelled");
