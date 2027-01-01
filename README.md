@@ -355,7 +355,7 @@ Everything runs from the repository root (`pnpm install` first): one `package.js
 | `pnpm run typecheck` | `tsc --noEmit` over every `.ts` in the repository, tests included |
 | `pnpm run lint` | ESLint |
 | `pnpm test` | `rstest run` on this repository's own config, which is `defineToolchainConfig` from the built package |
-| `pnpm run consumer-check` | packs the tarball from a clean copy and runs two gates on it in empty folders: the quick start above, and every export, declaration, bin and expected failure of the installed package. `tsx scripts/clean-consumer.ts @hey-proxie/toolchain@<version or latest>` smoke-tests a published version, which says nothing about an unpublished tree |
+| `pnpm run consumer-check` | packs the tarball from a clean copy and runs three gates on it in empty folders: the quick start above; every export, declaration, bin and expected failure of the installed package; and six fixture repositories. `tsx scripts/compatibility/downstream.ts --matrix docs/consumers/revisions.json` is the opt-in run on the real consumers (`docs/consumers/compatibility.md`). `tsx scripts/clean-consumer.ts @hey-proxie/toolchain@<version or latest>` smoke-tests a published version, which says nothing about an unpublished tree |
 | `pnpm run pack-check` | refuses a tarball that lacks a file the manifest points at |
 
 CI's one required job, `gate`, runs them all. A release is a changeset (`pnpm exec changeset`); the push to `main` that carries it publishes with npm trusted publishing (OIDC) and provenance, and no token is stored anywhere.
