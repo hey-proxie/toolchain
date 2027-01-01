@@ -37,9 +37,25 @@ jobs:
     with:
       releasable-paths: src/
 
+  # A called workflow's job cannot carry the `end-run` step, so this one ends the run for `changeset`. It takes no runner unless that check failed.
+  changeset-failed:
+    needs: changeset
+    if: failure()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - uses: hey-proxie/toolchain/actions/end-run@589a820f3b332618f9267cb0c99d3913e5a52fb2
+        with: { failed-job: changeset }
+
   checks:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # `actions: write` is what `end-run` cancels the run with. Per job, never for the workflow, and no checkout keeps the token.
+    permissions:
+      contents: read
+      actions: write
     steps:
       - uses: actions/checkout@v7
         with:
@@ -69,11 +85,21 @@ jobs:
       # registry's `latest`, and that made every pull request's gate depend on the last release: 0.1.6 had no `dist`, so the fix for it could not go green.
       # The registry's package is accepted by `consumer-check`'s `@hey-proxie/toolchain@<version>` form, which a release is checked against.
       - run: node dist/layout-check.mjs
+      # The workflow check this package publishes, from this same build: a time limit on every job, a newer push that ends the older run, and early ending set up right.
+      # `GH_TOKEN` is for its warning about a job that became slower, which reads the job times.
+      - run: node dist/workflow-check.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}
+      # THE RUN ENDS AT ITS FIRST FAILURE (HEY-680): the last step of every job but `gate`, with no `name:` (`gate` finds the job that failed by it).
+      - if: ${{ failure() || cancelled() }}
+        uses: hey-proxie/toolchain/actions/end-run@589a820f3b332618f9267cb0c99d3913e5a52fb2
+        with: { limit-minutes: 15 }
 
   # A PULL REQUEST THAT CHANGES HOW THIS TREE INSTALLS DRY-RUNS THE RELEASE'S VERSION STEP (a11ign/a11ign#5062; chairman, a11ign/agent-org#885 class 3 and #888). a11ign/agent-org#871 changed the
   # install, passed its own suite, and the first sign of the break was five failed releases on `main`: nothing on the pull request ran the path the release takes. `release.yml` calls
   # `release-per-merge.yml`, whose `version` job is `pnpm install --frozen-lockfile`, this repository's OWN `changeset version`, then `pnpm install --lockfile-only`. This job runs those
-  # three commands in a scratch clone of the candidate tree, and writes nothing: `contents: read`, no credential kept by the checkout, no push, no token.
+  # three commands in a scratch clone of the candidate tree, and writes nothing: no credential kept by the checkout, no push, and no token given to a step that runs the tree's code
+  # (`actions: write` is for the last step, which ends the run when this job fails).
   #
   # IT RUNS ON EVERY EVENT AND DOES ITS WORK ONLY WHEN THE CHANGE TOUCHES `package.json`, `pnpm-lock.yaml`, `.npmrc` OR `.github/workflows/`. GitHub filters `paths:` per WORKFLOW and not per job,
   # and a workflow-wide filter would skip `gate` with it, so the job reads the paths itself and the steps after `touched` are conditional on it: an untouched change is a `success` here,
@@ -92,6 +118,7 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
+      actions: write
     steps:
       - uses: actions/checkout@v7
         with:
@@ -130,16 +157,25 @@ jobs:
           pnpm install --frozen-lockfile
           pnpm exec changeset version
           pnpm install --lockfile-only
+      # THE RUN ENDS AT ITS FIRST FAILURE (HEY-680): the last step of every job but `gate`, with no `name:` (`gate` finds the job that failed by it).
+      - if: ${{ failure() || cancelled() }}
+        uses: hey-proxie/toolchain/actions/end-run@589a820f3b332618f9267cb0c99d3913e5a52fb2
+        with: { limit-minutes: 10 }
 
   # THE REQUIRED CHECK. `main`'s protection and the `merge-queue-main` ruleset name `gate`, so it stays the one check that answers for the run. It
   # waits for the jobs above and accepts `success` ONLY: `always()` because a job whose need failed is SKIPPED, and a skipped required check counts as
   # passed; and no `skipped` allowance, because the changeset job succeeds on a merge-group entry rather than skipping, and `release-dry-run` succeeds when its paths are untouched, so a skip here means it did not run.
+  # It also runs when the run was cancelled, and begins with `run-verdict` (HEY-680): that names the job the run was ended for, never lets an ended run read green, and
+  # cancels this run when a newer one took over, so a good head is not held. A fork's and Dependabot's runs are never ended early, so there a cancel skips it.
   gate:
     needs: [changeset, checks, release-dry-run]
-    if: always() && !cancelled()
+    if: ${{ always() && (!cancelled() || (github.actor != 'dependabot[bot]' && github.event.pull_request.head.repo.fork != true)) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      actions: write
     steps:
+      - uses: hey-proxie/toolchain/actions/run-verdict@589a820f3b332618f9267cb0c99d3913e5a52fb2
       - name: Every job ran, and ran clean
         run: |
           for result in "${{ needs.changeset.result }}" "${{ needs.checks.result }}" "${{ needs.release-dry-run.result }}"; do
