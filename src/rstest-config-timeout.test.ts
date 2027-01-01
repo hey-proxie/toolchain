@@ -20,7 +20,7 @@ function runFixture(body: string) {
   try {
     writeFileSync(join(dir, "rstest.config.mjs"), [
       `import { defineToolchainConfig } from ${JSON.stringify(BUILT_CONFIG)};`,
-      `export default defineToolchainConfig({ root: ${JSON.stringify(dir)}, include: ["*.test.mjs"], testTimeout: 2_000 });`,
+      `export default defineToolchainConfig({ root: ${JSON.stringify(dir)}, include: ["*.test.mjs"], testTimeout: 500 });`,
       "",
     ].join("\n"));
     writeFileSync(join(dir, "case.test.mjs"), `import { test } from "node:test";\ntest("the case under test", async () => { ${body} });\n`);

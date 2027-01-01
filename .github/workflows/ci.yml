@@ -95,11 +95,13 @@ jobs:
       # `build` comes first because the repository's own `rstest.config.ts` imports the BUILT package (the alias hook is a `.mjs` a
       # worker loads by path), and `typecheck` reads that build's declarations. Lint and typecheck run before the tests so a style or
       # type failure reads red without waiting for the suite.
+      # ONE BUILD FOR THE JOB (HEY-685): the `typecheck`, `test` and `consumer-check` scripts each build again for a person at a keyboard, so after this step the tools are called directly.
       - run: pnpm run build
       - run: pnpm run lint
-      - run: pnpm run typecheck
-      - run: pnpm test
-      - run: pnpm run consumer-check
+      - run: pnpm exec tsc --noEmit
+      - run: pnpm exec rstest run
+      # Packs from a copy of this tree with no `dist`, so it builds its own: nothing above is reused.
+      - run: pnpm exec tsx scripts/clean-consumer.ts
       # THE RELEASE PACKS WHAT `prepack` BUILDS, and this step refuses a tarball that is missing any `exports` target or the bin (a11ign/a11ign#4310). It reads
       # `npm pack --dry-run --json`, not the source tree, and removes `dist` first: the steps above have built it, and a stale `dist` would let a missing `prepack`
       # pass. 0.1.6 was published with 4 files because #4213 dropped `prepack` and the release packed an unbuilt tree; `gate`, which the release waits for, now
