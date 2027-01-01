@@ -38,7 +38,7 @@ function problemsOf(manifest: Manifest): string[] {
 const manifest = readJson("package.json") as Manifest;
 
 /** The subpaths added since the tag below. */
-const EXPORTS_SINCE = ["./workflow-check"];
+const EXPORTS_SINCE = ["./workflow-check", "./verification", "./schemas/verification.v1.json"];
 
 /** The `exports` keys of the v0.17.4 tag, the last under the old scope: the rename changes the scope and no subpath (HEY-190). */
 const EXPORTS_OF_0_17_4 = [

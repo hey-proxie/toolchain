@@ -1,0 +1,8 @@
+{
+  "package.json": "{\n  \"name\": \"mixed\",\n  \"private\": true,\n  \"workspaces\": [\n    \"web\"\n  ]\n}\n",
+  "web/package.json": "{\n  \"name\": \"web\",\n  \"scripts\": {\n    \"test\": \"cross-env CI=1 npx rstest run\"\n  }\n}\n",
+  "web/a.test.ts": "",
+  "worker/worker.py": "",
+  "worker/test_worker.py": "",
+  "go.mod": "module example.org/mixed\n"
+}
