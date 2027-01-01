@@ -1,0 +1,40 @@
+# THE PUBLISHED GATE (HEY-682): what is on npm, installed in an empty project and read only. It runs weekly and by hand, never in `gate`: a pull
+# request must not go red because of an earlier release or an npm outage. It says nothing about a candidate that is not published, which is
+# what `consumer-check` in `ci.yml` tests.
+name: published-smoke
+
+on:
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "An exact published version, or `latest`."
+        required: false
+        type: string
+        default: latest
+
+permissions:
+  contents: read
+
+concurrency:
+  group: published-smoke-${{ inputs.version || 'latest' }}
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - name: Smoke-test the published package
+        # The input reaches the shell as a variable, never as part of the script.
+        env:
+          VERSION: ${{ inputs.version || 'latest' }}
+        run: pnpm exec tsx scripts/clean-consumer.ts "@hey-proxie/toolchain@$VERSION"
