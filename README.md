@@ -15,6 +15,7 @@ A ready-made test, build and release toolchain for TypeScript repositories. Inst
 | A layout check (single package at the root, a monorepo only for several published packages) | the `layout-check` bin, `/layout-check` |
 | A workflow check (a time limit on every job, a newer push that ends the older run, early ending set up right) and a warning for a job that became slower | the `workflow-check` bin, `/workflow-check` |
 | A pull request or merge-queue run that ends at its first failure, with a `gate` that says why | the actions `end-run` and `run-verdict` |
+| One JSON document saying what a repository can verify, whether the tools are there and what a run would do | the `toolchain` bin, `/verification`, `schemas/verification.v1.json` |
 | A list of what a repository reaches into another repository for | the `boundary-check` bin, `/boundary-check` |
 | A JSDoc-to-TypeScript conversion that reports only the residue | the `js-to-ts` bin, `/js-to-ts` |
 | Helpers: git sandboxes, changed-file and changed-package lookups, an import-closure walk, an isolation gate and more | `/lib/<name>` |
@@ -216,6 +217,7 @@ Each runs from the repository root with `pnpm exec <bin>` or `npx --yes --packag
 |---|---|
 | `layout-check [dir]` | fails on a workspace of one, a directory not named for its package, a second README or a leftover `lerna.json`; exit `0` clean, `1` a failure, `2` unreadable |
 | `workflow-check [--root <dir>] [--write]` | fails on a job with no `timeout-minutes` (or one above 60 with no reason), a called workflow whose jobs have none, a newer push that does not end the older run, early ending set up wrong, and a job that holds `actions: write` and runs code; warns of a job that became slower; exit `0` clean, `1` a problem, `2` unreadable |
+| `toolchain capabilities\|doctor\|check --plan` | says what can be verified, whether it can and what would run; see below; exit `0` pass or skipped, `1` refused, `2` unreadable or a wrong command line |
 | `boundary-check --root=.` | lists what the tree reaches into another repository (`cross-repo-import`, `tool-path`, `laid-source`); never fails a build for what it lists; `--baseline=<json>` accepts known crossings |
 | `js-to-ts [dir]` | renames `.js`/`.mjs`/`.cjs` sources to `.ts`, applies TypeScript's JSDoc fix, rewrites the paths and prints the residue; `--dry-run`, `--exclude <path>`, `--json` |
 | `dependabot-config --write\|--check` | writes or checks `.github/dependabot.yml` and `.github/workflows/dependabot-auto.yml`; exit `0` in step, `1` drift, `2` unreadable |
@@ -225,6 +227,20 @@ The one line for a consumer's `ci.yml` that checks the layout:
 ```yaml
 - run: npx --yes --package @hey-proxie/toolchain layout-check
 ```
+
+### `toolchain`: what can be verified
+
+```sh
+toolchain capabilities [--json]                                      # the checks, their config, cost and prerequisites
+toolchain doctor [--json]                                            # whether the tools each check needs are there, and the command that fixes what is not
+toolchain check --plan (--full | --changed [--base <ref>]) [--json]  # what a run would do
+```
+
+This version plans and does not run: use your test script for the run. With `--json`, stdout holds one document (`schemas/verification.v1.json`, examples in `schemas/examples/` of this repository, types and a reader in `/verification`).
+
+These commands run no code of the repository. An rstest config is code, so a plan says `files: null` with the reason `config-not-trusted`; `--trust-config` lets rstest load it and list the files. Until selection exists, `--changed` plans a full run and says `selection-not-available`.
+
+A check is an rstest suite of one package: its config is the one the `--config` of the package's scripts names, else its `rstest.config.*`. Where there are two candidates the answer is `refused`; pick one in `toolchain.config.json`: `{"rstest": {".": "path/to/config.mjs"}}` (the key is the package's directory). `lint` and `typecheck` scripts are listed as `unmanaged`: `check` does not run them.
 
 ## Time limits, and a run that ends at its first failure
 

@@ -1,0 +1,78 @@
+{
+  "schemaVersion": 1,
+  "kind": "result",
+  "toolchain": {
+    "version": "0.1.0"
+  },
+  "repository": {
+    "name": "widget",
+    "commit": "4edf428f24673c9eb1d81f81377481709b0d8dd6",
+    "dirty": false
+  },
+  "configuration": [
+    {
+      "setting": "rstest.config:.",
+      "source": "default-file",
+      "value": "rstest.config.mjs"
+    }
+  ],
+  "status": "pass",
+  "problems": [],
+  "mode": "full",
+  "base": null,
+  "selected": [
+    {
+      "check": "rstest",
+      "reason": "full-run",
+      "files": [
+        {
+          "path": "src/a.test.ts",
+          "reason": "full-run"
+        }
+      ]
+    }
+  ],
+  "exclusions": [],
+  "fallbackReasons": [],
+  "stages": [
+    {
+      "name": "rstest",
+      "status": "pass",
+      "ms": 812
+    }
+  ],
+  "resources": {
+    "wallMs": 901
+  },
+  "files": {
+    "planned": [
+      {
+        "path": "src/a.test.ts"
+      }
+    ],
+    "started": [
+      {
+        "path": "src/a.test.ts"
+      }
+    ],
+    "completed": [
+      {
+        "path": "src/a.test.ts"
+      }
+    ],
+    "missing": []
+  },
+  "tests": {
+    "passed": 3,
+    "failed": 0,
+    "skipped": 0,
+    "todo": 0
+  },
+  "signal": null,
+  "artifacts": [
+    {
+      "kind": "rstest-json",
+      "path": "node_modules/.cache/rstest-run-records/widget.json"
+    }
+  ]
+}

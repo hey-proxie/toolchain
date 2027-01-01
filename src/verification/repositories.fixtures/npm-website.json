@@ -1,0 +1,5 @@
+{
+  "package.json": "{\n  \"name\": \"website\",\n  \"scripts\": {\n    \"build\": \"astro build\",\n    \"lint\": \"eslint .\"\n  },\n  \"dependencies\": {\n    \"astro\": \"^5.0.0\"\n  }\n}\n",
+  "package-lock.json": "{}\n",
+  "src/pages/index.astro": ""
+}

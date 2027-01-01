@@ -262,7 +262,7 @@ test("every bin starts with a node shebang and runs through its own symlink, as 
   assert.ok(bins.length > 0, "package.json declares a bin, or this test checks nothing");
   for (const [name, target] of bins) {
     const file = join(PACKAGE, target);
-    const ARGUMENTS: Record<string, string[]> = { "dependabot-config": ["--write", "--root"], "workflow-check": ["--root"] };
+    const ARGUMENTS: Record<string, string[]> = { "dependabot-config": ["--write", "--root"], "workflow-check": ["--root"], toolchain: ["capabilities", "--root"] };
     const args = (root: string): string[] => [...(ARGUMENTS[name] ?? []), root];
     // `workflow-check` refuses a tree with no workflow; one that only `push` starts asks GitHub for nothing.
     const tree = { ...CLEAN, ".github/workflows/push.yml": "on: push\njobs:\n  a:\n    runs-on: x\n    timeout-minutes: 5\n" };

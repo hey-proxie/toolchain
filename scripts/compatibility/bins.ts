@@ -98,6 +98,14 @@ export function binCases({ expectedDependabot }: { expectedDependabot: string })
       files: { "src/a.js": "export const one = 1;\none.toUpperCase();\n", "tsconfig.json": json({ compilerOptions: { module: "NodeNext", strict: true, noEmit: true }, include: ["src"] }) },
       steps: [{ args: [], status: 1, says: /residue src\/a\.ts/ }],
     },
+    {
+      bin: "toolchain", fixture: "no-check", files: { "package.json": json({ name: "website", private: true }) },
+      steps: [
+        { args: ["capabilities", "--json"], status: 0, says: /"status": "pass"/ },
+        { args: ["check", "--plan", "--full"], status: 1, says: /NOTHING_TO_CHECK/ },
+        { args: ["doctor", "--no-such-flag"], status: 2, says: /unknown or incomplete argument --no-such-flag/ },
+      ],
+    },
     dependabotCase(expectedDependabot),
   ];
 }

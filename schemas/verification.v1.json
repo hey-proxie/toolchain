@@ -1,0 +1,571 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/hey-proxie/toolchain/schemas/verification.v1.json",
+  "title": "Toolchain verification document, schemaVersion 1",
+  "description": "What `toolchain capabilities`, `doctor` and `check` answer with --json. Adding a field keeps version 1, so unknown fields are allowed and a reader ignores them. Paths are relative to the repository root.",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "kind",
+    "toolchain",
+    "repository",
+    "configuration",
+    "status",
+    "problems"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "kind": {
+      "enum": [
+        "capabilities",
+        "doctor",
+        "plan",
+        "result"
+      ]
+    },
+    "toolchain": {
+      "type": "object",
+      "required": [
+        "version"
+      ],
+      "properties": {
+        "version": {
+          "type": "string"
+        }
+      }
+    },
+    "repository": {
+      "type": "object",
+      "required": [
+        "name",
+        "commit",
+        "dirty"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "commit": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "dirty": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      }
+    },
+    "configuration": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "setting",
+          "source",
+          "value"
+        ],
+        "properties": {
+          "setting": {
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "flag",
+              "override",
+              "script",
+              "default-file",
+              "default"
+            ]
+          },
+          "value": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "status": {
+      "$ref": "#/$defs/status"
+    },
+    "reason": {
+      "type": "string"
+    },
+    "problems": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "enum": [
+              "TOOL_MISSING",
+              "VERSION_UNSUPPORTED",
+              "WORKER_INTERRUPTED",
+              "POLICY_VIOLATION",
+              "SCRIPT_CALLS_ITSELF",
+              "RUN_LEFT_NO_RECORD",
+              "AMBIGUOUS_CONFIG",
+              "OVERRIDE_INVALID",
+              "NOTHING_TO_CHECK",
+              "BASE_NOT_FOUND",
+              "LIST_FAILED",
+              "UNREADABLE_REPOSITORY",
+              "USAGE"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "command": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "checks": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/check"
+      }
+    },
+    "unmanaged": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "scope",
+          "script"
+        ],
+        "properties": {
+          "scope": {
+            "type": "string"
+          },
+          "script": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "mode": {
+      "enum": [
+        "full",
+        "changed"
+      ]
+    },
+    "base": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "selected": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "check",
+          "files",
+          "reason"
+        ],
+        "properties": {
+          "check": {
+            "type": "string"
+          },
+          "files": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "path",
+                    "reason"
+                  ],
+                  "properties": {
+                    "path": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "exclusions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "path",
+          "reason"
+        ],
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "fallbackReasons": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "stages": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "status"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/$defs/status"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "ms": {
+            "type": "number",
+            "minimum": 0
+          }
+        }
+      }
+    },
+    "resources": {
+      "type": "object",
+      "required": [
+        "wallMs"
+      ],
+      "properties": {
+        "wallMs": {
+          "type": "number",
+          "minimum": 0
+        },
+        "maxRssBytes": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "files": {
+      "type": "object",
+      "required": [
+        "planned",
+        "started",
+        "completed",
+        "missing"
+      ],
+      "properties": {
+        "planned": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/file"
+          }
+        },
+        "started": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/file"
+          }
+        },
+        "completed": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/file"
+          }
+        },
+        "missing": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/file"
+          }
+        }
+      }
+    },
+    "tests": {
+      "type": "object",
+      "required": [
+        "passed",
+        "failed",
+        "skipped",
+        "todo"
+      ],
+      "properties": {
+        "passed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "failed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "skipped": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "todo": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "signal": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "artifacts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "kind",
+          "path"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "skipped"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "required": [
+          "reason"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "enum": [
+              "capabilities",
+              "doctor"
+            ]
+          },
+          "status": {
+            "enum": [
+              "pass",
+              "skipped"
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "status"
+        ]
+      },
+      "then": {
+        "required": [
+          "checks"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "plan"
+          },
+          "status": {
+            "const": "pass"
+          }
+        },
+        "required": [
+          "kind",
+          "status"
+        ]
+      },
+      "then": {
+        "required": [
+          "mode",
+          "base",
+          "checks",
+          "selected",
+          "exclusions",
+          "fallbackReasons"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "result"
+          },
+          "status": {
+            "enum": [
+              "pass",
+              "failed",
+              "skipped"
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "status"
+        ]
+      },
+      "then": {
+        "required": [
+          "mode",
+          "selected",
+          "exclusions",
+          "fallbackReasons",
+          "stages",
+          "resources",
+          "files",
+          "tests",
+          "signal",
+          "artifacts"
+        ]
+      }
+    }
+  ],
+  "$defs": {
+    "status": {
+      "enum": [
+        "failed",
+        "infrastructure-error",
+        "cancelled",
+        "incomplete",
+        "refused",
+        "pass",
+        "skipped"
+      ]
+    },
+    "file": {
+      "type": "object",
+      "required": [
+        "path"
+      ],
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "project": {
+          "type": "string"
+        }
+      }
+    },
+    "check": {
+      "type": "object",
+      "required": [
+        "id",
+        "provider",
+        "scope",
+        "config",
+        "executableConfig",
+        "cost",
+        "prerequisites"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "provider": {
+          "type": "string"
+        },
+        "scope": {
+          "type": "string"
+        },
+        "config": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "executableConfig": {
+          "type": "boolean"
+        },
+        "cost": {
+          "type": "object",
+          "required": [
+            "testFilesByName"
+          ],
+          "properties": {
+            "testFilesByName": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        "prerequisites": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "name"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "range": {
+                "type": "string"
+              },
+              "found": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

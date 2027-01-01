@@ -1,0 +1,9 @@
+{
+  "package.json": "{\n  \"name\": \"widget\",\n  \"scripts\": {\n    \"test\": \"rstest run\",\n    \"lint\": \"eslint .\",\n    \"typecheck\": \"tsc --noEmit\"\n  },\n  \"devDependencies\": {\n    \"@rstest/core\": \"^0.12.3\"\n  }\n}\n",
+  "rstest.config.mjs": "export default {};\n",
+  "pnpm-lock.yaml": "lockfileVersion: 9\n",
+  "src/a.test.ts": "",
+  "src/b.test.ts": "",
+  "src/a.ts": "",
+  "node_modules/@rstest/core/package.json": "{\n  \"name\": \"@rstest/core\",\n  \"version\": \"0.12.6\"\n}\n"
+}
