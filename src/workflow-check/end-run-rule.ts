@@ -9,14 +9,12 @@ export const RUN_VERDICT = "hey-proxie/toolchain/actions/run-verdict";
 export const GATE_IF =
   "always() && (!cancelled() || (github.actor != 'dependabot[bot]' && github.event.pull_request.head.repo.fork != true))";
 const ENDER_PREFIX = "end-";
-const MUST_FINISH_IF = "github.event_name == 'pull_request' && !cancelled()";
+/** No run is ended early in the merge queue (HEY-680), hence the event; `!cancelled()` keeps a run a newer push took over from being ended. */
+const PULL_REQUEST_RUN_IF = "github.event_name == 'pull_request' && !cancelled()";
 const GATE = "gate";
 
-/**
- * No run is ended early in the merge queue (HEY-680), hence the event. A job cut at its time limit reads `cancelled`; `!cancelled()` keeps a run a
- * newer push took over from being read as one.
- */
-export const enderIf = (waitedFor: string): string => `github.event_name == 'pull_request' && !cancelled() && (needs.${waitedFor}.result == 'failure' || needs.${waitedFor}.result == 'cancelled')`;
+/** A job cut at its time limit reads `cancelled`, as a run does that a newer push took over: the condition keeps the second out. */
+export const enderIf = (waitedFor: string): string => `${PULL_REQUEST_RUN_IF} && (needs.${waitedFor}.result == 'failure' || needs.${waitedFor}.result == 'cancelled')`;
 
 const isPinned = (step: Step | undefined, action: string): boolean => new RegExp(`^${action}@[0-9a-f]{40}$`).test(step?.uses ?? "");
 const isEndRun = (step: Step): boolean => /(^|\/)actions\/end-run(@|$)/.test(step.uses ?? "");
@@ -75,7 +73,7 @@ function shapeFaults(job: Job, step: Step): string[] {
 function enderFaults(job: Job, waitedFor: string, { jobs, mustFinish }: Facts): string[] {
   const step = endRunStep(job) as Step;
   const name = jobName(waitedFor, jobs[waitedFor]);
-  const wanted = mustFinish.includes(name) ? MUST_FINISH_IF : enderIf(waitedFor);
+  const wanted = mustFinish.includes(name) ? PULL_REQUEST_RUN_IF : enderIf(waitedFor);
   const faults = expressionOf(job.if) === wanted ? [] : [`its if is not exactly \`${wanted}\``];
   if ([job.needs].flat().join() !== waitedFor) faults.push(`its needs is not ${waitedFor} alone`);
   if (step.with?.["failed-job"] !== name) faults.push(`its failed-job is not ${name}`);
