@@ -22,7 +22,8 @@ export type UseKind =
   | "workflow-command" | "reusable-workflow" | "generated-file" | "action-template" | "test-asserts-name" | "name-in-code"
   | "config-text" | "document" | "environment-variable" | "verdict-line" | "comment";
 
-export type UseStatus = "executed" | "historical" | "documentation";
+/** `fixture` is data a test reads: neither run nor a record of the past. */
+export type UseStatus = "executed" | "historical" | "documentation" | "fixture";
 
 export type Use = {
   kind: UseKind;

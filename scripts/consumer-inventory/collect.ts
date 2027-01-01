@@ -1,7 +1,7 @@
 /** The repositories to read: supplied checkouts with no network, or an organisation listed with `gh` and cloned (HEY-681). */
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, readdirSync } from "node:fs";
-import { basename, join, relative, sep } from "node:path";
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { basename, join } from "node:path";
 import type { RepositorySource, RepositoryState } from "./types.ts";
 import { isLockfile, sortedBy } from "./text.ts";
 import { type Blob, git, gitOr, listBlobs, readBlobs } from "./git.ts";
@@ -29,12 +29,22 @@ function commitContents(directory: string, commit: string): Contents {
   };
 }
 
+/** The regular files under a folder. A symbolic link is neither followed nor read: it can point anywhere. */
+function regularFiles(root: string, under = ""): string[] {
+  return readdirSync(join(root, under), { withFileTypes: true }).flatMap((entry) => {
+    const path = under ? `${under}/${entry.name}` : entry.name;
+    if (entry.isDirectory()) return entry.name === ".git" || entry.name === "node_modules" ? [] : regularFiles(root, path);
+    return entry.isFile() && wanted(path) ? [path] : [];
+  });
+}
+
 function folderContents(directory: string): Contents {
-  const paths = readdirSync(directory, { recursive: true, withFileTypes: true })
-    .filter((entry) => entry.isFile())
-    .map((entry) => relative(directory, join(entry.parentPath, entry.name)).split(sep).join("/"))
-    .filter((path) => wanted(path) && !path.startsWith(".git/"));
-  return { files: asText(new Map(paths.map((path) => [path, readFileSync(join(directory, path))]))), notRead: [] };
+  const paths = regularFiles(directory);
+  const fits = (path: string): boolean => statSync(join(directory, path)).size <= limitOf(path);
+  return {
+    files: asText(new Map(paths.filter(fits).map((path) => [path, readFileSync(join(directory, path))]))),
+    notRead: sortedBy(paths.filter((path) => !fits(path)).map(tooLarge), (entry) => entry.file),
+  };
 }
 
 const unread = (name: string, state: RepositoryState, reason: string, defaultBranch: string | null = null): RepositorySource =>
@@ -67,12 +77,19 @@ function notSupplied({ name, state, reason, defaultBranch }: Expected): Reposito
   return unread(name, state, reason ?? `${state} when the expected list was written`, defaultBranch ?? null);
 }
 
+/** A repository the list leaves out, such as a private one, stays out although its checkout was supplied. */
+function asListed(source: RepositorySource, listed: Expected | undefined): RepositorySource {
+  if (listed?.state !== "out-of-scope") return source;
+  return { ...source, state: "out-of-scope", reason: listed.reason ?? "out of scope in the expected list", files: new Map(), notRead: [] };
+}
+
 export function collectCheckouts(parent: string, expected: Expected[]): RepositorySource[] {
   const byName = new Map(expected.map((entry) => [entry.name, entry]));
   const supplied = readdirSync(parent, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => join(parent, entry.name));
   const found = sortedBy(supplied, (path) => path).map((directory) => {
     const name = nameOf(directory);
-    return checkout(directory, name, byName.get(name)?.defaultBranch ?? null);
+    const listed = byName.get(name);
+    return asListed(checkout(directory, name, listed?.defaultBranch ?? null), listed);
   });
   const names = new Set(found.map((source) => source.name));
   return [...found, ...expected.filter((entry) => !names.has(entry.name)).map(notSupplied)];

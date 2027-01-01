@@ -1,19 +1,21 @@
 /** Every use of the toolchain in a repository, each at a file and line of one revision, and what they add up to (HEY-681). */
 import ts from "typescript";
 import type { Use, UseGroup, UseStatus } from "./types.ts";
-import { byCodeUnit, directoryOf, isCode, isDocument, isHistoricalFile, isLockfile, isTest, sorted } from "./text.ts";
-import { type Found, codeUses } from "./uses-code.ts";
+import { byCodeUnit, directoryOf, isCode, isDocument, isFixture, isHistoricalFile, isLockfile, isTest, sorted } from "./text.ts";
+import { type Found, codeUses, passesOn } from "./uses-code.ts";
 import { lineFileUses } from "./uses-lines.ts";
 
 const NAME = "([A-Z0-9_]*(?:TOOLCHAIN_|ALLOW_FOREIGN_RESOLUTION)[A-Z0-9_]*)";
 /** Read from `process.env`; in a file that is not code also from a shell, and in YAML set as a key. In code, `${NAME}` is a template. */
 const PROCESS = new RegExp(`process\\.env(?:\\.|\\[["'])${NAME}`);
+/** A name held as a constant and read through it, as in `environment[OVERRIDE]`. */
+const LITERAL = new RegExp(`["']${NAME}["']`);
 const READ = new RegExp(`(?:process\\.env(?:\\.|\\[["'])|\\$\\{?)${NAME}`);
 const SET = new RegExp(`^\\s*(?:- )?${NAME}\\s*:`);
 
 function environmentUses(path: string, text: string): Found[] {
   return text.split("\n").flatMap((line, index) => {
-    const name = (isCode(path) ? PROCESS.exec(line) : (READ.exec(line) ?? (/\.ya?ml$/.test(path) ? SET.exec(line) : null)))?.[1];
+    const name = (isCode(path) ? (PROCESS.exec(line) ?? LITERAL.exec(line)) : (READ.exec(line) ?? (/\.ya?ml$/.test(path) ? SET.exec(line) : null)))?.[1];
     const comment = /^\s*(#|\/\/|\*)/.test(line);
     return name ? [{ kind: "environment-variable" as const, line: index + 1, subpath: name, comment }] : [];
   });
@@ -21,6 +23,7 @@ function environmentUses(path: string, text: string): Found[] {
 
 function statusOf(path: string, found: Found): UseStatus {
   if (found.comment || isHistoricalFile(path)) return "historical";
+  if (isFixture(path)) return "fixture";
   return isDocument(path) ? "documentation" : "executed";
 }
 
@@ -63,7 +66,9 @@ export function readUses(files: Map<string, string>, commit: string | null, decl
       ({ kind: found.kind, status: statusOf(path, found), file: path, line: found.line, commit, subpath: found.subpath, via: null })));
   const reExports = uses.filter((use) => use.kind === "re-export" && use.status === "executed" && !isTest(use.file));
   const declared = reExports.map((use): Use => ({ ...use, kind: "local-wrapper" }));
-  const through = wrappedUses(files, new Set(reExports.map((use) => use.file)))
+  const imports = new Set(uses.filter((use) => use.kind === "import" && use.status === "executed" && !isTest(use.file)).map((use) => use.file));
+  const passing = [...imports].filter((path) => isCode(path) && passesOn(path, files.get(path) as string));
+  const through = wrappedUses(files, new Set([...reExports.map((use) => use.file), ...passing]))
     .map((use): Use => ({ ...use, commit, status: "executed" }));
   const unique = new Map([...uses, ...declared, ...through].map((use) => [keyOf(use), use]));
   return [...unique.keys()].sort(byCodeUnit).map((key) => unique.get(key) as Use);

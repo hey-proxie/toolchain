@@ -73,12 +73,12 @@ function readManifest(path: string, json: PackageJson, locks: Lock[]): Manifest 
 
 function hasWorkspace(files: Map<string, string>): boolean {
   const pnpm = files.get("pnpm-workspace.yaml");
-  if (pnpm && ((parse(pnpm) as { packages?: string[] } | null)?.packages?.length ?? 0) > 0) return true;
   const root = files.get("package.json");
   try {
+    if (pnpm && ((parse(pnpm) as { packages?: string[] } | null)?.packages?.length ?? 0) > 0) return true;
     return Boolean(root && (JSON.parse(root) as PackageJson).workspaces);
   } catch {
-    return false; // the manifest is reported as unreadable where it is read
+    return false; // a manifest that cannot be parsed is reported as unreadable where it is read
   }
 }
 

@@ -1,20 +1,26 @@
 /** Workflows, local composite actions, the Dependabot config and the check names a repository's own files ask for (HEY-681). */
 import { parse } from "yaml";
 import type { CalledFile, Dependabot, RepositoryRecord, RepositorySource, Workflow, WorkflowJob } from "./types.ts";
-import { SHARED_WORKFLOW, isAction, isWorkflow, sorted, sortedBy, sortedRecord } from "./text.ts";
+import { SHARED_WORKFLOW, isAction, isWorkflow, recordsIn, sorted, sortedBy, sortedRecord } from "./text.ts";
 
 /** The workflows the toolchain shares: a file of one of these names that calls none of them is a local copy. */
 const SHARED_NAMES = /(^|\/)(release-per-merge|changeset-required|auto-arm|dependabot-auto)\.ya?ml$/;
 
 type Yaml = Record<string, unknown>;
-type Step = { uses?: string };
-type Job = { name?: string; uses?: string; with?: Yaml; needs?: string | string[]; steps?: Step[] };
-type Document = { name?: string; on?: unknown; jobs?: Record<string, Job>; runs?: { steps?: Step[] } };
+type Job = { name?: string; uses?: unknown; with?: Yaml; needs?: unknown; steps?: unknown };
+type Document = { name?: string; on?: unknown; jobs?: Record<string, unknown>; runs?: { steps?: unknown } };
 
 /** Finds a repository of the scan by its `owner/name`, so a call into another one can be followed. */
 export type Lookup = (name: string) => RepositorySource | undefined;
 
-const asList = (value: string | string[] | undefined): string[] => (value === undefined ? [] : [value].flat());
+const asList = (value: unknown): string[] => [value].flat().filter((entry): entry is string => typeof entry === "string");
+
+const usesOf = (steps: unknown[]): string[] => recordsIn(steps).flatMap((step) => asList(step.uses));
+
+const jobsOf = (document: Document | null): [string, Job][] =>
+  Object.entries(document?.jobs ?? {}).filter((entry): entry is [string, Job] => typeof entry[1] === "object" && entry[1] !== null);
+
+const stepsOf = (job: { steps?: unknown }): Record<string, unknown>[] => recordsIn(job.steps);
 
 function triggersOf(on: unknown): string[] {
   if (typeof on === "string") return [on];
@@ -44,8 +50,7 @@ function localTarget(files: Map<string, string>, uses: string): string | null {
 }
 
 const usesIn = (document: Document): string[] =>
-  [...(document.runs?.steps ?? []), ...Object.values(document.jobs ?? {}).flatMap((job) => [job, ...(job.steps ?? [])])]
-    .flatMap((step) => (step.uses ? [step.uses] : []));
+  usesOf([...recordsIn(document.runs?.steps), ...jobsOf(document).flatMap(([, job]) => [job, ...stepsOf(job)])]);
 
 function followLocal(source: RepositorySource, uses: string, seen: Set<string>): CalledFile[] {
   const path = localTarget(source.files, uses);
@@ -70,14 +75,15 @@ function followRemote(uses: string, lookup: Lookup): CalledFile[] {
 
 function readJob(source: RepositorySource, id: string, job: Job, lookup: Lookup): WorkflowJob {
   const seen = new Set<string>();
-  const local = [job.uses, ...(job.steps ?? []).map((step) => step.uses)].filter((uses): uses is string => Boolean(uses?.startsWith("./")));
-  const calls = local.flatMap((uses) => followLocal(source, uses, seen));
-  if (job.uses && !job.uses.startsWith("./")) calls.push(...followRemote(job.uses, lookup));
+  const [uses] = asList(job.uses);
+  const local = usesOf([job, ...stepsOf(job)]).filter((called) => called.startsWith("./"));
+  const calls = local.flatMap((called) => followLocal(source, called, seen));
+  if (uses && !uses.startsWith("./")) calls.push(...followRemote(uses, lookup));
   return {
     id,
     name: job.name ?? null,
-    uses: job.uses ?? null,
-    pin: job.uses ? pinOf(job.uses) : null,
+    uses: uses ?? null,
+    pin: uses ? pinOf(uses) : null,
     with: sortedRecord(job.with ?? {}),
     needs: sorted(asList(job.needs)),
     calls: sortedBy(calls, (call) => call.path),
@@ -93,7 +99,7 @@ function originOf(path: string, text: string, jobs: WorkflowJob[]): Workflow["or
 function readWorkflow(source: RepositorySource, path: string, lookup: Lookup): Workflow {
   const text = source.files.get(path) as string;
   const document = parsed(text);
-  const jobs = sortedBy(Object.entries(document?.jobs ?? {}).map(([id, job]) => readJob(source, id, job, lookup)), (job) => job.id);
+  const jobs = sortedBy(jobsOf(document).map(([id, job]) => readJob(source, id, job, lookup)), (job) => job.id);
   return {
     file: path,
     name: document?.name ?? null,
@@ -115,24 +121,23 @@ export function releaseGates(workflows: Workflow[]): RepositoryRecord["releaseGa
     .map((job) => ({ file: workflow.file, job: job.id, needs: job.needs, with: job.with })));
 }
 
-type Ruleset = { rules?: { type?: string; parameters?: { required_status_checks?: { context: string }[] } }[] };
+type Rule = { parameters?: { required_status_checks?: unknown } };
 
 export function requiredChecksInFiles(files: Map<string, string>): RepositoryRecord["requiredChecksInFiles"] {
   return sorted(files.keys()).filter((path) => /^\.github\/rulesets\/.*\.json$/.test(path)).flatMap((file) => {
-    const ruleset = parsed(files.get(file) as string) as Ruleset | null;
-    const contexts = (ruleset?.rules ?? []).flatMap((rule) => rule.parameters?.required_status_checks?.map((check) => check.context) ?? []);
+    const ruleset = parsed(files.get(file) as string) as { rules?: unknown } | null;
+    const checks = recordsIn(ruleset?.rules).flatMap((rule) => recordsIn((rule as Rule).parameters?.required_status_checks));
+    const contexts = checks.flatMap((check) => asList(check.context));
     return contexts.length > 0 ? [{ file, contexts: sorted(contexts) }] : [];
   });
 }
 
-type Update = { "package-ecosystem": string; directory?: string; directories?: string[] };
-
 export function readDependabot(files: Map<string, string>): Dependabot {
   const text = files.get(".github/dependabot.yml");
   if (text === undefined) return null;
-  const updates = ((parsed(text) as { updates?: Update[] } | null)?.updates ?? []).map((update) => ({
-    ecosystem: update["package-ecosystem"],
-    directories: sorted(update.directories ?? asList(update.directory)),
+  const updates = recordsIn((parsed(text) as { updates?: unknown } | null)?.updates).map((update) => ({
+    ecosystem: String(update["package-ecosystem"]),
+    directories: sorted(asList(update.directories ?? update.directory)),
   }));
   return {
     generated: /GENERATED by/.test(text.slice(0, 400)),

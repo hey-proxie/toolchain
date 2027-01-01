@@ -116,7 +116,7 @@ function usesSection(repository: RepositoryRecord): string[] {
   const label = (use: Use): string => [use.kind, use.subpath ?? (use.via ? `via ${use.via}` : "")].filter(Boolean).join(" ");
   const count = (status: Use["status"]): number => repository.uses.filter((use) => use.status === status).length;
   return [`### ${repository.name}`, "",
-    `${executed.length} executed, ${count("documentation")} in documents, ${count("historical")} historical.`, "",
+    `${executed.length} executed, ${count("documentation")} in documents, ${count("historical")} historical, ${count("fixture")} in test fixtures.`, "",
     ...sorted(executed.map(label)).map((name) => {
       const found = executed.filter((use) => label(use) === name);
       const more = found.length > 3 ? ` and ${found.length - 3} more` : "";
