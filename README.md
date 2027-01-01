@@ -187,7 +187,7 @@ Read by `dependabot-config`. Any other key is refused, so no repository can opt 
 |---|---|
 | `owner` | `{ "login": "<org or user>", "id": "<numeric id>" }`. With it, `--check` requires both Octo STS policies to name exactly that owner. Without it, the owner is read from the policies, which must agree with each other |
 | `<ecosystem>.ignore` | `[{ "name", "reason" }]`: packages Dependabot must not propose, with why. Ecosystems: `npm`, `pip`, `github-actions` |
-| `<ecosystem>.frozen` | the same shape, written as `FROZEN: <reason>`: packages a policy freezes. `--write` never drops one the committed `dependabot.yml` still freezes |
+| `<ecosystem>.frozen` | the same shape, written as `FROZEN: <reason>`: packages a policy freezes. `--write` refuses to drop one that the committed `dependabot.yml` lists as it writes them: `# FROZEN: <reason>` above `- dependency-name:` |
 | `npm.directories` | the directories updated, written as `directories:` of one entry (default: read from the tree) |
 | `npm.versioning-strategy` | one of Dependabot's strategies, such as `increase` |
 

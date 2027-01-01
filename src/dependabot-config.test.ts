@@ -404,6 +404,7 @@ test("--write over a file with a freeze the extras lack exits 2, names it, print
     assert.equal(refused.code, 2);
     const message = refused.error.join("\n");
     assert.match(message, /nothing was written: .*@example-org\/pinned-worker \(npm\), @vendor\/picker \(npm\), and the new file would not ignore them/);
+    assert.match(message, /To keep a freeze, add its entry to \.github\/dependabot-extra\.json:\n\{/);
     const pasted = message.slice(message.indexOf("\n{") + 1, message.lastIndexOf("\n}") + 2);
     assert.deepEqual(JSON.parse(pasted), { npm: { frozen: FREEZES } });
     assert.match(message, /delete its entry from \.github\/dependabot-extra\.json and its two lines from \.github\/dependabot\.yml/);
@@ -445,6 +446,7 @@ test("a freeze is read from a hand-edited file too: other quotes, a comment of i
   for (const lines of [
     ["      # FROZEN: held", "      - dependency-name: 'left-pad'"],
     ["      # FROZEN: held", "      # see the runbook", "      - dependency-name: left-pad # by hand"],
+    ["      # FROZEN: held", "", "      - dependency-name: left-pad"],
   ]) {
     const committed = ["updates:", '  - package-ecosystem: "npm"', "    ignore:", ...lines, ""].join("\n");
     onDisk({ ...LAB_ON_DISK(), [DEPENDABOT_FILE]: committed }, ({ root, run }) => {

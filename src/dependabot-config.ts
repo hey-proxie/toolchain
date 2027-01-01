@@ -308,6 +308,7 @@ function freezesIn(text: string): Freeze[] {
       reason = FROZEN_COMMENT.exec(line)?.[1] ?? reason;
       continue;
     }
+    if (line === "") continue;
     ecosystem = ECOSYSTEM_LINE.exec(line)?.[1] ?? ecosystem;
     const name = IGNORED_NAME_LINE.exec(line)?.[2];
     if (name !== undefined && reason !== undefined) freezes.push({ ecosystem, name, reason });
