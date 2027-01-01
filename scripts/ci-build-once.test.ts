@@ -19,6 +19,11 @@ function rebuilds(line: string): boolean {
   return BUILDING.test(line) || (script !== undefined && script in scripts && builds(script));
 }
 
+test("a line that builds is told from one that does not", () => {
+  for (const line of ["pnpm test", "pnpm t", "pnpm run typecheck", "pnpm build", "pnpm exec rslib build"]) assert.ok(rebuilds(line), line);
+  for (const line of ["pnpm run lint", "pnpm exec rstest run", "node dist/layout-check.mjs"]) assert.ok(!rebuilds(line), line);
+});
+
 test("after the build, no step of `checks` runs a script that builds again, but pack-check, which has to", () => {
   assert.ok(["test", "typecheck", "consumer-check"].every(builds), "positive control: these scripts build for a person at a keyboard");
   const lines = steps.flatMap((step) => step.run?.split("\n") ?? []);
