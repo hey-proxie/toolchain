@@ -156,7 +156,8 @@ function hasKnownLimit({ path, text }: Source): boolean {
   const code = blankedByTypescript(path, text);
   const before = (node: ts.Node): string => code.slice(0, node.getStart(file)).trimEnd();
   const readsAsDivision = (node: ts.Node): boolean => {
-    if (ts.isImportDeclaration(node.parent) || ts.isExportDeclaration(node.parent)) return true;
+    // A module is named by a string; the parser lets a regex literal pass there too.
+    if (ts.findAncestor(node, (outer) => ts.isImportDeclaration(outer) || ts.isExportDeclaration(outer)) !== undefined) return true;
     if (!beginsAStatement(node, file)) return false;
     if (before(node).endsWith("}")) return !/[\r\n]\s*$/.test(text.slice(0, node.getStart(file)));
     return /[^;{]$/.test(before(node));
@@ -208,7 +209,7 @@ function generated(): Source[] {
   return Array.from({ length: RUNS }, () => moduleFrom(random));
 }
 
-/** What `blankComments` is to make of a line of `/ [ ] \\ * a` and spaces, with each `/` asked on its own whether a regex literal closes from it. */
+/** What `blankComments` is to make of a line of `/ [ ] \\ * = a`, spaces and U+2028, with each `/` asked on its own whether a regex literal closes from it. */
 function blankedOneSlashAtATime(text: string): string {
   const literal = /\/(?:\\.|\[(?:\\.|[^\]\\\n\r])*\]|[^\\/[\n\r])+\/[a-z]*/y;
   const characters = text.split("");
@@ -220,7 +221,7 @@ function blankedOneSlashAtATime(text: string): string {
       const end = closer === -1 ? text.length : closer + 2;
       characters.fill(" ", at, end);
       at = end;
-    } else if (text[at] === " ") at++;
+    } else if (text[at] === " " || text[at] === "\u2028") at++;
     else if (text[at] === "/" && !operand && literal.test(text)) {
       at = literal.lastIndex;
       operand = true;
@@ -235,7 +236,8 @@ function blankedOneSlashAtATime(text: string): string {
 test(`blankComments reads a line after a regex literal that never closed as if each later / were asked on its own (seed ${SEED})`, () => {
   const random = randomFrom(SEED + 2);
   for (let run = 0; run < 10 * RUNS; run++) {
-    const text = `/[ ${Array.from({ length: random(30) }, () => pick(random, ["/", "/", "[", "]", "\\", "a", " ", "*"])).join("")}`;
+    // A `\\` before U+2028 fails the first attempt whatever follows, on the same line as all of it.
+    const text = `/\\\u2028${Array.from({ length: random(30) }, () => pick(random, ["/", "/", "[", "]", "\\", "a", "=", " ", "*"])).join("")}`;
     assert.equal(blankComments(text), blankedOneSlashAtATime(text), `seed ${SEED}: ${JSON.stringify(text)}`);
   }
 });
