@@ -32,9 +32,15 @@ async function logOf(env: Env, deps: Deps, job: Job): Promise<string[]> {
 }
 
 /** The failed step of the job itself, and not the end-run step that reports it. */
-function howItFailed(job: Job): string {
-  const own = failedSteps(job).find((step) => !isEndRunStep(step));
-  return own === undefined ? "was cut before a step failed, as at its time limit" : `failed at step \`${own.name}\``;
+const ownFailedStep = (job: Job): string | undefined => failedSteps(job).find((step) => !isEndRunStep(step))?.name;
+
+/** What `end-run` said, with the step it could not yet see; or, where it said nothing, what the job's steps show. */
+function headline(job: Job, said: string | undefined): string {
+  const step = ownFailedStep(job);
+  const at = step === undefined ? "" : ` at step \`${step}\``;
+  if (said !== undefined) return / at step | hit its limit /.test(said) ? said : `${said}, failed${at}`;
+  const how = step === undefined ? "was cut before a step failed, as at its time limit" : `failed${at}`;
+  return `job \`${job.name}\` ${how} (${job.html_url})`;
 }
 
 async function report(env: Env, deps: Deps, job: Job): Promise<void> {
@@ -45,7 +51,7 @@ async function report(env: Env, deps: Deps, job: Job): Promise<void> {
     lines = [`(its log could not be read: ${messageOf(cause)}; see ${job.html_url})`];
   }
   const said = lines.filter((line) => line.includes("##[error]ENDED EARLY: ")).at(-1)?.split("##[error]ENDED EARLY: ")[1];
-  deps.log(`::error title=The run was ended::${escapeData(said ?? `job \`${job.name}\` ${howItFailed(job)} (${job.html_url})`)}`);
+  deps.log(`::error title=The job that failed::${escapeData(headline(job, said))}`);
   // A log holds whatever the pull request's code printed: none of it may be read as a workflow command.
   const token = randomUUID();
   deps.log(`::group::The last ${LOG_LINES} lines of ${job.name.replaceAll("\n", " ")}`);

@@ -14,6 +14,8 @@ export const MARK = "ENDED EARLY";
 const ENDS = ["pull_request", "merge_group"];
 /** GitHub's start time is to the second, and the limit's clock may start a moment after it. */
 const LIMIT_TOLERANCE_SECONDS = 10;
+const STEP_READS = 3;
+const STEP_WAIT_MS = 3000;
 
 const input = (env: Env, name: string): string => (env[`INPUT_${name.toUpperCase()}`] ?? "").trim();
 
@@ -68,10 +70,17 @@ function unfinished(env: Env, { jobs, own }: Found): string[] {
   });
 }
 
-async function find(env: Env, deps: Deps): Promise<Found> {
+/** GitHub records a step's result a few seconds after it ends: a job that failed and shows no failed step yet is read again. */
+const lacksItsFailedStep = (env: Env, own: Job | undefined): boolean =>
+  input(env, "job-status") === "failure" && own !== undefined && !own.steps?.some(({ conclusion }) => conclusion === "failure");
+
+async function find(env: Env, deps: Deps, attempt = 1): Promise<Found> {
   try {
     const { jobs, now } = await readJobs(env, deps);
-    return { jobs, now, own: jobs.find((job) => job.runner_name === env.RUNNER_NAME && job.status === "in_progress") };
+    const own = jobs.find((job) => job.runner_name === env.RUNNER_NAME && job.status === "in_progress");
+    if (attempt === STEP_READS || !lacksItsFailedStep(env, own)) return { jobs, now, own };
+    await deps.sleep(STEP_WAIT_MS);
+    return find(env, deps, attempt + 1);
   } catch (cause) {
     deps.log(`::warning::end-run: ${escapeData(messageOf(cause))}`);
     return { jobs: [], now: Date.now(), own: undefined };

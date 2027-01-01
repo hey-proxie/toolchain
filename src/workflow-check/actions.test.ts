@@ -155,10 +155,35 @@ test("run-verdict names the job a run was ended for, what end-run said, and its 
   const log = "T ##[error]ENDED EARLY: job `checks` hit its limit of 1 minutes (u)\nT ::set-output";
   const result = await verdict({ jobs: [GATE, cause, stopped], log, runs: [101] });
   assert.equal(result.code, 1);
-  assert.equal(result.lines[0], "::error title=The run was ended::job `checks` hit its limit of 1 minutes (u)");
+  assert.equal(result.lines[0], "::error title=The job that failed::job `checks` hit its limit of 1 minutes (u)");
   const stop = result.lines.findIndex((line) => line.startsWith("::stop-commands::"));
   assert.ok(stop > 0 && result.lines.indexOf("T ::set-output") > stop, "the log is printed with commands stopped");
   assert.deepEqual(result.posts, []);
+});
+
+test("run-verdict adds the step that end-run could not yet see", async () => {
+  const cause = done({ conclusion: "cancelled", steps: carrying("failure", "Run pnpm test") });
+  const result = await verdict({ jobs: [GATE, cause], log: "T ##[error]ENDED EARLY: job `checks` failed (u)" });
+  assert.equal(result.lines[0], "::error title=The job that failed::job `checks` failed (u), failed at step `Run pnpm test`");
+});
+
+test("end-run reads the jobs again while the failed step is not recorded yet", async () => {
+  let reads = 0;
+  const world = github({ jobs: [jobOf({})] });
+  const late = (async (url: string, init?: RequestInit) => {
+    if (url.includes("/jobs?") && ++reads === 2) return github({ jobs: [OWN] }).deps.fetch(url, init);
+    return world.deps.fetch(url, init);
+  }) as typeof fetch;
+  const directory = mkdtempSync(join(tmpdir(), "end-run-"));
+  try {
+    const event = join(directory, "event.json");
+    writeFileSync(event, "{}");
+    await endRun({ ...ENV, GITHUB_EVENT_PATH: event, "INPUT_JOB-STATUS": "failure" }, { ...world.deps, fetch: late });
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+  assert.equal(reads, 2);
+  assert.match(world.said(), /failed at step `Run pnpm test`/);
 });
 
 test("run-verdict names the step a job failed at, and prints only the last 150 lines", async () => {
