@@ -46,3 +46,26 @@ test("every job of the generated dependabot-auto.yml has a time limit, so every 
 test("a job with no limit is named, with its workflow", async () => {
   assert.deepEqual(await limitProblems(withChecksLimit("")), [`[limit] ${CI}: checks: no timeout-minutes, so GitHub lets it run for 6 hours`]);
 });
+
+test("a limit that is not a whole number from 1 to 60 is refused", async () => {
+  for (const limit of ["0", "360", "1.5", '"15"']) {
+    assert.match((await limitProblems(withChecksLimit(`    timeout-minutes: ${limit}\n`))).join("\n"), /^\[limit\] \.github\/workflows\/ci\.yml: checks: timeout-minutes is /, limit);
+  }
+  assert.deepEqual(await limitProblems(withChecksLimit("    timeout-minutes: 60\n")), []);
+});
+
+/** The problems of the real tree when `ci.yml`'s `changeset` calls `uses`, and the workflow it names is `called`. */
+async function problemsCalling(uses: string, called: string): Promise<string[]> {
+  const ci = real[CI].replace("uses: ./.github/workflows/changeset-required.yml", `uses: ${uses}`);
+  assert.notEqual(ci, real[CI], "ci.yml calls no changeset-required.yml to replace");
+  const tree = { ...real, [CI]: ci, ".github/workflows/other.yml": called };
+  const { problems } = await checkWorkflowTree(tree, async (asked) => (asked === uses ? called : fromThisTree(asked)));
+  return problems.filter(({ rule }) => rule === "called-limit").map(describeProblem);
+}
+
+test("a job that calls a workflow whose jobs have no limit is refused, in this repository or outside it", async () => {
+  const unlimited = "on: workflow_call\njobs:\n  inner:\n    runs-on: x\n";
+  for (const uses of ["./.github/workflows/other.yml", "someone/else/.github/workflows/changeset-required.yml@main"]) {
+    assert.match((await problemsCalling(uses, unlimited)).join("\n"), /^\[called-limit\] .*: changeset: calls .*: in its job inner: no timeout-minutes/, uses);
+  }
+});
