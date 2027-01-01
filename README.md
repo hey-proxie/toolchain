@@ -14,7 +14,7 @@ A ready-made test, build and release toolchain for TypeScript repositories. Inst
 | A `.js`/`.mjs`/`.cjs` count that only goes down | `/mjs-ratchet` |
 | A layout check (single package at the root, a monorepo only for several published packages) | the `layout-check` bin, `/layout-check` |
 | A workflow check (a time limit on every job, a newer push that ends the older run, early ending set up right) and a warning for a job that became slower | the `workflow-check` bin, `/workflow-check` |
-| A pull request or merge-queue run that ends at its first failure, with a `gate` that says why | the actions `end-run` and `run-verdict` |
+| A pull request run that ends at its first failure, with a `gate` that says why | the actions `end-run` and `run-verdict` |
 | A list of what a repository reaches into another repository for | the `boundary-check` bin, `/boundary-check` |
 | A JSDoc-to-TypeScript conversion that reports only the residue | the `js-to-ts` bin, `/js-to-ts` |
 | Helpers: git sandboxes, changed-file and changed-package lookups, an import-closure walk, an isolation gate and more | `/lib/<name>` |
