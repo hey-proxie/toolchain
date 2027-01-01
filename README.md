@@ -14,7 +14,7 @@ A ready-made test, build and release toolchain for TypeScript repositories. Inst
 | A `.js`/`.mjs`/`.cjs` count that only goes down | `/mjs-ratchet` |
 | A layout check (single package at the root, a monorepo only for several published packages) | the `layout-check` bin, `/layout-check` |
 | A workflow check (a time limit on every job, a newer push that ends the older run, early ending set up right) and a warning for a job that became slower | the `workflow-check` bin, `/workflow-check` |
-| A pull request or merge-queue run that ends at its first failure, with a `gate` that says why | the actions `end-run` and `run-verdict` |
+| A pull request run that ends at its first failure, with a `gate` that says why | the actions `end-run` and `run-verdict` |
 | One JSON document saying what a repository can verify, whether the tools are there and what a run would do | the `toolchain` bin, `/verification`, `schemas/verification.v1.json` |
 | A list of what a repository reaches into another repository for | the `boundary-check` bin, `/boundary-check` |
 | A JSDoc-to-TypeScript conversion that reports only the residue | the `js-to-ts` bin, `/js-to-ts` |
@@ -272,7 +272,7 @@ checks:
 
 end-checks:
   needs: checks
-  if: ${{ !cancelled() && (needs.checks.result == 'failure' || needs.checks.result == 'cancelled') }}
+  if: ${{ github.event_name == 'pull_request' && !cancelled() && (needs.checks.result == 'failure' || needs.checks.result == 'cancelled') }}
   runs-on: ubuntu-latest
   timeout-minutes: 5
   permissions: { actions: write }
@@ -299,10 +299,10 @@ gate:
 
 | In a workflow | Do this |
 |---|---|
-| A job must finish whatever else fails | name it in every `end-` job's `must-finish: <job>`, and give its own `end-` job `if: ${{ !cancelled() }}` |
+| A job must finish whatever else fails | name it in every `end-` job's `must-finish: <job>`, and give its own `end-` job `if: ${{ github.event_name == 'pull_request' && !cancelled() }}` |
 | A job has `continue-on-error` | give it no `end-` job |
 
-`workflow-check` refuses a job that holds `actions: write` and has a checkout, an install or a `run` of repository code, in any workflow. Only `pull_request` and `merge_group` runs are ended: nightly, release, dispatched and measurement runs go to the end. Nothing is ended on a fork's or Dependabot's runs. Rerun an ended run with **all** jobs.
+`workflow-check` refuses a job that holds `actions: write` and has a checkout, an install or a `run` of repository code, in any workflow. Only `pull_request` runs are ended: merge-queue, nightly, release, dispatched and measurement runs go to the end, so a red job in the queue leaves `gate` red as it would without this (not yet seen live). Nothing is ended on a fork's or Dependabot's runs. Rerun an ended run with **all** jobs.
 
 ## The Rslib presets
 

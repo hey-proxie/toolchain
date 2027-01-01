@@ -1,5 +1,5 @@
 name: end-run
-description: The one step of a job that waits for another and runs only when that one failed. It ends the run, on a pull request and in the merge queue.
+description: The one step of a job that waits for another and runs only when that one failed. It ends the run, on a pull request, never in the merge queue.
 inputs:
   failed-job:
     description: The job this one waits for, by the name GitHub shows for it.
