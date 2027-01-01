@@ -8,14 +8,25 @@ const read = (path: string): string => readFileSync(new URL(path, import.meta.ur
 const steps = (parse(read("../.github/workflows/ci.yml")) as { jobs: { checks: { steps: { run?: string }[] } } }).jobs.checks.steps;
 const scripts = (JSON.parse(read("../package.json")) as { scripts: Record<string, string> }).scripts;
 
-const builds = (script: string): boolean => /\b(rslib|pnpm run) build\b/.test(`${scripts[`pre${script}`] ?? ""} ${scripts[script]}`);
+/** A command that builds by what it says; `pnpm build` is `pnpm run build`. */
+const BUILDING = /\brslib( build)?\b|\bpnpm (run )?build\b/;
+const builds = (script: string): boolean => BUILDING.test(`${scripts[`pre${script}`] ?? ""} ${scripts[script]}`);
+
+/** Whether a line of a step builds: by what it says, or through the script of package.json it runs (`pnpm t` is `pnpm test`). */
+function rebuilds(line: string): boolean {
+  const called = /\bpnpm (?:run )?([\w:-]+)/.exec(line)?.[1];
+  const script = called === "t" ? "test" : called;
+  return BUILDING.test(line) || (script !== undefined && script in scripts && builds(script));
+}
 
 test("after the build, no step of `checks` runs a script that builds again, but pack-check, which has to", () => {
   assert.ok(["test", "typecheck", "consumer-check"].every(builds), "positive control: these scripts build for a person at a keyboard");
-  const runs = steps.flatMap((step) => (step.run === undefined ? [] : [step.run]));
-  const after = runs.slice(runs.indexOf("pnpm run build") + 1);
-  const called = after.flatMap((run) => /^pnpm (?:run )?([\w:-]+)/.exec(run)?.[1] ?? []).filter((script) => script in scripts);
-  assert.deepEqual(called.filter(builds), []);
+  const lines = steps.flatMap((step) => step.run?.split("\n") ?? []);
+  const built = lines.indexOf("pnpm run build");
+  assert.ok(built >= 0, "the job's one build is no longer a step");
+  const after = lines.slice(built + 1);
+  // `pack-check` runs `prepack` by itself: it has to build from nothing.
+  assert.deepEqual(after.filter(rebuilds), []);
   for (const step of ["pnpm run pack-check", "pnpm exec tsc --noEmit", "pnpm exec rstest run", "pnpm exec tsx scripts/clean-consumer.ts"]) {
     assert.ok(after.includes(step), `${step} is no longer a step`);
   }

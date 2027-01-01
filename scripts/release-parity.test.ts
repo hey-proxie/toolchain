@@ -432,7 +432,8 @@ function gateProblems(script: string): string[] {
   const problems = outcomes.flatMap(([label, got, want, asked]) => [
     ...(got.status === want ? [] : [`${label}: exit ${got.status}, wanted ${want}`]),
     ...(asked === undefined || got.asked === asked ? [] : [`${label}: asked ${got.asked} times, wanted ${asked}`]),
-    ...(got.slept.every((seconds) => seconds === GATE_WAIT.POLL_SECONDS) ? [] : [`${label}: slept ${got.slept.join(", ")}, wanted ${GATE_WAIT.POLL_SECONDS} each time`]),
+    // One wait of the poll interval between two asks, and none after the last.
+    ...(got.slept.join() === Array(got.asked - 1).fill(GATE_WAIT.POLL_SECONDS).join() ? [] : [`${label}: asked ${got.asked} times and slept [${got.slept.join()}]`]),
   ]);
   if (!gateRun(script, [checkRun("success")]).query.includes("check_name=ci-gate")) problems.push("the check asked for is not the one the caller named");
   return problems;
