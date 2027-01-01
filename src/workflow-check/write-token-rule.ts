@@ -8,8 +8,8 @@ import type { Job, Problem, Step, Workflow } from "./workflows.ts";
 
 /** What a `run` does that brings in code: an install, a fetch of a tree, or a file of the repository run by name or by an interpreter. */
 const RUNS_CODE = [
-  /\b(npm|pnpm|yarn|bun)\s+(install|ci|add|i|run|exec|test|dlx|start)\b/,
-  /\b(npx|bunx)\b/,
+  // Any use of a package manager or a build tool: each of its commands may run a script or a dependency.
+  /\b(npm|npx|pnpm|yarn|bun|bunx|make)\b/,
   /\b(pip3?|gem|cargo|brew|apt|apt-get|go)\s+install\b/,
   /\b(git|gh repo)\s+clone\b/,
   /(^|[\s;&|])\.\/[\w.-]/m,

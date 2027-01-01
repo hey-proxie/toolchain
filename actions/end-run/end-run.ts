@@ -44,11 +44,17 @@ function breakOf(named: Job[]): string | undefined {
   return cut === undefined ? undefined : `job \`${cut.name}\` was cancelled before it ended, as at its time limit (${cut.html_url})`;
 }
 
+const namesIn = (list: string): string[] => list.split(/[,\n]/).map((name) => name.trim()).filter(Boolean);
+
 /** Why this run should end now, or undefined when nothing has failed. */
-function causeOf(waitedFor: string, jobs: Job[]): Cause | undefined {
+function causeOf(env: Env, jobs: Job[]): Cause | undefined {
+  const waitedFor = input(env, "failed-job");
   const named = jobs.filter((job) => isNamed(job, waitedFor));
-  // The jobs could not be read. This job runs only after a failure, so the run is ended all the same.
-  if (named.length === 0) return { cause: `job \`${waitedFor}\` failed (see the run)`, isOwn: true };
+  if (named.length === 0) {
+    // The jobs could not be read. A must-finish job's end job runs after a success too; every other runs only after a failure.
+    if (namesIn(input(env, "must-finish")).includes(waitedFor)) return undefined;
+    return { cause: `job \`${waitedFor}\` failed (see the run)`, isOwn: true };
+  }
   const own = breakOf(named);
   if (own !== undefined) return { cause: own, isOwn: true };
   const earlier = jobs.find(endedTheRun);
@@ -57,8 +63,7 @@ function causeOf(waitedFor: string, jobs: Job[]): Cause | undefined {
 
 /** The named jobs that have not finished, one that is not listed yet included. */
 function unfinished(env: Env, jobs: Job[]): string[] {
-  const names = input(env, "must-finish").split(/[,\n]/).map((name) => name.trim()).filter(Boolean);
-  return names.filter((name) => {
+  return namesIn(input(env, "must-finish")).filter((name) => {
     const named = jobs.filter((job) => isNamed(job, name));
     return named.length === 0 || named.some((job) => job.status !== "completed");
   });
@@ -94,13 +99,12 @@ export async function run(env: Env, deps: Deps): Promise<number> {
   };
   if (!ENDS.includes(String(env.GITHUB_EVENT_NAME))) return quiet(`a ${env.GITHUB_EVENT_NAME} run goes to the end`);
   if (readOnly(env)) return quiet("this run's token is read-only, so nothing is ended");
-  const waitedFor = input(env, "failed-job");
-  if (waitedFor === "") {
+  if (input(env, "failed-job") === "") {
     deps.log("::error::end-run: the input failed-job names no job, so nothing is ended");
     return 1;
   }
   const jobs = await jobsOf(env, deps);
-  const why = causeOf(waitedFor, jobs);
+  const why = causeOf(env, jobs);
   if (why === undefined) return quiet("no job has failed");
   // Before the cancel, which may stop this step before it writes anything.
   deps.log(`::error title=${MARK}::${MARK}: ${escapeData(why.cause)}`);

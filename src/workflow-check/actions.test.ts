@@ -112,6 +112,11 @@ test("jobs that cannot be read still end the run, since this job runs only after
   assert.deepEqual([result.posts, result.code], [["cancel"], 1]);
 });
 
+test("a must-finish job's end job, which runs after a success too, claims no failure when the jobs cannot be read", async () => {
+  const result = await end({ jobsStatus: 404 }, { "INPUT_MUST-FINISH": "checks" });
+  assert.deepEqual([result.posts, result.code, result.said().includes("ENDED EARLY")], [[], 0, false]);
+});
+
 test("a step that names no job to wait for fails and ends nothing", async () => {
   const result = await end({ jobs: [BROKEN] }, { "INPUT_FAILED-JOB": "" });
   assert.deepEqual([result.posts, result.code], [[], 1]);

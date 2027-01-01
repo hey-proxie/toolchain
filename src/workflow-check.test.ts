@@ -234,7 +234,7 @@ test("write-token: a job with actions: write and a checkout, an install or a run
   const problems = async (text: string) => (await checkWorkflowTree({ [CI]: text }, noCalls)).problems.map(describeProblem);
   for (const steps of [
     "      - uses: actions/checkout@v7\n", "      - uses: ./.github/actions/x\n", "      - run: pnpm install\n", "      - run: npm ci\n", "      - run: npx some-tool\n",
-    "      - run: pip install x\n", "      - run: git clone https://example.test/r\n", "      - run: ./scripts/x.sh\n", "      - run: node scripts/x.ts\n",
+    "      - run: pip install x\n", "      - run: git clone https://example.test/r\n", "      - run: ./scripts/x.sh\n", "      - run: node scripts/x.ts\n", "      - run: pnpm build\n", "      - run: pnpm --frozen-lockfile install\n", "      - run: make dist\n",
   ]) {
     only(await problems(other(steps)), /^\[write-token\].*a: it holds actions: write and has/);
     assert.deepEqual(await problems(other(steps, "{ actions: read }")), [], steps);
