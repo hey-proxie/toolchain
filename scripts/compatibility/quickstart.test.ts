@@ -55,6 +55,9 @@ test("this README's quick start installs the package once and ends in a test run
   const commands = quickStartActions(quickStartBlocks(readme), "t").flatMap((action) => ("run" in action ? [action.run] : []));
   assert.ok(commands.includes("pnpm exec rstest run"), commands.join("; "));
   assert.ok(commands[0].includes(`@rstest/core@${manifest.peerDependencies["@rstest/core"]} `), "the documented range is not the peer range");
+  // A new major is not picked up by itself: the documented one is a major the peer range allows.
+  const compiler = / typescript@\^(\d+) /.exec(commands[0])?.[1];
+  assert.ok(compiler !== undefined && manifest.peerDependencies.typescript.includes(`^${compiler}.`), commands[0]);
 });
 
 const CALLED = `on:
@@ -77,6 +80,10 @@ test("the inputs a documented call passes are checked against the called workflo
   assert.deepEqual(problems("release.yml", "kind: npm"), { calls: 1, problems: [] });
   assert.deepEqual(problems("release.yml", "kinds: npm").problems, ["release.yml has no input kinds", "release.yml requires the input kind"]);
   assert.deepEqual(problems("gone.yml", "kind: npm").problems, ["gone.yml is not a workflow of owner/name"]);
+  assert.deepEqual(workflowInputProblems("jobs:\n  a:\n    uses: owner/nmae/.github/workflows/release.yml@v1\n", { repository: "owner/name", read }).problems,
+    ["owner/nmae/.github/workflows/release.yml@v1 is not a workflow of owner/name"]);
+  assert.deepEqual(workflowInputProblems(caller("push.yml", ""), { repository: "owner/name", read: () => "on: { push: {} }\n" }).problems,
+    ["push.yml cannot be called: it has no workflow_call trigger"]);
   assert.deepEqual(workflowInputProblems("issuer: x\n", { repository: "owner/name", read }), { calls: 0, problems: [] });
 });
 

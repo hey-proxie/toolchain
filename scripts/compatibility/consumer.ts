@@ -73,7 +73,11 @@ process.exit(0);
 export function importEverySpecifier(sandbox: Sandbox, consumer: string, specifiers: string[]): string {
   writeFileSync(join(consumer, "imports.mjs"), IMPORT_PROBE);
   const inside = `${realpathSync(installedDir(consumer))}${sep}`;
-  return sandbox.run(process.execPath, ["imports.mjs", inside, ...specifiers], { cwd: consumer }).trim();
+  const said = sandbox.run(process.execPath, ["imports.mjs", inside, ...specifiers], { cwd: consumer }).trim();
+  assert.ok(specifiers.length > 0, "positive control: the installed package exports something");
+  // An export that ends the process on import would leave the later ones unread, with status 0.
+  assert.equal(said, `imported ${specifiers.length} specifiers`, `not every specifier was imported; the probe said: ${said}`);
+  return said;
 }
 
 const NAMED_IMPORTS = [

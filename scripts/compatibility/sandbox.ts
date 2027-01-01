@@ -44,7 +44,12 @@ export type Sandbox = {
 
 export function createSandbox(from: NodeJS.ProcessEnv = process.env): Sandbox {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "clean-consumer-")));
-  assertNoAncestorNodeModules(root);
+  try {
+    assertNoAncestorNodeModules(root);
+  } catch (cause) {
+    rmSync(root, { recursive: true, force: true });
+    throw cause;
+  }
   const env = cleanEnv(from, root);
   for (const name of ["home", "tmp"]) mkdirSync(join(root, name));
   const attempt: Sandbox["attempt"] = (command, args, options) => {

@@ -1,12 +1,12 @@
 /** The judgments of the gates, with no network and no install: everything that installs runs in `consumer-check`. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { BROKEN, checkFiles, misjudged } from "./candidate.ts";
 import { runChecks } from "./checks.ts";
-import { newConsumer, npmInstall, type Manifest } from "./consumer.ts";
+import { PACKAGE_NAME, importEverySpecifier, installedDir, newConsumer, npmInstall, type Manifest } from "./consumer.ts";
 import { requestedVersion } from "./published.ts";
 import { assertNoAncestorNodeModules, cleanEnv, createSandbox } from "./sandbox.ts";
 import { differences, listFiles } from "./tarball.ts";
@@ -31,6 +31,35 @@ test("a node_modules above the consumer is refused by name", () => {
     assert.throws(() => assertNoAncestorNodeModules(join(dir, "inner/consumer")), new RegExp(`not isolated: ${join(dir, "node_modules")}`));
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a sandbox refused for a node_modules above it leaves nothing behind", () => {
+  const dir = scratch({ "node_modules/a.js": "", "tmp/keep": "" });
+  const before = process.env.TMPDIR;
+  process.env.TMPDIR = join(dir, "tmp");
+  try {
+    assert.throws(() => createSandbox(), /not isolated/);
+    assert.deepEqual(readdirSync(join(dir, "tmp")), ["keep"]);
+  } finally {
+    if (before === undefined) delete process.env.TMPDIR;
+    else process.env.TMPDIR = before;
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("the import check is red when an export ends the process before the rest were imported", () => {
+  const sandbox = createSandbox();
+  try {
+    const consumer = newConsumer(sandbox, "consumer");
+    const installed = installedDir(consumer);
+    mkdirSync(installed, { recursive: true });
+    writeFileSync(join(installed, "package.json"), JSON.stringify({ name: PACKAGE_NAME, type: "module", exports: { "./a": "./a.mjs", "./b": "./b.mjs" } }));
+    writeFileSync(join(installed, "a.mjs"), "process.exit(0);\n");
+    writeFileSync(join(installed, "b.mjs"), 'import "./absent.mjs";\n');
+    assert.throws(() => importEverySpecifier(sandbox, consumer, [`${PACKAGE_NAME}/a`, `${PACKAGE_NAME}/b`]), /not every specifier was imported/);
+  } finally {
+    sandbox.remove();
   }
 });
 

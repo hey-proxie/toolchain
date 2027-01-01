@@ -29,7 +29,7 @@ The examples use pnpm. Replace `OWNER` and `REPO` with yours.
 **1. Install**, in a repository with a `package.json` that is an ES module.
 
 ```sh
-pnpm add -D @hey-proxie/toolchain @rstest/core@^0.12.3 typescript @types/node
+pnpm add -D @hey-proxie/toolchain @rstest/core@^0.12.3 typescript@^7 @types/node
 pnpm pkg set type=module
 ```
 

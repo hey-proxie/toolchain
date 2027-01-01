@@ -51,22 +51,32 @@ export function quickStartActions(blocks: Block[], tarball: string): Action[] {
 type Called = { jobs?: Record<string, { uses?: string; with?: Record<string, unknown> }> };
 type Callable = { on: { workflow_call: { inputs?: Record<string, { required?: boolean }> } | null } };
 
-/** What is wrong with the inputs a caller passes to workflows of `repository` (`<owner>/<name>`), and how many calls were read. */
+/** What is wrong with one call of the workflow `file`, whose text is `text`, that passes the inputs `passed`. */
+function callProblems(file: string, text: string, passed: string[]): string[] {
+  const on = (parse(text) as Callable).on;
+  if (!("workflow_call" in on)) return [`${file} cannot be called: it has no workflow_call trigger`];
+  const inputs = on.workflow_call?.inputs ?? {};
+  return [
+    ...passed.filter((name) => !(name in inputs)).map((name) => `${file} has no input ${name}`),
+    ...Object.entries(inputs).filter(([name, input]) => input.required === true && !passed.includes(name)).map(([name]) => `${file} requires the input ${name}`),
+  ];
+}
+
+/**
+ * What is wrong with the calls of reusable workflows in a documented file, and how many calls of `repository` (`<owner>/<name>`) were read. The
+ * quick start documents no other repository's workflow, so a call of one is a mistyped name.
+ */
 export function workflowInputProblems(yaml: string, { repository, read }: { repository: string; read: (file: string) => string | undefined }): { calls: number; problems: string[] } {
   const prefix = `${repository}/.github/workflows/`;
-  const calls = Object.values((parse(yaml) as Called).jobs ?? {}).filter((job) => job.uses?.startsWith(prefix));
+  const used = Object.values((parse(yaml) as Called).jobs ?? {}).filter((job) => job.uses !== undefined);
+  const calls = used.filter((job) => job.uses?.startsWith(prefix));
+  const strangers = used.filter((job) => !job.uses?.startsWith(prefix)).map((job) => `${job.uses} is not a workflow of ${repository}`);
   const problems = calls.flatMap((job) => {
     const file = (job.uses as string).slice(prefix.length).split("@")[0];
     const text = read(file);
-    if (text === undefined) return [`${file} is not a workflow of ${repository}`];
-    const inputs = (parse(text) as Callable).on.workflow_call?.inputs ?? {};
-    const passed = Object.keys(job.with ?? {});
-    return [
-      ...passed.filter((name) => !(name in inputs)).map((name) => `${file} has no input ${name}`),
-      ...Object.entries(inputs).filter(([name, input]) => input.required === true && !passed.includes(name)).map(([name]) => `${file} requires the input ${name}`),
-    ];
+    return text === undefined ? [`${file} is not a workflow of ${repository}`] : callProblems(file, text, Object.keys(job.with ?? {}));
   });
-  return { calls: calls.length, problems };
+  return { calls: calls.length, problems: [...strangers, ...problems] };
 }
 
 export const repositoryOf = (url: string): string => url.replace(/^.*github\.com\//, "").replace(/\.git$/, "");
