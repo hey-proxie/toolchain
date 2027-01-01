@@ -187,7 +187,7 @@ Read by `dependabot-config`. Any other key is refused, so no repository can opt 
 |---|---|
 | `owner` | `{ "login": "<org or user>", "id": "<numeric id>" }`. With it, `--check` requires both Octo STS policies to name exactly that owner. Without it, the owner is read from the policies, which must agree with each other |
 | `<ecosystem>.ignore` | `[{ "name", "reason" }]`: packages Dependabot must not propose, with why. Ecosystems: `npm`, `pip`, `github-actions` |
-| `<ecosystem>.frozen` | the same shape, written as `FROZEN: <reason>`: packages a policy freezes |
+| `<ecosystem>.frozen` | the same shape, written as `FROZEN: <reason>`: packages a policy freezes. `--write` never drops one the committed `dependabot.yml` still freezes |
 | `npm.directories` | the directories updated, written as `directories:` of one entry (default: read from the tree) |
 | `npm.versioning-strategy` | one of Dependabot's strategies, such as `increase` |
 
@@ -220,7 +220,7 @@ Each runs from the repository root with `pnpm exec <bin>` or `npx --yes --packag
 | `toolchain capabilities\|doctor\|check --plan` | says what can be verified, whether it can and what would run; see below; exit `0` pass or skipped, `1` refused, `2` unreadable or a wrong command line |
 | `boundary-check --root=.` | lists what the tree reaches into another repository (`cross-repo-import`, `tool-path`, `laid-source`); never fails a build for what it lists; `--baseline=<json>` accepts known crossings |
 | `js-to-ts [dir]` | renames `.js`/`.mjs`/`.cjs` sources to `.ts`, applies TypeScript's JSDoc fix, rewrites the paths and prints the residue; `--dry-run`, `--exclude <path>`, `--json` |
-| `dependabot-config --write\|--check` | writes or checks `.github/dependabot.yml` and `.github/workflows/dependabot-auto.yml`; exit `0` in step, `1` drift, `2` unreadable |
+| `dependabot-config --write\|--check` | writes or checks `.github/dependabot.yml` and `.github/workflows/dependabot-auto.yml`; exit `0` in step, `1` drift, `2` unreadable, or `--write` refused because it would drop a freeze |
 
 The one line for a consumer's `ci.yml` that checks the layout:
 

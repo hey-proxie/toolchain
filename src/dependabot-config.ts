@@ -37,6 +37,8 @@
  * minor or Actions update and queues it. `--check` also reads the two Octo STS policies it mints under (`.github/chainguard/dependabot-approve.sts.yaml` and
  * `dependabot-guard.sts.yaml`, hand-written because their subject needs the repository's id) and fails when any other workflow submits an approval.
  *
+ * `--write` NEVER ENDS A FREEZE: when the committed file ignores a name under `# FROZEN:` that the new one would not, it writes nothing (exit 2).
+ *
  * ONE LINE FOR A CONSUMER: `pnpm exec dependabot-config --check` (exit 0 in step, 1 drift or a missing file, 2 unreadable). `--write` makes the file.
  * `--root <dir>` points either at another directory (default: the working directory).
  */
@@ -290,10 +292,68 @@ function writeGenerated(root: string, file: string, text: string): string {
   return path;
 }
 
-/** Writes `<root>/.github/dependabot.yml` and `<root>/.github/workflows/dependabot-auto.yml`; returns the first's path. */
+type Freeze = { ecosystem: string; name: string; reason: string };
+
+const FROZEN_COMMENT = /^#\s*FROZEN:\s*(.*)$/;
+const ECOSYSTEM_LINE = /^-\s*package-ecosystem:\s*["']?([\w-]+)/;
+const IGNORED_NAME_LINE = /^(?:-\s*)?dependency-name:\s*(["']?)([^"'#]+?)\1\s*(?:#.*)?$/;
+
+/** The names a `dependabot.yml` ignores under a `# FROZEN: <reason>` comment. Read by line, because the reason is a comment. */
+function freezesIn(text: string): Freeze[] {
+  const freezes: Freeze[] = [];
+  let ecosystem = "";
+  let reason: string | undefined;
+  for (const line of text.split("\n").map((raw) => raw.trim())) {
+    if (line.startsWith("#")) {
+      reason = FROZEN_COMMENT.exec(line)?.[1] ?? reason;
+      continue;
+    }
+    ecosystem = ECOSYSTEM_LINE.exec(line)?.[1] ?? ecosystem;
+    const name = IGNORED_NAME_LINE.exec(line)?.[2];
+    if (name !== undefined && reason !== undefined) freezes.push({ ecosystem, name, reason });
+    reason = undefined;
+  }
+  return freezes;
+}
+
+/** An ecosystem the new file no longer has is not here: nothing in it is proposed, so nothing it froze can move. */
+function lostFreezes(committed: string, entries: Entry[]): Freeze[] {
+  return freezesIn(committed).filter(({ ecosystem, name }) => entries.some((entry) => entry.ecosystem === ecosystem && !entry.ignore.some((ignored) => ignored.name === name)));
+}
+
+/** What to paste into the extras file, one `frozen` list per ecosystem. */
+function frozenExtras(freezes: Freeze[]): string {
+  const ecosystems = [...new Set(freezes.map(({ ecosystem }) => ecosystem))];
+  const frozenOf = (wanted: string) => freezes.filter(({ ecosystem }) => ecosystem === wanted).map(({ name, reason }) => ({ name, reason }));
+  return JSON.stringify(Object.fromEntries(ecosystems.map((ecosystem) => [ecosystem, { frozen: frozenOf(ecosystem) }])), null, 2);
+}
+
+/** Throws when writing `entries` over the committed file would end a freeze it records: a freeze ends by a person's edit, never by a regeneration. */
+function refuseLostFreezes(root: string, entries: Entry[]): void {
+  const path = join(root, DEPENDABOT_FILE);
+  if (!existsSync(path)) return;
+  const lost = lostFreezes(readFileSync(path, "utf8"), entries);
+  if (lost.length === 0) return;
+  const names = lost.map(({ ecosystem, name }) => `${name} (${ecosystem})`).join(", ");
+  throw new Error(
+    [
+      `dependabot-config: nothing was written: ${DEPENDABOT_FILE} freezes ${names}, and the new file would not ignore ${lost.length === 1 ? "it" : "them"}.`,
+      `To keep a freeze, add its entry to ${DEPENDABOT_EXTRA_FILE}:`,
+      frozenExtras(lost),
+      `To end one on purpose, delete its entry from ${DEPENDABOT_EXTRA_FILE} and its two lines from ${DEPENDABOT_FILE}, then run --write again.`,
+    ].join("\n"),
+  );
+}
+
+/**
+ * Writes `<root>/.github/dependabot.yml` and `<root>/.github/workflows/dependabot-auto.yml`; returns the first's path. Writes neither, and throws,
+ * when the committed `dependabot.yml` freezes a package the new one would not ignore.
+ */
 export function writeDependabotConfig({ root }: { root: string }): string {
   // Generated before anything is written: the workflow is a file of the tree, and a tree that was empty is not one once it holds it.
-  const config = generateFor(root);
+  const tree = readTree(root);
+  const config = generateDependabotConfig(tree);
+  refuseLostFreezes(root, entriesOf(tree, extrasOf(tree)));
   writeGenerated(root, DEPENDABOT_AUTO_FILE, generateDependabotAuto());
   return writeGenerated(root, DEPENDABOT_FILE, config);
 }
