@@ -268,8 +268,8 @@ test("called-limit: a ./ call inside another repository's workflow is read there
 test("end-run: a must-finish job's end job runs when the run is not cancelled, and every end job names the same jobs", async () => {
   const named = GOOD.replace(WITH, "with: { failed-job: checks, must-finish: checks }").replace("with: { failed-job: changeset }", "with: { failed-job: changeset, must-finish: checks }");
   const tree = { [CI]: named, ".github/workflows/called.yml": CALLED };
-  assert.match((await checkWorkflowTree(tree, noCalls)).message, /end-checks: its if is not exactly `!cancelled\(\)`/);
-  const kept = { ...tree, [CI]: named.replace(enderIf("checks"), "!cancelled()") };
+  assert.match((await checkWorkflowTree(tree, noCalls)).message, /end-checks: its if is not exactly `github\.event_name == 'pull_request' && !cancelled\(\)`/);
+  const kept = { ...tree, [CI]: named.replace(enderIf("checks"), "github.event_name == 'pull_request' && !cancelled()") };
   assert.deepEqual((await checkWorkflowTree(kept, noCalls)).problems, []);
   const differs = { ...tree, [CI]: kept[CI].replace("failed-job: changeset, must-finish: checks", "failed-job: changeset") };
   assert.match((await checkWorkflowTree(differs, noCalls)).message, /end-changeset: its must-finish differs/);
@@ -281,6 +281,11 @@ test("end-run: a workflow with a gate on a pull request must end its runs, and o
   const plain = "on: pull_request\nconcurrency: { group: \"${{ github.ref }}\", cancel-in-progress: true }\njobs:\n  a:\n    runs-on: x\n    timeout-minutes: 5\n";
   assert.deepEqual((await checkWorkflowTree({ [CI]: plain }, noCalls)).problems, []);
   assert.match((await checkWorkflowTree({ [CI]: plain.replace("  a:", "  gate:") }, noCalls)).message, /\[end-run\].*gate: its if is not exactly/);
+});
+
+test("end-run: a workflow with a gate that only the merge queue starts is not asked to end its runs, since none is ended there", async () => {
+  const queueOnly = "on: merge_group\njobs:\n  gate:\n    runs-on: x\n    timeout-minutes: 5\n";
+  assert.deepEqual((await checkWorkflowTree({ [CI]: queueOnly }, noCalls)).problems, []);
 });
 
 test("a called workflow is read from raw.githubusercontent.com at its ref, three times before it is given up", async () => {
