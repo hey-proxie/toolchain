@@ -260,8 +260,9 @@ const HANGS_AS_IT_LOADS = `${SAYS_ITS_WORKER}setInterval(() => {}, 1_000);\nawai
 /** Prints what a worker logs, which the agent's report does not. */
 const LOGS = `{ onUserConsoleLog: (log) => { process.stdout.write(log.content + "\\n"); } }`;
 const SAYS_WORKER_LOGS = `reporters: [${LOGS}, progress, ...shared.reporters]`;
-/** Holds the run open on the hung file's result, so that a signal to the run cannot come after it has finished. */
-const HOLD = `{ onTestFileResult: (file) => file.testPath.endsWith("c.test.mjs") ? new Promise((done) => setTimeout(done, 30_000)) : undefined }`;
+/** Holds the run open on the hung file's result until the run has been signalled, and half a second more, so that the signal cannot come after it has finished. */
+const HOLD = `{ onTestFileResult: (file) => file.testPath.endsWith("c.test.mjs") ? new Promise((done) => {`
+  + ` const limit = setTimeout(done, 30_000); process.once("SIGTERM", () => setTimeout(() => { clearTimeout(limit); done(); }, 500)); }) : undefined }`;
 const HOLDS_ON_HUNG_RESULT = `reporters: [${LOGS}, progress, ${HOLD}, ...shared.reporters]`;
 const WORKER_FIRST: Kill = { signal: "SIGTERM", to: "worker", when: [/WORKER \d+/] };
 const NAMES_THE_CUT_OFF_FILE = /^VERDICT fail: 1 of 3 files has no result: c\.test\.mjs, ended by SIGTERM( --.*)?$/;

@@ -381,14 +381,36 @@ function ghAnswering(dir: string, responses: unknown[]): string {
   return bin;
 }
 
-function gateRun(script: string, responses: unknown[]): { status: number | null; asked: number; query: string } {
+/** The status the stand-in `sleep` ends a step with once the step has waited more often than any wait it was given needs. */
+const NEVER_GAVE_UP = 97;
+const MOST_SLEEPS = 10;
+const GATE_WAIT = { WAIT_SECONDS: "2", POLL_SECONDS: "1" };
+
+/**
+ * A `sleep` that records the seconds it is asked for and returns at once, so the step's waits cost no time. The call after the last one allowed
+ * fails, which ends a `bash -e` step that would wait for ever by its number of calls and not by the harness's time limit (HEY-685).
+ */
+function standInSleep(bin: string, record: string): void {
+  write(join(bin, "sleep"), [
+    "#!/bin/bash",
+    `echo "$*" >> "${record}"`,
+    `[ "$(wc -l < "${record}")" -le ${MOST_SLEEPS} ] || exit ${NEVER_GAVE_UP}`,
+  ].join("\n"));
+  chmodSync(join(bin, "sleep"), 0o755);
+}
+
+const linesOf = (path: string): string[] => (existsSync(path) ? readFileSync(path, "utf8").split("\n").filter(Boolean) : []);
+
+type GateRun = { status: number | null; asked: number; query: string; slept: string[] };
+
+function gateRun(script: string, responses: unknown[], sleep: "stand-in" | "real" = "stand-in"): GateRun {
   return scratch("parity-gate-", (dir) => {
     const bin = ghAnswering(dir, responses);
+    if (sleep === "stand-in") standInSleep(bin, join(dir, "slept"));
     const step = { ...stepNamed("gate", GATE), run: script };
     const context: Context = { inputs: { "gate-check": "ci-gate" }, steps: {}, needs: {} };
-    const result = runStep(step, { cwd: dir, context, env: { PATH: `${bin}:${process.env.PATH}`, GITHUB_REPOSITORY: "o/r", GITHUB_SHA: "abc", WAIT_SECONDS: "2", POLL_SECONDS: "1" } });
-    const asked = existsSync(join(dir, "asked")) ? readFileSync(join(dir, "asked"), "utf8") : "";
-    return { status: result.status, asked: Number(readFileSync(join(dir, "calls"), "utf8")), query: asked.split("\n")[0] ?? "" };
+    const result = runStep(step, { cwd: dir, context, env: { PATH: `${bin}:${process.env.PATH}`, GITHUB_REPOSITORY: "o/r", GITHUB_SHA: "abc", ...GATE_WAIT } });
+    return { status: result.status, asked: Number(readFileSync(join(dir, "calls"), "utf8")), query: linesOf(join(dir, "asked"))[0] ?? "", slept: linesOf(join(dir, "slept")) };
   });
 }
 
@@ -410,6 +432,8 @@ function gateProblems(script: string): string[] {
   const problems = outcomes.flatMap(([label, got, want, asked]) => [
     ...(got.status === want ? [] : [`${label}: exit ${got.status}, wanted ${want}`]),
     ...(asked === undefined || got.asked === asked ? [] : [`${label}: asked ${got.asked} times, wanted ${asked}`]),
+    // One wait of the poll interval between two asks, and none after the last.
+    ...(got.slept.join() === Array(got.asked - 1).fill(GATE_WAIT.POLL_SECONDS).join() ? [] : [`${label}: asked ${got.asked} times and slept [${got.slept.join()}]`]),
   ]);
   if (!gateRun(script, [checkRun("success")]).query.includes("check_name=ci-gate")) problems.push("the check asked for is not the one the caller named");
   return problems;
@@ -429,9 +453,16 @@ test("parity G5: the gate check is seen to FAIL on a step that accepts failure, 
   const script = stepNamed("gate", GATE).run ?? "";
   assert.match(gateProblems(mutated(script, "success) exit 0 ;;", "success|failure) exit 0 ;;")).join("\n"), /failure at once: exit 0/);
   assert.match(gateProblems(mutated(script, "none|pending) ;;", "none|pending) exit 1 ;;")).join("\n"), /absent twice, then success: exit 1/);
-  assert.match(gateProblems(mutated(script, /if \[ "\$waited" -ge "\$WAIT_SECONDS" \]; then/, "if false; then")).join("\n"), /never appears: exit null/);
+  assert.match(gateProblems(mutated(script, /if \[ "\$waited" -ge "\$WAIT_SECONDS" \]; then/, "if false; then")).join("\n"), /never appears: exit 97/);
   assert.match(gateProblems(mutated(script, 'map(select(.app.slug == "github-actions")) | ', "")).join("\n"), /not github-actions: exit 0/);
   assert.match(gateProblems(mutated(script, "check_name=$CHECK", "check_name=gate")).join("\n"), /not the one the caller named/);
+});
+
+test("parity G5: the gate step waits in real time between two asks", () => {
+  const started = performance.now();
+  const got = gateRun(stepNamed("gate", GATE).run ?? "", [NONE, checkRun("success")], "real");
+  assert.deepEqual({ status: got.status, asked: got.asked }, { status: 0, asked: 2 });
+  assert.ok(performance.now() - started >= Number(GATE_WAIT.POLL_SECONDS) * 1000, "the step did not wait the poll interval");
 });
 
 // ---- G5: the tag step, run over a bare remote ---------------------------------------------------------------------------------------

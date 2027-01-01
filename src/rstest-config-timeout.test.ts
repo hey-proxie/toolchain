@@ -20,7 +20,7 @@ function runFixture(body: string) {
   try {
     writeFileSync(join(dir, "rstest.config.mjs"), [
       `import { defineToolchainConfig } from ${JSON.stringify(BUILT_CONFIG)};`,
-      `export default defineToolchainConfig({ root: ${JSON.stringify(dir)}, include: ["*.test.mjs"], testTimeout: 2_000 });`,
+      `export default defineToolchainConfig({ root: ${JSON.stringify(dir)}, include: ["*.test.mjs"], testTimeout: 500 });`,
       "",
     ].join("\n"));
     writeFileSync(join(dir, "case.test.mjs"), `import { test } from "node:test";\ntest("the case under test", async () => { ${body} });\n`);
@@ -38,7 +38,7 @@ test("a test that awaits a promise nobody settles ends the run red, by itself, n
   assert.equal(run.signal, null, `ended by itself, not killed by the 60 s guard: ${output}`);
   assert.notEqual(run.status, 0, output);
   assert.match(output, /the case under test/);
-  assert.match(output, /timed? ?out/i);
+  assert.match(output, /timed out in 500 ?ms/i);
 });
 
 test("CONTROL: the same fixture with a test that settles ends green", () => {
