@@ -8,6 +8,8 @@ export type Imports = Record<string, string[]>;
 
 const STATEMENT = /^[ \t]*(?:import|export)\s+(type\s+)?([\w*\s,{}$]*?)\s*(?:from\s+)?["']([^"'\n]+)["']/gm;
 
+const DYNAMIC = /\bimport\(\s*["']([^"'\n]+)["']\s*\)/g;
+
 /** The value names of an import clause: `default` for a default import, and none for `* as x` or a side effect. */
 function namesOf(clause: string): string[] {
   const braces = /\{([^}]*)\}/.exec(clause)?.[1] ?? "";
@@ -33,8 +35,6 @@ export function usedImports(sources: string[], name: string): Imports {
   }
   return Object.fromEntries([...found].sort(([a], [b]) => a.localeCompare(b)).map(([specifier, names]) => [specifier, [...names].sort()]));
 }
-
-const DYNAMIC = /\bimport\(\s*["']([^"'\n]+)["']\s*\)/g;
 
 /** One line of the probe's output for each name or specifier that is not there, so that each is compared with today's by itself. */
 export const MISSING = "MISSING ";

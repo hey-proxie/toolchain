@@ -48,6 +48,10 @@ type Matrix = { name: string; commit: string | null }[];
 
 const CHILD_ENV = { COREPACK_ENABLE_DOWNLOAD_PROMPT: "0" };
 
+const USED_ID = "used exports";
+
+const isTracked = /\.(?:[cm]?ts|[cm]?js)$/;
+
 const lastLines = (text: string): string => text.trim().split("\n").slice(-6).join(" / ").slice(-600);
 
 const readRecords = (dir: string): object[] =>
@@ -71,16 +75,12 @@ function runCheck(sandbox: Sandbox, copy: Copy, check: Check): Outcome {
   if (records !== undefined) rmSync(records, { recursive: true, force: true });
   const [command, ...args] = check.run.map((part) => part.replaceAll("{prefix}", copy.prefix));
   const ran = sandbox.attempt(command, args, { cwd: join(copy.root, check.cwd ?? "."), env: { ...CHILD_ENV, ...check.env }, timeout: (check.minutes ?? 5) * 60_000 });
-  const same = (text: string): string => text.replaceAll(copy.root, "<copy>").replaceAll(copy.prefix, "<toolchain>");
+  const unplaced = (text: string): string => text.replaceAll(copy.root, "<copy>").replaceAll(copy.prefix, "<toolchain>");
   const found = records === undefined ? undefined : readRecords(records);
-  const { ok, output } = recorded({ ok: ran.status === 0, output: same(ran.output) }, found);
+  const { ok, output } = recorded({ ok: ran.status === 0, output: unplaced(ran.output) }, found);
   const counted = check.id === USED_ID ? probed(ran.stdout) : failedTests(found ?? []);
-  return { ok, stdout: same(ran.stdout), output, ...counted };
+  return { ok, stdout: unplaced(ran.stdout), output, ...counted };
 }
-
-const isTracked = /\.(?:[cm]?ts|[cm]?js)$/;
-
-const USED_ID = "used exports";
 
 /** The probe for the names the consumer's own sources import, from a folder where the package is installed. */
 function usedCheck(sandbox: Sandbox, copy: Copy, { install, imports }: Consumer): Check {
@@ -95,13 +95,13 @@ type Sides = { today: Copy; candidate: Copy | null; used: { today: Check; candid
 
 const EXPLAINED: Result[] = ["migration-difference", "harness-difference"];
 
-type Compared = { check: Check; baseline: Outcome; candidate: Outcome | null; result: Result; found: string[] };
+type Compared = { check: Check; baseline: Outcome; candidate: Outcome | null; installed: boolean; result: Result; found: string[] };
 
 /** What a person reads beside the result: how many tests ran, why it is explained, what is red today and what only with the candidate. */
-function detailOf({ check, baseline, candidate, result, found }: Compared): string {
+function detailOf({ check, baseline, candidate, installed, result, found }: Compared): string {
   const parts: string[] = [];
   if (baseline.passed > 0) parts.push(`${baseline.passed} passed today, ${candidate?.passed ?? "not run"} with the candidate`);
-  if (candidate === null) parts.push("the candidate was not run: nothing names what failed today");
+  if (candidate === null) parts.push(`the candidate was not run: ${installed ? "nothing names what failed today" : "it did not install"}`);
   if (EXPLAINED.includes(result)) parts.push(check.difference?.reason ?? "");
   if (!baseline.ok) parts.push(`red today: ${baseline.failed.slice(0, 3).join(", ") || lastLines(baseline.output)}`);
   if (check.id === USED_ID) parts.push(lastLines(baseline.stdout.split("\n").filter((line) => line.startsWith("present ")).join("")));
@@ -126,7 +126,7 @@ function compare(sandbox: Sandbox, sides: Sides, check: Check): Row {
   if (probe && baseline.passed === 0 && baseline.ok) return { check: check.id, result: "skipped", detail: "its sources import nothing from the package" };
   if (!runnable && baseline.ok) return { check: check.id, result: "not run", detail: "the candidate did not install" };
   const { result, found } = classify(check, baseline, candidate);
-  return { check: check.id, result, detail: detailOf({ check, baseline, candidate, result, found }) };
+  return { check: check.id, result, detail: detailOf({ check, baseline, candidate, installed: sides.candidate !== null, result, found }) };
 }
 
 type Run = { sandbox: Sandbox; tarball: Tarball; supplied: string | undefined };

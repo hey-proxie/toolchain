@@ -130,12 +130,12 @@ function packed(sandbox: Sandbox, version: string, source: string): Tarball {
   return { path, unpacked: join(dir, "package") };
 }
 
-function checkout(sandbox: Sandbox, today: Tarball): { supplied: string; commit: string } {
+function checkout(sandbox: Sandbox, today: Tarball, use = `import { a, b } from "${NAME}/one";\n`): { supplied: string; commit: string } {
   const supplied = sandbox.dir("supplied");
   const repository = join(supplied, "widget");
   writeFiles(repository, {
     "package.json": JSON.stringify({ name: "widget", devDependencies: { [NAME]: `file:${today.path}` } }),
-    "use.mjs": `import { a, b } from "${NAME}/one";\n`,
+    "use.mjs": use,
   });
   const git = (...args: string[]): string => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", ...args], { cwd: repository, env: sandboxGitEnv(), encoding: "utf8" });
   git("init", "--quiet");
@@ -186,6 +186,7 @@ test("a candidate that does not install is the candidate's regression, and nothi
     assert.deepEqual(results(report.rows), {
       install: "candidate-regression", "used exports": "not run", same: "not run", version: "not run", "red today": "baseline-failure", windows: "platform-dependent",
     });
+    assert.match(report.rows.find(({ check }) => check === "red today")?.detail ?? "", /the candidate was not run: it did not install/);
   } finally {
     sandbox.remove();
   }
@@ -234,15 +235,8 @@ test("a consumer that imports nothing from the package has nothing for the probe
   const sandbox = createSandbox();
   try {
     const today = packed(sandbox, "1.0.0", "export const a = 1;\n");
-    const { supplied, commit } = checkout(sandbox, today);
-    const other = { ...CONSUMER, checks: [] };
-    const repository = join(supplied, "widget");
-    execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "--quiet", "--allow-empty", "--message", "two"], { cwd: repository, env: sandboxGitEnv() });
-    writeFiles(repository, { "use.mjs": "export {};\n" });
-    execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "--quiet", "--all", "--message", "no import"], { cwd: repository, env: sandboxGitEnv() });
-    const head = execFileSync("git", ["rev-parse", "HEAD"], { cwd: repository, env: sandboxGitEnv(), encoding: "utf8" }).trim();
-    assert.notEqual(head, commit);
-    const report = runConsumer({ sandbox, tarball: today, supplied }, { name: "example-org/widget", commit: head }, other);
+    const { supplied, commit } = checkout(sandbox, today, "export {};\n");
+    const report = runConsumer({ sandbox, tarball: today, supplied }, { name: "example-org/widget", commit }, { ...CONSUMER, checks: [] });
     assert.equal(results(report.rows)["used exports"], "skipped");
   } finally {
     sandbox.remove();
