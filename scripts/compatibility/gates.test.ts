@@ -1,15 +1,17 @@
 /** The judgments of the gates, with no network and no install: everything that installs runs in `consumer-check`. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { sandboxGitEnv } from "../../src/lib/git-env.ts";
 import { BROKEN, misjudged } from "./candidate.ts";
-import { runChecks } from "./checks.ts";
-import { PACKAGE_NAME, importEverySpecifier, installedDir, newConsumer, npmInstall, type Manifest } from "./consumer.ts";
+import { resultLine, runChecks } from "./checks.ts";
+import { PACKAGE_NAME, importEverySpecifier, installedDir, newConsumer, npmInstall, runOneTest, type Manifest } from "./consumer.ts";
 import { requestedVersion } from "./published.ts";
-import { assertNoAncestorNodeModules, cleanEnv, createSandbox } from "./sandbox.ts";
-import { checkFiles, differences, listFiles } from "./tarball.ts";
+import { assertNoAncestorNodeModules, cleanEnv, createSandbox, type Sandbox } from "./sandbox.ts";
+import { checkFiles, differences, listFiles, packCandidate } from "./tarball.ts";
 
 function scratch(files: Record<string, string>): string {
   const dir = mkdtempSync(join(tmpdir(), "gates-"));
@@ -135,5 +137,73 @@ test("the published gate takes an exact version or latest, and nothing that leav
   assert.equal(requestedVersion("@hey-proxie/toolchain@latest"), "latest");
   for (const spec of ["@hey-proxie/toolchain", "@hey-proxie/toolchain@^0.22.0", "@hey-proxie/toolchain@0.22", "other@0.22.0", "./x.tgz"]) {
     assert.throws(() => requestedVersion(spec), /exact version/, spec);
+  }
+});
+
+test("a gate's line says PASS with no failure and FAIL with one", () => {
+  assert.equal(resultLine("candidate", []), "candidate: PASS");
+  assert.equal(resultLine("candidate", [{ name: "bins", message: "red" }]), "candidate: FAIL");
+});
+
+/** A sandbox with one consumer in it, removed afterwards. */
+function withConsumer(run: (sandbox: Sandbox, consumer: string) => void): void {
+  const sandbox = createSandbox();
+  try {
+    run(sandbox, newConsumer(sandbox, "consumer"));
+  } finally {
+    sandbox.remove();
+  }
+}
+
+test("the import check is red for a package that exports nothing", () => {
+  withConsumer((sandbox, consumer) => {
+    mkdirSync(installedDir(consumer), { recursive: true });
+    assert.throws(() => importEverySpecifier(sandbox, consumer, []), /positive control/);
+  });
+});
+
+/** An `rstest` that only prints and exits, so each judgment of the test run can be shown red. */
+function judged(script: string): () => string {
+  return () => {
+    let verdict = "";
+    withConsumer((sandbox, consumer) => {
+      mkdirSync(join(consumer, "node_modules/.bin"), { recursive: true });
+      writeFileSync(join(consumer, "node_modules/.bin/rstest"), `#!/bin/sh\n${script}\n`, { mode: 0o755 });
+      verdict = runOneTest(sandbox, consumer);
+    });
+    return verdict;
+  };
+}
+
+const PASSED = 'echo "VERDICT pass: 1 test in 1 file"';
+
+test("a test run counts only with status 0, a passing VERDICT line and a run record", () => {
+  assert.equal(judged(`mkdir records; : > records/one.json; ${PASSED}`)(), "VERDICT pass: 1 test in 1 file");
+  assert.throws(judged(`mkdir records; ${PASSED}`), /the run record was written/);
+  assert.throws(judged(`${PASSED}; exit 1`), /rstest exited 1/);
+  assert.throws(judged('echo "VERDICT REFUSED: 0 tests run"'), /no passing VERDICT line/);
+});
+
+test("the candidate is built by prepack from the tracked and new files, never from an ignored or a deleted one", () => {
+  const repository = scratch({
+    "package.json": JSON.stringify({ name: "packed", version: "1.0.0", files: ["dist", "kept.txt", "gone.txt", "new.txt"], scripts: { prepack: "mkdir dist && echo built > dist/built.txt" } }),
+    ".gitignore": "dist/\nnode_modules\n",
+    "kept.txt": "kept",
+    "gone.txt": "gone",
+  });
+  const sandbox = createSandbox();
+  try {
+    const git = (...args: string[]) => execFileSync("git", args, { cwd: repository, env: sandboxGitEnv(), stdio: "ignore" });
+    git("init", "-q");
+    git("add", "-A");
+    rmSync(join(repository, "gone.txt"));
+    mkdirSync(join(repository, "dist"));
+    writeFileSync(join(repository, "dist/stale.txt"), "stale");
+    writeFileSync(join(repository, "new.txt"), "new");
+    const { unpacked } = packCandidate(sandbox, repository);
+    assert.deepEqual(listFiles(unpacked).sort(), ["dist/built.txt", "kept.txt", "new.txt", "package.json"]);
+  } finally {
+    sandbox.remove();
+    rmSync(repository, { recursive: true, force: true });
   }
 });

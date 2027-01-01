@@ -47,6 +47,8 @@ test("a block that names no file, and a README with no quick start or no block, 
   assert.throws(() => quickStartActions([{ lang: "json", code: "{}\n" }], "t"), /does not name its file/);
   assert.throws(() => quickStartBlocks("# x\n"), /no `## Quick start` section/);
   assert.throws(() => quickStartBlocks("## Quick start\n\ntext\n"), /no code block/);
+  // The section ends at the next heading, also when that heading is the next line.
+  assert.throws(() => quickStartBlocks("## Quick start\n## Next\n\n```sh\nls\n```\n"), /no code block/);
 });
 
 test("this README's quick start installs the package once and ends in a test run", () => {

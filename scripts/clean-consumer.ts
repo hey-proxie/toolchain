@@ -9,9 +9,10 @@
  * candidate that is not published.
  * Imports of the package are by NAME on purpose: a relative import would resolve inside this repository and prove nothing.
  */
+import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import { runCandidateGate } from "./compatibility/candidate.ts";
-import { runChecks, type Failure } from "./compatibility/checks.ts";
+import { resultLine, runChecks, type Failure } from "./compatibility/checks.ts";
 import { runPublishedGate } from "./compatibility/published.ts";
 import { runQuickStart } from "./compatibility/quickstart.ts";
 import { createSandbox, type Sandbox } from "./compatibility/sandbox.ts";
@@ -24,11 +25,11 @@ function runLocalGates(sandbox: Sandbox): Failure[] {
   const tarball = packCandidate(sandbox, PACKAGE_DIR);
   const candidate = { sandbox, tarball, repository: PACKAGE_DIR };
   const quickStart = runChecks([{ name: "quick start", run: () => runQuickStart(candidate) }]);
-  console.log(`quick start: ${quickStart.length === 0 ? "PASS" : "FAIL"}`);
+  console.log(resultLine("quick start", quickStart));
   const candidateGate = runChecks([{ name: "candidate", run: () => {
     const failures = runCandidateGate(candidate);
-    if (failures.length > 0) throw new Error(`red: ${failures.map(({ name }) => name).join(", ")}`);
-    return "candidate: PASS";
+    assert.deepEqual(failures.map(({ name }) => name), [], `red: ${failures.map(({ name }) => name).join(", ")}`);
+    return resultLine("candidate", failures);
   } }]);
   return [...quickStart, ...candidateGate];
 }
@@ -37,7 +38,7 @@ function main(spec: string | undefined): number {
   const sandbox = createSandbox();
   try {
     const failures = spec === undefined ? runLocalGates(sandbox) : runPublishedGate(sandbox, spec);
-    console.log(`clean consumer: ${failures.length === 0 ? "PASS" : "FAIL"}`);
+    console.log(resultLine("clean consumer", failures));
     return failures.length === 0 ? 0 : 1;
   } finally {
     sandbox.remove();

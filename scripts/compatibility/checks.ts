@@ -3,6 +3,9 @@ export type Check = { name: string; run: () => string };
 export type Failure = { name: string; message: string };
 export type Print = (line: string) => void;
 
+/** The one line a gate, or the whole check, ends in. */
+export const resultLine = (gate: string, failures: Failure[]): string => `${gate}: ${failures.length === 0 ? "PASS" : "FAIL"}`;
+
 export function runChecks(checks: Check[], print: Print = console.log): Failure[] {
   const failures: Failure[] = [];
   for (const { name, run } of checks) {
