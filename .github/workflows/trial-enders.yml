@@ -1,0 +1,27 @@
+# TRIAL, never merged (HEY-680): what a job that waits on another sees when that one hits its time limit.
+name: trial-enders
+on:
+  push:
+    branches: [trial/hey-680-enders]
+permissions:
+  contents: read
+jobs:
+  slow:
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    steps:
+      - run: sleep 200
+  probe-failure:
+    needs: slow
+    if: failure()
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - run: echo "failure() is true, result ${{ needs.slow.result }}"
+  probe-result:
+    needs: slow
+    if: ${{ !cancelled() && needs.slow.result != 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - run: echo "result ${{ needs.slow.result }}"
