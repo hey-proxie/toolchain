@@ -27,7 +27,7 @@ const allowedToFail = (job: Job | Step): boolean => job["continue-on-error"] !==
 
 function applies({ on, jobs }: Workflow): boolean {
   if (Object.values(jobs).some((job) => endRunStep(job) !== undefined)) return true;
-  return ("pull_request" in on || "merge_group" in on) && Object.entries(jobs).some(isGate);
+  return "pull_request" in on && Object.entries(jobs).some(isGate);
 }
 
 /** The id of the job that `id` ends the run for, when it is an `end-<job>` with the step. */

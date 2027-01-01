@@ -283,6 +283,11 @@ test("end-run: a workflow with a gate on a pull request must end its runs, and o
   assert.match((await checkWorkflowTree({ [CI]: plain.replace("  a:", "  gate:") }, noCalls)).message, /\[end-run\].*gate: its if is not exactly/);
 });
 
+test("end-run: a workflow with a gate that only the merge queue starts is not asked to end its runs, since none is ended there", async () => {
+  const queueOnly = "on: merge_group\njobs:\n  gate:\n    runs-on: x\n    timeout-minutes: 5\n";
+  assert.deepEqual((await checkWorkflowTree({ [CI]: queueOnly }, noCalls)).problems, []);
+});
+
 test("a called workflow is read from raw.githubusercontent.com at its ref, three times before it is given up", async () => {
   const uses = `o/r/.github/workflows/x.yml@${SHA}`;
   assert.equal(rawUrlOf(uses), `https://raw.githubusercontent.com/o/r/${SHA}/.github/workflows/x.yml`);
