@@ -37,6 +37,7 @@ const areaOf = (path: string): Area | undefined => AREAS.find(([, pattern]) => p
 /** What `node` names to load, where it is an import of any form: declarations, `export … from`, `import()`, `require()` and `import("x").T`. */
 function specifierOf(node: ts.Node): ts.Node | undefined {
   if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) return node.moduleSpecifier;
+  if (ts.isExternalModuleReference(node)) return node.expression;
   if (ts.isImportTypeNode(node)) return ts.isLiteralTypeNode(node.argument) ? node.argument.literal : undefined;
   if (!ts.isCallExpression(node)) return undefined;
   const loads = node.expression.kind === ts.SyntaxKind.ImportKeyword || (ts.isIdentifier(node.expression) && node.expression.text === "require");
@@ -50,13 +51,16 @@ function importsOf(path: string, text: string): string[] {
     if (specifier !== undefined && ts.isStringLiteralLike(specifier)) found.push(specifier.text);
     ts.forEachChild(node, visit);
   };
-  visit(ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true));
-  return found;
+  const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true);
+  visit(source);
+  // `/// <reference path="…">` names a file too, always from the folder of the one that says it.
+  return [...found, ...source.referencedFiles.map(({ fileName }) => (fileName.startsWith(".") ? fileName : `./${fileName}`))];
 }
 
 /** Why a file of `area` at `path` may not import `specifier`, or null where it may. */
 function refusal(path: string, area: Area, specifier: string): string | null {
   if (!specifier.startsWith(".")) {
+    if (/^@hey-proxie\/toolchain(\/|$)/.test(specifier)) return "src/ imports its own files by path, not the package";
     if (/^(@[^/]+\/)?atomaut(\/|$)/.test(specifier)) return "nothing in src/ imports atomaut";
     return area === "analysis" && !specifier.startsWith("node:") ? "analysis imports only itself and node: modules" : null;
   }
@@ -102,6 +106,9 @@ const BROKEN: readonly (readonly [path: string, text: string, named: RegExp])[] 
   ["lib/blank-comments.ts", 'import ts from "typescript";', /only itself and node: modules/],
   ["entries.ts", 'import "../scripts/clean-consumer.ts";', /from outside it/],
   ["entries.ts", 'import "@hey-proxie/atomaut/board";', /imports atomaut/],
+  ["verification/status.ts", 'import g = require("../lib/git-env.ts");', /contracts may import only/],
+  ["verification/status.ts", '/// <reference path="../layout-check.ts" />', /contracts may import only/],
+  ["verification/status.ts", 'import "@hey-proxie/toolchain/layout-check";', /not the package/],
   ["new-thing.ts", "", /new-thing\.ts has no area/],
 ];
 

@@ -2,10 +2,9 @@
  * HEY-686: generated modules, and damaged copies of them, read by `blankComments` and `localImports` and held to TypeScript's parser. The seed is fixed, so a run repeats.
  * `BLANK_COMMENTS_SEED` and `BLANK_COMMENTS_RUNS` search further; a failure names the seed and gives the text, made as small as removing pieces of it can.
  *
- * KNOWN LIMITS, which the generator therefore does not write: a `/` is read as a division after a `}` on the same line, after a name such as `const` or `from` and after a string, although
- * a regex literal may stand there where a statement ends without a `;` (or in text TypeScript's parser lets pass); and so is what follows a non-null `!` that has a space before it. A damaged
- * An element that begins a statement after a \`}\`, a \`)\` or a string is read as less-than in the same way. A damaged
- * copy can make one of these by chance, so one that does is held to its offsets and lines only.
+ * KNOWN LIMITS, which the generator therefore does not write. A `/` is read as a division after a `}` on the same line, after a name and after a string, although a regex literal may stand
+ * there where a statement ends without a `;`, or in text TypeScript's parser lets pass. An element that begins a statement there is read as less-than. What follows a non-null `!` with a
+ * space before it is read as what follows `!`. A damaged copy can make one of these by chance, and is then held to its offsets and lines only.
  */
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -140,25 +139,34 @@ function parses({ path, text }: Source): boolean {
   return source.parseDiagnostics.length === 0;
 }
 
+/** Whether `node` begins a statement of a file or a block: there a `;` may have been left out before it. */
+function beginsAStatement(node: ts.Node, file: ts.SourceFile): boolean {
+  for (let outer = node.parent; outer.getStart(file) === node.getStart(file); outer = outer.parent) {
+    if (ts.isExpressionStatement(outer)) return ts.isBlock(outer.parent) || ts.isSourceFile(outer.parent);
+  }
+  return false;
+}
+
 /**
- * Whether `source`, which TypeScript accepts, holds one of the known limits, as a damaged copy can: a regex literal where `blankComments` reads a division, or a non-null `!` after a space.
+ * Whether `source`, which TypeScript accepts, holds one of the known limits, as a damaged copy can: a regex literal where `blankComments` reads a division, an element where it reads
+ * less-than, or a non-null `!` after a space.
  */
 function hasKnownLimit({ path, text }: Source): boolean {
   const file = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true);
   const code = blankedByTypescript(path, text);
-  const readsAsDivision = (start: number): boolean => {
-    const before = code.slice(0, start).trimEnd();
-    const ownLine = /[\r\n]\s*$/.test(text.slice(0, start));
-    if (before.endsWith("}")) return !ownLine;
-    return (ownLine ? /[$\w\])"']$/ : /(?:\bconst|\bfrom|["'])$/).test(before);
+  const before = (node: ts.Node): string => code.slice(0, node.getStart(file)).trimEnd();
+  const readsAsDivision = (node: ts.Node): boolean => {
+    if (ts.isImportDeclaration(node.parent) || ts.isExportDeclaration(node.parent)) return true;
+    if (!beginsAStatement(node, file)) return false;
+    if (before(node).endsWith("}")) return !/[\r\n]\s*$/.test(text.slice(0, node.getStart(file)));
+    return /[^;{]$/.test(before(node));
   };
-  /** A `<` of an element that is no child, after what can end an operand: it is read as less-than. */
   const readsAsLessThan = (node: ts.Node): boolean =>
     (ts.isJsxElement(node) || ts.isJsxSelfClosingElement(node) || ts.isJsxFragment(node))
     && !ts.isJsxElement(node.parent) && !ts.isJsxFragment(node.parent)
-    && /[\])}"']$/.test(code.slice(0, node.getStart(file)).trimEnd());
+    && /[\])}"']$/.test(before(node));
   const limitAt = (node: ts.Node): boolean => {
-    if (node.kind === ts.SyntaxKind.RegularExpressionLiteral && readsAsDivision(node.getStart(file))) return true;
+    if (node.kind === ts.SyntaxKind.RegularExpressionLiteral && readsAsDivision(node)) return true;
     if (readsAsLessThan(node)) return true;
     if (ts.isNonNullExpression(node) && /\s!$/.test(text.slice(0, node.end))) return true;
     return ts.forEachChild(node, limitAt) ?? false;
@@ -166,39 +174,71 @@ function hasKnownLimit({ path, text }: Source): boolean {
   return limitAt(file);
 }
 
-/** What is wrong with the reading of `source`, or null: offsets and lines must hold for any text, and the comments must be TypeScript's for a text it accepts. */
-function fault(source: Source): string | null {
+/** What is wrong with the reading of `source`, or null: offsets and lines must hold for any text, and the comments must be TypeScript's for a text it accepts, unless `excused`. */
+function fault(source: Source, excused: (source: Source) => boolean): string | null {
   const { path, text } = source;
   const blanked = blankComments(text, { jsx: isJsxFile(path) });
   if (blanked.length !== text.length) return "the length changed";
   const changed = [...blanked.split("")].some((character, at) => character !== text[at] && (character !== " " || /[\r\n]/.test(text[at])));
   if (changed) return "a character became something other than a space, or a line break was lost";
-  return parses(source) && !hasKnownLimit(source) && blanked !== blankedByTypescript(path, text) ? "the comments are not TypeScript's" : null;
+  return parses(source) && blanked !== blankedByTypescript(path, text) && !excused(source) ? "the comments are not TypeScript's" : null;
 }
 
 /** `source` with every piece removed that it fails without removing. */
-function shrunk(source: Source): Source {
+function shrunk(source: Source, excused: (source: Source) => boolean): Source {
   let { text } = source;
   for (let size = Math.ceil(text.length / 2); size > 0; size = Math.floor(size / 2)) {
     for (let at = 0; at < text.length; ) {
       const smaller = text.slice(0, at) + text.slice(at + size);
-      if (fault({ ...source, text: smaller }) === null) at += size;
+      if (fault({ ...source, text: smaller }, excused) === null) at += size;
       else text = smaller;
     }
   }
   return { ...source, text };
 }
 
-function assertReadRight(source: Source): void {
-  if (fault(source) === null) return;
-  const small = shrunk(source);
-  assert.fail(`seed ${SEED}, ${small.path}: ${fault(small)}: ${JSON.stringify(small.text)}`);
+function assertReadRight(source: Source, excused: (source: Source) => boolean = () => false): void {
+  if (fault(source, excused) === null) return;
+  const small = shrunk(source, excused);
+  assert.fail(`seed ${SEED}, ${small.path}: ${fault(small, excused)}: ${JSON.stringify(small.text)}`);
 }
 
 function generated(): Source[] {
   const random = randomFrom(SEED);
   return Array.from({ length: RUNS }, () => moduleFrom(random));
 }
+
+/** What `blankComments` is to make of a line of `/ [ ] \\ * a` and spaces, with each `/` asked on its own whether a regex literal closes from it. */
+function blankedOneSlashAtATime(text: string): string {
+  const literal = /\/(?:\\.|\[(?:\\.|[^\]\\\n\r])*\]|[^\\/[\n\r])+\/[a-z]*/y;
+  const characters = text.split("");
+  let operand = false;
+  for (let at = 0; at < text.length; ) {
+    const closer = text.startsWith("/*", at) ? text.indexOf("*/", at + 2) : -1;
+    literal.lastIndex = at;
+    if (text.startsWith("//", at) || closer !== -1) {
+      const end = closer === -1 ? text.length : closer + 2;
+      characters.fill(" ", at, end);
+      at = end;
+    } else if (text[at] === " ") at++;
+    else if (text[at] === "/" && !operand && literal.test(text)) {
+      at = literal.lastIndex;
+      operand = true;
+    } else {
+      operand = text[at] === "a" || text[at] === "]";
+      at++;
+    }
+  }
+  return characters.join("");
+}
+
+test(`blankComments reads a line after a regex literal that never closed as if each later / were asked on its own (seed ${SEED})`, () => {
+  const random = randomFrom(SEED + 2);
+  for (let run = 0; run < 10 * RUNS; run++) {
+    const text = `/[ ${Array.from({ length: random(30) }, () => pick(random, ["/", "/", "[", "]", "\\", "a", " ", "*"])).join("")}`;
+    assert.equal(blankComments(text), blankedOneSlashAtATime(text), `seed ${SEED}: ${JSON.stringify(text)}`);
+  }
+});
 
 test(`blankComments reads ${RUNS} generated modules as TypeScript does (seed ${SEED})`, () => {
   const sources = generated();
@@ -212,7 +252,9 @@ test(`blankComments reads ${RUNS} generated modules as TypeScript does (seed ${S
 test(`blankComments keeps offsets and lines of ${RUNS} damaged modules, and reads those TypeScript accepts as it does (seed ${SEED})`, () => {
   const random = randomFrom(SEED + 1);
   const sources = generated().map((source) => damaged(source, random));
-  for (const source of sources) assertReadRight(source);
+  for (const source of sources) assertReadRight(source, hasKnownLimit);
+  // An excuse that took in much would leave the comparison out without a word.
+  assert.ok(sources.filter((source) => parses(source) && hasKnownLimit(source)).length < RUNS / 50);
   assert.ok(sources.some(parses) && !sources.every(parses), "the damaged copies are to be both malformed and accepted");
 });
 

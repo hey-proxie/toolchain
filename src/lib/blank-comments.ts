@@ -536,15 +536,22 @@ function record(scan: Scan, comment: Comment): number {
 
 /**
  * `endOfRegexLiteral` at the `/` at `at` in `scan`. An attempt that fails may have read to the end of its line, and each later `/` there would do so again (HEY-686): after the first
- * failure the rest of the line is worked out once, and an attempt that cannot close is not made.
+ * failure the whole line is worked out once, and an attempt that cannot close is not made. The whole of it: a failed element is read again from further back.
  */
 function endOfRegex(scan: Scan, at: number): number {
   const { text, regexBodies } = scan;
   const known = regexBodies !== null && at >= regexBodies.from && at < regexBodies.from + regexBodies.closes.length;
   if (known && !regexBodies.closes[at + 1 - regexBodies.from]) return at;
   const end = endOfRegexLiteral(text, at);
-  if (end === at && !known) scan.regexBodies = regexBodiesFrom(text, at);
+  if (end === at && !known) scan.regexBodies = regexBodiesFrom(text, startOfRegexLine(text, at));
   return end;
+}
+
+/** Where the line of `at` begins, as far back as a regex literal at `at` or before it can stand. It reads back no further than that. */
+function startOfRegexLine(text: string, at: number): number {
+  let from = at;
+  while (from > 0 && text[from - 1] !== "\n" && text[from - 1] !== "\r") from--;
+  return from;
 }
 
 /**

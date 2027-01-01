@@ -106,6 +106,12 @@ for (const unclosed of ["[/", "[/${", "\\/>)"]) {
   });
 }
 
+test(".tsx: slashes that never close, read again from further back on their line by each failed element, are read in linear time (HEY-686)", () => {
+  const code = `${"<T>if[/\"${=<a b=<T>[/".repeat(16_000)}\n`;
+  const comment = "// end";
+  assert.equal(blankedInTime(`${code}${comment}`, true), `${code}${withSpaces(comment)}`);
+});
+
 /** Runs `blankComments` on the text that the expression `text` makes, as `.tsx`, in a process of its own with a heap of `megabytes`, which it must not run out of. */
 function assertReadInHeap(text: string, megabytes: number): void {
   const scanner = JSON.stringify(new URL("./blank-comments.ts", import.meta.url).href);
