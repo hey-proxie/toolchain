@@ -15,8 +15,8 @@ import { createSandbox, type Sandbox } from "./sandbox.ts";
 import type { Tarball } from "./tarball.ts";
 import { usedImports } from "./used-imports.ts";
 
-const outcome = (change: Partial<Outcome> = {}): Outcome => ({ ok: true, stdout: "", output: "", failed: [], tests: 0, ...change });
-const red = (failed: string[] = [], change: Partial<Outcome> = {}): Outcome => outcome({ ok: false, failed, tests: 3, ...change });
+const outcome = (change: Partial<Outcome> = {}): Outcome => ({ ok: true, stdout: "", output: "", failed: [], passed: 0, ...change });
+const red = (failed: string[] = [], change: Partial<Outcome> = {}): Outcome => outcome({ ok: false, failed, passed: 3, ...change });
 const HARNESS: Difference = { kind: "harness-difference", says: "registry version", reason: "why", only: ["a.test.ts"] };
 
 test("a check is sorted by what is red only with the candidate", () => {
@@ -25,11 +25,14 @@ test("a check is sorted by what is red only with the candidate", () => {
   assert.equal(result({}, red(), null), "baseline-failure");
   assert.equal(result({}, outcome(), red()), "candidate-regression");
   assert.equal(result({}, red(["a > x"]), red(["a > x"])), "baseline-failure");
-  assert.equal(result({}, red(["a > x"]), outcome({ tests: 3 })), "baseline-failure");
-  assert.deepEqual(classify({}, red(["a > x"]), red(["a > x", "b > y"])), { result: "candidate-regression", found: ["b > y"] });
+  assert.equal(result({}, red(["a > x"]), outcome({ passed: 4 })), "baseline-failure");
+  assert.deepEqual(classify({}, red(["a > x"]), red(["a > x", "b > y"], { passed: 2 })), { result: "candidate-regression", found: ["b > y"] });
   assert.equal(result({}, red(["a > x"]), red()), "candidate-regression", "a candidate that names no failed test broke another way");
-  assert.equal(result({}, outcome({ tests: 3 }), outcome({ tests: 2 })), "candidate-regression", "a green run of fewer tests");
-  assert.equal(result({}, red(["a > x"]), red(["a > x"], { tests: 2 })), "candidate-regression");
+});
+
+test("a passing test that is skipped or never collected with the candidate is a regression", () => {
+  assert.deepEqual(classify({}, outcome({ passed: 3 }), outcome({ passed: 1 })), { result: "candidate-regression", found: ["1 pass, 3 today"] });
+  assert.equal(classify({}, red(["a > x"]), red(["a > x"], { passed: 2 })).result, "candidate-regression");
 });
 
 test("stdout must match only where the check says so", () => {
@@ -40,12 +43,17 @@ test("stdout must match only where the check says so", () => {
 
 test("a declared difference explains the failure it names, in the files it names, and nothing else", () => {
   const check = { difference: HARNESS };
-  const today = outcome({ tests: 3 });
-  const says = { output: "needs a registry version" };
-  assert.equal(classify(check, today, red(["a.test.ts > pins"], says)).result, "harness-difference");
-  assert.equal(classify(check, today, red(["a.test.ts"], says)).result, "harness-difference");
-  assert.equal(classify(check, today, red(["a.test.ts > pins"], { output: "something else" })).result, "candidate-regression");
-  assert.equal(classify(check, today, red(["a.test.ts > pins", "b.test.ts > other"], says)).result, "candidate-regression");
+  const today = outcome({ passed: 3 });
+  const failing = (messages: Record<string, string>) => red(Object.keys(messages), { messages, passed: 3 - Object.keys(messages).length, output: "a registry version" });
+  const result = (messages: Record<string, string>) => classify(check, today, failing(messages)).result;
+  assert.equal(result({ "a.test.ts > pins": "needs a registry version" }), "harness-difference");
+  assert.equal(result({ "a.test.ts": "needs a registry version" }), "harness-difference");
+  assert.equal(result({ "a.test.ts > pins": "TypeError: boom" }), "candidate-regression", "the run's output naming it is not enough");
+  assert.equal(result({ "a.test.ts > pins": "needs a registry version", "a.test.ts > other": "TypeError" }), "candidate-regression");
+  assert.equal(result({ "b.test.ts > other": "needs a registry version" }), "candidate-regression");
+  const unnamed = red([], { output: "a registry version", passed: 3 });
+  assert.equal(classify({ difference: { ...HARNESS, only: undefined } }, today, unnamed).result, "harness-difference", "a command with no records is read by its output");
+  assert.equal(classify(check, today, unnamed).result, "candidate-regression", "and names no file a limited difference allows");
 });
 
 test("the candidate is run unless today's red copy names nothing to compare", () => {
@@ -54,12 +62,16 @@ test("the candidate is run unless today's red copy names nothing to compare", ()
   assert.equal(needsCandidate(red()), false);
 });
 
-test("the failed tests of run records are named, a file that did not load by its path", () => {
+test("the failed tests of run records are named with their messages, and only passing tests are counted", () => {
   const records = [
-    { summary: { tests: 2 }, files: [{ testPath: "a.test.ts", status: "fail", results: [{ fullName: "group > bad", status: "fail" }, { fullName: "good", status: "pass" }] }] },
-    { summary: { tests: 0 }, files: [{ testPath: "b.test.ts", status: "fail", results: [], errors: [{}] }, { testPath: "c.test.ts", status: "pass" }] },
+    { summary: { tests: 3, passedTests: 1 }, files: [{ testPath: "a.test.ts", status: "fail", results: [{ fullName: "group > bad", status: "fail", errors: [{ message: "no" }] }, { fullName: "good", status: "pass" }] }] },
+    { files: [{ testPath: "b.test.ts", status: "fail", results: [], errors: [{ message: "did not load" }] }, { testPath: "c.test.ts", status: "pass" }], unhandledErrors: [{ message: "late" }] },
   ];
-  assert.deepEqual(failedTests(records), { failed: ["a.test.ts > group > bad", "b.test.ts"], tests: 2 });
+  assert.deepEqual(failedTests(records), {
+    failed: ["a.test.ts > group > bad", "b.test.ts", "unhandled error: late"],
+    passed: 1,
+    messages: { "a.test.ts > group > bad": "no", "b.test.ts": "did not load", "unhandled error: late": "late" },
+  });
 });
 
 test("the report keeps one row to a line", () => {
@@ -77,9 +89,12 @@ test("the value names a consumer imports are read from each specifier of the pac
     'import { e } from "@example-org/tool-other/five";',
     'import base from "@example-org/tool/tsconfig.base.json";',
     '// import { f } from "@example-org/tool/six";',
+    'import {\n  g, // why\n  h,\n} from "@example-org/tool/seven";',
+    'const later = await import("@example-org/tool/eight");',
   ].join("\n");
   assert.deepEqual(usedImports([source], "@example-org/tool"), {
-    "@example-org/tool/four": [], "@example-org/tool/one": ["a", "c", "d", "default"], "@example-org/tool/three": [],
+    "@example-org/tool/eight": [], "@example-org/tool/four": [], "@example-org/tool/one": ["a", "c", "d", "default"],
+    "@example-org/tool/seven": ["g", "h"], "@example-org/tool/three": [],
   });
 });
 
@@ -171,6 +186,64 @@ test("a candidate that does not install is the candidate's regression, and nothi
     assert.deepEqual(results(report.rows), {
       install: "candidate-regression", "used exports": "not run", same: "not run", version: "not run", "red today": "baseline-failure", windows: "platform-dependent",
     });
+  } finally {
+    sandbox.remove();
+  }
+});
+
+test("a name missing today does not hide another the candidate loses", () => {
+  const sandbox = createSandbox();
+  try {
+    const today = packed(sandbox, "1.0.0", "export const a = 1;\n");
+    const tarball = packed(sandbox, "2.0.0", "export const other = 1;\n");
+    const { supplied, commit } = checkout(sandbox, today);
+    const report = runConsumer({ sandbox, tarball, supplied }, { name: "example-org/widget", commit }, { ...CONSUMER, checks: [] });
+    const used = report.rows.find(({ check }) => check === "used exports");
+    assert.equal(used?.result, "candidate-regression");
+    assert.match(used?.detail ?? "", /only with the candidate: @example-org\/tool\/one has no a \(1\)/);
+  } finally {
+    sandbox.remove();
+  }
+});
+
+test("a green command that should have left a run record and left none is not a pass", () => {
+  const sandbox = createSandbox();
+  try {
+    const today = packed(sandbox, "1.0.0", "export const a = 1, b = 2;\n");
+    const { supplied, commit } = checkout(sandbox, today);
+    const checks = [{ id: "tests", run: ["node", "-e", ""], records: "records" }];
+    const report = runConsumer({ sandbox, tarball: today, supplied }, { name: "example-org/widget", commit }, { ...CONSUMER, checks });
+    assert.equal(results(report.rows).tests, "baseline-failure");
+  } finally {
+    sandbox.remove();
+  }
+});
+
+test("a consumer that cannot be fetched still names each check it did not run", () => {
+  const sandbox = createSandbox();
+  try {
+    const { supplied } = checkout(sandbox, { path: "/absent.tgz", unpacked: "" });
+    const report = runConsumer({ sandbox, tarball: { path: "", unpacked: "" }, supplied }, { name: "example-org/widget", commit: "0".repeat(40) }, CONSUMER);
+    assert.deepEqual(results(report.rows), { fetch: "inaccessible", same: "not run", version: "not run", "red today": "not run", windows: "platform-dependent" });
+  } finally {
+    sandbox.remove();
+  }
+});
+
+test("a consumer that imports nothing from the package has nothing for the probe to show", () => {
+  const sandbox = createSandbox();
+  try {
+    const today = packed(sandbox, "1.0.0", "export const a = 1;\n");
+    const { supplied, commit } = checkout(sandbox, today);
+    const other = { ...CONSUMER, checks: [] };
+    const repository = join(supplied, "widget");
+    execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "--quiet", "--allow-empty", "--message", "two"], { cwd: repository, env: sandboxGitEnv() });
+    writeFiles(repository, { "use.mjs": "export {};\n" });
+    execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "--quiet", "--all", "--message", "no import"], { cwd: repository, env: sandboxGitEnv() });
+    const head = execFileSync("git", ["rev-parse", "HEAD"], { cwd: repository, env: sandboxGitEnv(), encoding: "utf8" }).trim();
+    assert.notEqual(head, commit);
+    const report = runConsumer({ sandbox, tarball: today, supplied }, { name: "example-org/widget", commit: head }, other);
+    assert.equal(results(report.rows)["used exports"], "skipped");
   } finally {
     sandbox.remove();
   }

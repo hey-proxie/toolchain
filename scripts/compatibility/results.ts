@@ -5,7 +5,7 @@
  */
 export type Difference = {
   kind: "migration-difference" | "harness-difference";
-  /** A pattern the candidate's output must match: a difference explains the failure it was written for and no other. */
+  /** A pattern each failed test's message must match, or for a command with no records its output: it explains that failure and no other. */
   says: string;
   reason: string;
   /** The test files that may fail for this reason; a failure in any other file is a regression. */
@@ -16,9 +16,12 @@ export type Outcome = {
   ok: boolean;
   stdout: string;
   output: string;
-  /** The tests that failed and how many ran, from the run records; none and zero for a command that writes none. */
+  /** What failed, by name, from the run records or the import probe; none for a command that names nothing. */
   failed: string[];
-  tests: number;
+  /** How many passed, which a skipped test is not; zero for a command that counts nothing. */
+  passed: number;
+  /** The message of each failed test, by its name. */
+  messages?: Record<string, string>;
 };
 
 export type Result =
@@ -29,37 +32,60 @@ export type Row = { check: string; result: Result; detail?: string };
 
 type Comparison = { same?: boolean; difference?: Difference };
 
-type RunRecord = { files?: { testPath: string; errors?: unknown[]; status: string; results?: { fullName: string; status: string }[] }[]; summary?: { tests?: number } };
+type Failing = { errors?: { message?: string }[] };
+type RunRecord = {
+  files?: (Failing & { testPath: string; status: string; results?: (Failing & { fullName: string; status: string })[] })[];
+  summary?: { passedTests?: number };
+  unhandledErrors?: { message?: string }[];
+};
 
-/** Each failed test as `<file> > <name>`; a file that failed with no failed test of its own (it did not load) as its path. */
-export function failedTests(records: RunRecord[]): { failed: string[]; tests: number } {
-  const failed = records.flatMap((record) => (record.files ?? []).flatMap((file) => {
-    const own = (file.results ?? []).filter((result) => result.status === "fail").map((result) => `${file.testPath} > ${result.fullName}`);
-    return file.status === "fail" && (own.length === 0 || (file.errors ?? []).length > 0) ? [file.testPath, ...own] : own;
-  }));
-  return { failed: [...new Set(failed)].sort(), tests: records.reduce((sum, record) => sum + (record.summary?.tests ?? 0), 0) };
+const said = ({ errors = [] }: Failing): string => errors.map((error) => error.message ?? "").join("\n");
+
+/** Each failed test as `<file> > <name>`, a file that failed with no failed test of its own (it did not load) as its path, and each unhandled error. */
+function failures(record: RunRecord): [name: string, message: string][] {
+  const files = (record.files ?? []).flatMap((file): [string, string][] => {
+    const own = (file.results ?? []).filter((result) => result.status === "fail").map((result): [string, string] => [`${file.testPath} > ${result.fullName}`, said(result)]);
+    const whole = file.status === "fail" && (own.length === 0 || (file.errors ?? []).length > 0);
+    return whole ? [[file.testPath, said(file)], ...own] : own;
+  });
+  return [...files, ...(record.unhandledErrors ?? []).map((error): [string, string] => [`unhandled error: ${error.message}`, error.message ?? ""])];
+}
+
+export function failedTests(records: RunRecord[]): { failed: string[]; passed: number; messages: Record<string, string> } {
+  const messages = Object.fromEntries(records.flatMap(failures));
+  return { failed: Object.keys(messages).sort(), passed: records.reduce((sum, record) => sum + (record.summary?.passedTests ?? 0), 0), messages };
 }
 
 /** Whether running the candidate can still change the result. */
 export const needsCandidate = (baseline: Outcome): boolean => baseline.ok || baseline.failed.length > 0;
 
+/** Passing tests the candidate has lost without failing them: skipped, or never collected. */
+function lost(baseline: Outcome, candidate: Outcome, newly: string[]): string[] {
+  const unexplained = baseline.passed - candidate.passed - newly.length;
+  return unexplained > 0 ? [`${candidate.passed} pass, ${baseline.passed} today`] : [];
+}
+
 /** What is red only with the candidate, in words; none when it is no worse than today. */
 function worse(baseline: Outcome, candidate: Outcome, same: boolean): string[] {
-  const fewer = candidate.tests < baseline.tests ? [`${candidate.tests} tests ran, ${baseline.tests} today`] : [];
+  const newly = candidate.failed.filter((name) => !baseline.failed.includes(name));
+  const fewer = lost(baseline, candidate, newly);
   if (!candidate.ok) {
-    if (baseline.ok) return candidate.failed.length > 0 ? candidate.failed : ["the command is red"];
+    if (baseline.ok) return candidate.failed.length > 0 ? [...candidate.failed, ...fewer] : ["the command is red"];
     // A run that names nothing it failed, where today's does, broke in another way.
     if (candidate.failed.length === 0) return ["the command is red and names no failed test"];
-    return [...candidate.failed.filter((test) => !baseline.failed.includes(test)), ...fewer];
+    return [...newly, ...fewer];
   }
   const other = same && baseline.ok && candidate.stdout !== baseline.stdout ? ["the output differs"] : [];
   return [...fewer, ...other];
 }
 
 function explains(difference: Difference, candidate: Outcome, found: string[]): boolean {
-  if (!new RegExp(difference.says).test(candidate.output)) return false;
+  const says = new RegExp(difference.says);
+  const messages = candidate.messages ?? {};
+  const named = Object.keys(messages).length > 0;
+  if (!(named ? found.every((name) => says.test(messages[name] ?? "")) : says.test(candidate.output))) return false;
   const { only } = difference;
-  return only === undefined || found.every((test) => only.some((file) => test === file || test.startsWith(`${file} > `)));
+  return only === undefined || found.every((name) => only.some((file) => name === file || name.startsWith(`${file} > `)));
 }
 
 export function classify(check: Comparison, baseline: Outcome, candidate: Outcome | null): { result: Result; found: string[] } {

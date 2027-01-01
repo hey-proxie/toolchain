@@ -1,5 +1,5 @@
 {
-  "about": "A site installed with npm: its lockfile and its workflow named ci stay, and it gets the generated dependency policy and no test stack.",
+  "about": "A site installed with npm: npm writes its package-lock.json and no other lockfile, its workflow named ci is left alone, and it gets the generated dependency policy and no test stack.",
   "manifests": [
     "."
   ],

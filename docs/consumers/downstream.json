@@ -32,7 +32,7 @@
           "minutes": 8,
           "difference": {
             "kind": "migration-difference",
-            "says": "dependabot-config",
+            "says": "drifted from the template",
             "reason": "the same template change as \"generated dependency policy\": the consumer runs dependabot-config --write once",
             "only": [
               "scripts/dependabot-config.test.ts"
@@ -66,7 +66,7 @@
           ],
           "difference": {
             "kind": "migration-difference",
-            "says": "drifted from the template",
+            "says": "drifted from the template[\\s\\S]*and commit \\.github/\\S+\\s*$",
             "reason": "the template and header of the generated files changed since this version: run dependabot-config --write once; MIGRATION.md also moves owner and npm.frozen into .github/dependabot-extra.json"
           }
         }
@@ -177,7 +177,7 @@
           ],
           "difference": {
             "kind": "migration-difference",
-            "says": "drifted from the template",
+            "says": "drifted from the template[\\s\\S]*and commit \\.github/\\S+\\s*$",
             "reason": "the template and header of the generated files changed since this version: run dependabot-config --write once; MIGRATION.md also moves owner and npm.frozen into .github/dependabot-extra.json"
           }
         }
@@ -267,7 +267,7 @@
           ],
           "difference": {
             "kind": "migration-difference",
-            "says": "drifted from the template",
+            "says": "drifted from the template[\\s\\S]*and commit \\.github/\\S+\\s*$",
             "reason": "the template and header of the generated files changed since this version: run dependabot-config --write once; MIGRATION.md also moves owner and npm.frozen into .github/dependabot-extra.json"
           },
           "cwd": "middleware"
@@ -309,7 +309,7 @@
           ],
           "difference": {
             "kind": "migration-difference",
-            "says": "drifted from the template",
+            "says": "drifted from the template[\\s\\S]*and commit \\.github/\\S+\\s*$",
             "reason": "the template and header of the generated files changed since this version: run dependabot-config --write once; MIGRATION.md also moves owner and npm.frozen into .github/dependabot-extra.json"
           }
         },
@@ -362,7 +362,7 @@
           "minutes": 8,
           "difference": {
             "kind": "migration-difference",
-            "says": "dependabot-config",
+            "says": "drifted from the template",
             "reason": "the same template change as \"generated dependency policy\": the consumer runs dependabot-config --write once",
             "only": [
               "scripts/dependabot-config.test.ts"
@@ -396,7 +396,7 @@
           ],
           "difference": {
             "kind": "migration-difference",
-            "says": "drifted from the template",
+            "says": "drifted from the template[\\s\\S]*and commit \\.github/\\S+\\s*$",
             "reason": "the template and header of the generated files changed since this version: run dependabot-config --write once; MIGRATION.md also moves owner and npm.frozen into .github/dependabot-extra.json"
           }
         }
@@ -451,7 +451,7 @@
           "minutes": 8,
           "difference": {
             "kind": "migration-difference",
-            "says": "dependabot-config",
+            "says": "drifted from the template",
             "reason": "the same template change as \"generated dependency policy\": the consumer runs dependabot-config --write once",
             "only": [
               "scripts/dependabot-config.test.ts"
@@ -485,7 +485,7 @@
           ],
           "difference": {
             "kind": "migration-difference",
-            "says": "drifted from the template",
+            "says": "drifted from the template[\\s\\S]*and commit \\.github/\\S+\\s*$",
             "reason": "the template and header of the generated files changed since this version: run dependabot-config --write once; MIGRATION.md also moves owner and npm.frozen into .github/dependabot-extra.json"
           }
         }
@@ -534,7 +534,7 @@
           "minutes": 8,
           "difference": {
             "kind": "migration-difference",
-            "says": "not in FROZEN|dependabot-config",
+            "says": "not in FROZEN|drifted from the template",
             "reason": "MIGRATION.md: FROZEN is empty; the entries move into .github/dependabot-extra.json",
             "only": [
               "scripts/dependabot-config.test.ts"
@@ -567,7 +567,7 @@
           ],
           "difference": {
             "kind": "migration-difference",
-            "says": "drifted from the template",
+            "says": "drifted from the template[\\s\\S]*and commit \\.github/\\S+\\s*$",
             "reason": "the template and header of the generated files changed since this version: run dependabot-config --write once; MIGRATION.md also moves owner and npm.frozen into .github/dependabot-extra.json"
           }
         }
@@ -588,12 +588,14 @@
           "id": "generated dependency policy",
           "run": [
             "npx",
+            "--no",
+            "--",
             "dependabot-config",
             "--check"
           ],
           "difference": {
             "kind": "migration-difference",
-            "says": "drifted from the template",
+            "says": "drifted from the template[\\s\\S]*and commit \\.github/\\S+\\s*$",
             "reason": "the template and header of the generated files changed since this version: run dependabot-config --write once; MIGRATION.md also moves owner and npm.frozen into .github/dependabot-extra.json"
           }
         },
@@ -663,7 +665,7 @@
           ],
           "difference": {
             "kind": "migration-difference",
-            "says": "drifted from the template",
+            "says": "drifted from the template[\\s\\S]*and commit \\.github/\\S+\\s*$",
             "reason": "the template and header of the generated files changed since this version: run dependabot-config --write once; MIGRATION.md also moves owner and npm.frozen into .github/dependabot-extra.json"
           }
         }

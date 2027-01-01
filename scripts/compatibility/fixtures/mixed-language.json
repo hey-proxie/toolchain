@@ -30,7 +30,7 @@
       "run": [
         "boundary-check"
       ],
-      "says": ""
+      "says": "boundary-check"
     },
     {
       "run": [
