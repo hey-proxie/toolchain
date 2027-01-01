@@ -81,16 +81,17 @@ export function workflowInputProblems(yaml: string, { repository, read }: { repo
 
 export const repositoryOf = (url: string): string => url.replace(/^.*github\.com\//, "").replace(/\.git$/, "");
 
-function checkWorkflows(yamls: string[], repository: string): number {
-  const manifest = JSON.parse(readFileSync(join(repository, "package.json"), "utf8")) as { repository: { url: string } };
+/** How many calls of this package's workflows the documented files make; any input that is wrong throws. `root` is this package's folder. */
+function checkWorkflows(yamls: string[], root: string): number {
+  const manifest = JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as { repository: { url: string } };
   const read = (file: string): string | undefined => {
-    const path = join(repository, ".github/workflows", file);
+    const path = join(root, ".github/workflows", file);
     return existsSync(path) ? readFileSync(path, "utf8") : undefined;
   };
-  const read_ = yamls.map((yaml) => workflowInputProblems(yaml, { repository: repositoryOf(manifest.repository.url), read }));
-  const problems = read_.flatMap((one) => one.problems);
+  const checked = yamls.map((yaml) => workflowInputProblems(yaml, { repository: repositoryOf(manifest.repository.url), read }));
+  const problems = checked.flatMap((one) => one.problems);
   assert.deepEqual(problems, [], problems.join("; "));
-  const calls = read_.reduce((sum, one) => sum + one.calls, 0);
+  const calls = checked.reduce((sum, one) => sum + one.calls, 0);
   assert.ok(calls > 0, "no call of a workflow of this package was read, so no input was checked");
   return calls;
 }

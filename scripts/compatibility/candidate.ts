@@ -5,7 +5,6 @@
 import assert from "node:assert/strict";
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { promisedPaths } from "../release-pack-contents.ts";
 import { binCases, runBins } from "./bins.ts";
 import { runChecks, type Check, type Failure, type Print } from "./checks.ts";
 import {
@@ -14,21 +13,10 @@ import {
 } from "./consumer.ts";
 import { runExpectedFailures } from "./failures.ts";
 import type { Sandbox } from "./sandbox.ts";
-import { differences, listFiles, packBroken, type Tarball } from "./tarball.ts";
+import { checkFiles, differences, listFiles, packBroken, type Tarball } from "./tarball.ts";
 
 export type Candidate = { sandbox: Sandbox; tarball: Tarball; repository: string };
 type Installed = { sandbox: Sandbox; consumer: string; tarball: Tarball; manifest: Manifest; repository: string };
-
-/** Every path the manifest promises is there, and no source or source map. */
-export function checkFiles(files: string[], manifest: Manifest): string {
-  const present = new Set(files);
-  const missing = promisedPaths(manifest).filter((path) => !present.has(path));
-  assert.deepEqual(missing, [], `the tarball is missing ${missing.join(", ")}`);
-  const unwanted = files.filter((file) => file.startsWith("src/") || file.endsWith(".map"));
-  assert.deepEqual(unwanted, [], `the tarball ships ${unwanted.join(", ")}`);
-  assert.ok(files.some((file) => file.startsWith("dist/") && file.endsWith(".mjs")), "positive control: the tarball lists its built .mjs files");
-  return `files: the ${promisedPaths(manifest).length} paths the manifest promises are among ${files.length} packed, with no src/ and no source map`;
-}
 
 /** The installed files are the tarball's, byte for byte: the version says nothing, since an unreleased tree and a release can carry the same one. */
 function checkLoaded({ consumer, tarball }: Installed): string {
@@ -49,6 +37,7 @@ function checkTsconfigBase({ sandbox, consumer }: Installed): string {
 function shippedChecks(installed: Installed): Check[] {
   const { sandbox, consumer, manifest } = installed;
   return [
+    // Against this tree's manifest: a tarball whose own manifest dropped an export would otherwise promise less.
     { name: "files", run: () => checkFiles(listFiles(installedDir(consumer)), readManifest(installed.repository)) },
     { name: "imports", run: () => importEverySpecifier(sandbox, consumer, specifiersOf(manifest)) },
     { name: "declarations", run: () => typecheckAsConsumer(sandbox, consumer, specifiersOf(manifest)) },

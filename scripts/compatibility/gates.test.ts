@@ -4,12 +4,12 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { BROKEN, checkFiles, misjudged } from "./candidate.ts";
+import { BROKEN, misjudged } from "./candidate.ts";
 import { runChecks } from "./checks.ts";
 import { PACKAGE_NAME, importEverySpecifier, installedDir, newConsumer, npmInstall, type Manifest } from "./consumer.ts";
 import { requestedVersion } from "./published.ts";
 import { assertNoAncestorNodeModules, cleanEnv, createSandbox } from "./sandbox.ts";
-import { differences, listFiles } from "./tarball.ts";
+import { checkFiles, differences, listFiles } from "./tarball.ts";
 
 function scratch(files: Record<string, string>): string {
   const dir = mkdtempSync(join(tmpdir(), "gates-"));

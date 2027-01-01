@@ -7,9 +7,8 @@ import { runChecks, type Failure, type Print } from "./checks.ts";
 import {
   PACKAGE_NAME, importEverySpecifier, installedDir, newConsumer, npmInstall, peerSpecs, readManifest, runOneTest, specifiersOf, typecheckAsConsumer,
 } from "./consumer.ts";
-import { checkFiles } from "./candidate.ts";
 import type { Sandbox } from "./sandbox.ts";
-import { listFiles } from "./tarball.ts";
+import { checkFiles, listFiles } from "./tarball.ts";
 
 const EXACT = /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/;
 

@@ -8,6 +8,8 @@ import { createHash } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { sandboxGitEnv } from "../../src/lib/git-env.ts";
+import { promisedPaths } from "../release-pack-contents.ts";
+import type { Manifest } from "./consumer.ts";
 import type { Sandbox } from "./sandbox.ts";
 
 export type Tarball = { path: string; unpacked: string };
@@ -22,6 +24,17 @@ export function listFiles(dir: string, from = ""): string[] {
 }
 
 const sha256 = (path: string): string => createHash("sha256").update(readFileSync(path)).digest("hex");
+
+/** Every path the manifest promises is there, and no source or source map. */
+export function checkFiles(files: string[], manifest: Manifest): string {
+  const present = new Set(files);
+  const missing = promisedPaths(manifest).filter((path) => !present.has(path));
+  assert.deepEqual(missing, [], `the tarball is missing ${missing.join(", ")}`);
+  const unwanted = files.filter((file) => file.startsWith("src/") || file.endsWith(".map"));
+  assert.deepEqual(unwanted, [], `the tarball ships ${unwanted.join(", ")}`);
+  assert.ok(files.some((file) => file.startsWith("dist/") && file.endsWith(".mjs")), "positive control: the tarball lists its built .mjs files");
+  return `files: the ${promisedPaths(manifest).length} paths the manifest promises are among ${files.length} packed, with no src/ and no source map`;
+}
 
 /** One line for each file of `tarball` that `installed` lacks or holds with other bytes, and for each file it adds. */
 export function differences(tarball: string, installed: string): string[] {

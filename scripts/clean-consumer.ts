@@ -19,18 +19,18 @@ import { packCandidate } from "./compatibility/tarball.ts";
 
 const PACKAGE_DIR = fileURLToPath(new URL("../", import.meta.url));
 
-/** One result line for each gate; a tarball that cannot be packed is both gates' failure, and nothing is installed in its place. */
+/** One result line for each gate. A tarball that cannot be packed ends the run red before either, and nothing is installed in its place. */
 function runLocalGates(sandbox: Sandbox): Failure[] {
   const tarball = packCandidate(sandbox, PACKAGE_DIR);
   const candidate = { sandbox, tarball, repository: PACKAGE_DIR };
   const quickStart = runChecks([{ name: "quick start", run: () => runQuickStart(candidate) }]);
   console.log(`quick start: ${quickStart.length === 0 ? "PASS" : "FAIL"}`);
-  const gate = runChecks([{ name: "candidate", run: () => {
+  const candidateGate = runChecks([{ name: "candidate", run: () => {
     const failures = runCandidateGate(candidate);
     if (failures.length > 0) throw new Error(`red: ${failures.map(({ name }) => name).join(", ")}`);
     return "candidate: PASS";
   } }]);
-  return [...quickStart, ...gate];
+  return [...quickStart, ...candidateGate];
 }
 
 function main(spec: string | undefined): number {
