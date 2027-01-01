@@ -9,11 +9,14 @@ export const RUN_VERDICT = "hey-proxie/toolchain/actions/run-verdict";
 export const GATE_IF =
   "always() && (!cancelled() || (github.actor != 'dependabot[bot]' && github.event.pull_request.head.repo.fork != true))";
 const ENDER_PREFIX = "end-";
-const MUST_FINISH_IF = "!cancelled()";
+const MUST_FINISH_IF = "github.event_name == 'pull_request' && !cancelled()";
 const GATE = "gate";
 
-/** A job cut at its time limit reads `cancelled`; `!cancelled()` keeps a run a newer push took over from being read as one. */
-export const enderIf = (waitedFor: string): string => `!cancelled() && (needs.${waitedFor}.result == 'failure' || needs.${waitedFor}.result == 'cancelled')`;
+/**
+ * No run is ended early in the merge queue (HEY-680), hence the event. A job cut at its time limit reads `cancelled`; `!cancelled()` keeps a run a
+ * newer push took over from being read as one.
+ */
+export const enderIf = (waitedFor: string): string => `github.event_name == 'pull_request' && !cancelled() && (needs.${waitedFor}.result == 'failure' || needs.${waitedFor}.result == 'cancelled')`;
 
 const isPinned = (step: Step | undefined, action: string): boolean => new RegExp(`^${action}@[0-9a-f]{40}$`).test(step?.uses ?? "");
 const isEndRun = (step: Step): boolean => /(^|\/)actions\/end-run(@|$)/.test(step.uses ?? "");

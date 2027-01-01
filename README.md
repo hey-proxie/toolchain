@@ -237,7 +237,7 @@ checks:
 
 end-checks:
   needs: checks
-  if: ${{ !cancelled() && (needs.checks.result == 'failure' || needs.checks.result == 'cancelled') }}
+  if: ${{ github.event_name == 'pull_request' && !cancelled() && (needs.checks.result == 'failure' || needs.checks.result == 'cancelled') }}
   runs-on: ubuntu-latest
   timeout-minutes: 5
   permissions: { actions: write }
@@ -264,10 +264,10 @@ gate:
 
 | In a workflow | Do this |
 |---|---|
-| A job must finish whatever else fails | name it in every `end-` job's `must-finish: <job>`, and give its own `end-` job `if: ${{ !cancelled() }}` |
+| A job must finish whatever else fails | name it in every `end-` job's `must-finish: <job>`, and give its own `end-` job `if: ${{ github.event_name == 'pull_request' && !cancelled() }}` |
 | A job has `continue-on-error` | give it no `end-` job |
 
-`workflow-check` refuses a job that holds `actions: write` and has a checkout, an install or a `run` of repository code, in any workflow. Only `pull_request` and `merge_group` runs are ended: nightly, release, dispatched and measurement runs go to the end. Nothing is ended on a fork's or Dependabot's runs. Rerun an ended run with **all** jobs.
+`workflow-check` refuses a job that holds `actions: write` and has a checkout, an install or a `run` of repository code, in any workflow. Only `pull_request` runs are ended: merge-queue, nightly, release, dispatched and measurement runs go to the end, so a red job in the queue leaves `gate` red as it would without this (not yet seen live). Nothing is ended on a fork's or Dependabot's runs. Rerun an ended run with **all** jobs.
 
 ## The Rslib presets
 

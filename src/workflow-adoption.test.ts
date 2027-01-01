@@ -31,6 +31,12 @@ test("each action a workflow uses is at a commit that holds it", () => {
   for (const [, action, sha] of used) execFileSync("git", ["cat-file", "-e", `${sha}:${action}/action.yml`], { cwd: root });
 });
 
+test("no run is ended early in the merge queue: every end- job runs on a pull request only", () => {
+  const enders = Object.entries(tree).flatMap(([file, text]) => Object.entries(parseWorkflow(file, text).jobs).filter(([id]) => id.startsWith("end-")));
+  assert.deepEqual(enders.map(([id]) => id).sort(), ["end-changeset", "end-checks", "end-release-dry-run"]);
+  for (const [id, job] of enders) assert.match(String(job.if), /^\$\{\{ github\.event_name == 'pull_request' && !cancelled\(\) /, id);
+});
+
 test("the required job of ci.yml waits for a job that runs the workflow check", () => {
   const { jobs } = parseWorkflow(".github/workflows/ci.yml", tree[".github/workflows/ci.yml"]);
   const checking = Object.keys(jobs).filter((id) => jobs[id].steps?.some((step) => (step as { run?: string }).run === "node dist/workflow-check.mjs"));

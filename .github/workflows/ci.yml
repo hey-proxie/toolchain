@@ -39,38 +39,38 @@ jobs:
 
   # THE RUN ENDS AT ITS FIRST FAILURE (HEY-680): each job has an `end-<job>` beside it, which GitHub skips while that job is well. It holds `actions: write` to cancel
   # the run, so it does nothing else: no checkout, no install, no code of this repository (the ticket's Decision of 2027-01-01). A job cut at its time limit reads
-  # `cancelled`, where `failure()` is false, hence the `needs` results.
+  # `cancelled`, where `failure()` is false, hence the `needs` results. Only a pull request's run is ended, never one in the merge queue.
   end-changeset:
     needs: changeset
-    if: ${{ !cancelled() && (needs.changeset.result == 'failure' || needs.changeset.result == 'cancelled') }}
+    if: ${{ github.event_name == 'pull_request' && !cancelled() && (needs.changeset.result == 'failure' || needs.changeset.result == 'cancelled') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       actions: write
     steps:
-      - uses: hey-proxie/toolchain/actions/end-run@d31d3619db15d105f40741f64c006f5d82204a6a
+      - uses: hey-proxie/toolchain/actions/end-run@46a5250a9e8320b282f2bdf0a3a16219b9924cd1
         with: { failed-job: changeset }
 
   end-checks:
     needs: checks
-    if: ${{ !cancelled() && (needs.checks.result == 'failure' || needs.checks.result == 'cancelled') }}
+    if: ${{ github.event_name == 'pull_request' && !cancelled() && (needs.checks.result == 'failure' || needs.checks.result == 'cancelled') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       actions: write
     steps:
-      - uses: hey-proxie/toolchain/actions/end-run@d31d3619db15d105f40741f64c006f5d82204a6a
+      - uses: hey-proxie/toolchain/actions/end-run@46a5250a9e8320b282f2bdf0a3a16219b9924cd1
         with: { failed-job: checks }
 
   end-release-dry-run:
     needs: release-dry-run
-    if: ${{ !cancelled() && (needs.release-dry-run.result == 'failure' || needs.release-dry-run.result == 'cancelled') }}
+    if: ${{ github.event_name == 'pull_request' && !cancelled() && (needs.release-dry-run.result == 'failure' || needs.release-dry-run.result == 'cancelled') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       actions: write
     steps:
-      - uses: hey-proxie/toolchain/actions/end-run@d31d3619db15d105f40741f64c006f5d82204a6a
+      - uses: hey-proxie/toolchain/actions/end-run@46a5250a9e8320b282f2bdf0a3a16219b9924cd1
         with: { failed-job: release-dry-run }
 
   checks:

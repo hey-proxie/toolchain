@@ -268,8 +268,8 @@ test("called-limit: a ./ call inside another repository's workflow is read there
 test("end-run: a must-finish job's end job runs when the run is not cancelled, and every end job names the same jobs", async () => {
   const named = GOOD.replace(WITH, "with: { failed-job: checks, must-finish: checks }").replace("with: { failed-job: changeset }", "with: { failed-job: changeset, must-finish: checks }");
   const tree = { [CI]: named, ".github/workflows/called.yml": CALLED };
-  assert.match((await checkWorkflowTree(tree, noCalls)).message, /end-checks: its if is not exactly `!cancelled\(\)`/);
-  const kept = { ...tree, [CI]: named.replace(enderIf("checks"), "!cancelled()") };
+  assert.match((await checkWorkflowTree(tree, noCalls)).message, /end-checks: its if is not exactly `github\.event_name == 'pull_request' && !cancelled\(\)`/);
+  const kept = { ...tree, [CI]: named.replace(enderIf("checks"), "github.event_name == 'pull_request' && !cancelled()") };
   assert.deepEqual((await checkWorkflowTree(kept, noCalls)).problems, []);
   const differs = { ...tree, [CI]: kept[CI].replace("failed-job: changeset, must-finish: checks", "failed-job: changeset") };
   assert.match((await checkWorkflowTree(differs, noCalls)).message, /end-changeset: its must-finish differs/);
