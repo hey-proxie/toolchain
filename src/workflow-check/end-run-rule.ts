@@ -19,7 +19,7 @@ const isGate = ([id, job]: [string, Job]): boolean => id === GATE || job.name ==
 
 const namesOf = (value: unknown): string[] => String(value ?? "").split(/[,\n]/).map((name) => name.trim()).filter(Boolean);
 const grantsActionsWrite = ({ permissions }: Job): boolean => (permissions as { actions?: unknown } | undefined)?.actions === "write";
-const allowedToFail = (job: Job): boolean => job["continue-on-error"] !== undefined && job["continue-on-error"] !== false;
+const allowedToFail = (job: Job | Step): boolean => job["continue-on-error"] !== undefined && job["continue-on-error"] !== false;
 
 function applies({ on, jobs }: Workflow): boolean {
   if (Object.values(jobs).some((job) => endRunStep(job) !== undefined)) return true;
@@ -37,19 +37,28 @@ const permissionFaults = (job: Job): string[] =>
 
 function gateFaults(job: Job): string[] {
   const faults = expressionOf(job.if) === GATE_IF ? [] : [`its if is not exactly \`${GATE_IF}\``];
-  if (!isPinned(job.steps?.[0], RUN_VERDICT)) faults.push(`its first step is not ${RUN_VERDICT}@<full sha>`);
+  const verdict = job.steps?.[0];
+  if (!isPinned(verdict, RUN_VERDICT)) faults.push(`its first step is not ${RUN_VERDICT}@<full sha>`);
+  if (allowedToFail(job) || (verdict !== undefined && allowedToFail(verdict))) faults.push("continue-on-error would let it pass an ended run: neither gate nor its first step may have it");
+  if (verdict?.if !== undefined) faults.push("its first step has an if, so an ended run could skip it");
   if (endRunStep(job) !== undefined) faults.push("it carries the end-run step, which gate must not");
   return [...faults, ...permissionFaults(job)];
 }
 
 /** The job that ends the run for a called workflow's job, which cannot carry the step itself. */
-function enderFaults(job: Job, step: Step): string[] {
+function enderFaults(job: Job, step: Step, mustFinish: string[]): string[] {
   const faults = expressionOf(job.if) === "failure()" ? [] : ["it names failed-job, so its if must be `failure()`"];
   if (!isPinned(step, END_RUN)) faults.push(`its step is not ${END_RUN}@<full sha>`);
   if (step.if !== undefined) faults.push("its end-run step has an if, and in a job that only ends the run that step must always run");
   if (step.name !== undefined) faults.push("its end-run step has a name, by which gate no longer finds it");
   if (![job.needs].flat().includes(String(step.with?.["failed-job"]))) faults.push("its needs lacks the job it names in failed-job");
-  return [...faults, ...permissionFaults(job)];
+  return [...faults, ...mustFinishFaults(step, mustFinish), ...permissionFaults(job)];
+}
+
+/** A step that names fewer jobs would cancel one that the others wait for. */
+function mustFinishFaults(step: Step, mustFinish: string[]): string[] {
+  const same = namesOf(step.with?.["must-finish"]).sort().join() === mustFinish.join();
+  return same ? [] : [`its must-finish differs from another job's: every step names ${mustFinish.join(", ")}`];
 }
 
 function stepFaults(job: Job, step: Step, mustFinish: boolean): string[] {
@@ -74,12 +83,10 @@ function jobFaults([id, job]: [string, Job], { mustFinish, ended }: Facts): stri
   if (job.uses !== undefined) {
     return ended.has(id) ? [] : ["it calls a workflow, so a job with `needs: " + id + "`, `if: failure()` and end-run's `failed-job: " + id + "` must end the run for it"];
   }
-  if (step?.with?.["failed-job"] !== undefined) return enderFaults(job, step);
+  if (step?.with?.["failed-job"] !== undefined) return enderFaults(job, step, mustFinish);
   if (step === undefined || job.steps?.at(-1) !== step) return ["its last step is not end-run"];
   const named = mustFinish.includes(jobName(id, job));
-  const sameNames = namesOf(step.with?.["must-finish"]).sort().join() === mustFinish.join();
-  const disagreement = sameNames ? [] : [`its must-finish differs from another job's: every step names ${mustFinish.join(", ")}`];
-  return [...stepFaults(job, step, named), ...disagreement, ...permissionFaults(job)];
+  return [...stepFaults(job, step, named), ...mustFinishFaults(step, mustFinish), ...permissionFaults(job)];
 }
 
 function factsOf({ jobs }: Workflow): Facts {

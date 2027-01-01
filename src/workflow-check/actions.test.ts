@@ -132,7 +132,7 @@ test("the job that ends the run for a called workflow names the called job", asy
   const called = jobOf({ id: 4, name: "changeset / changeset", runner_name: "runner-9", status: "completed", conclusion: "failure" });
   const result = await end({ jobs: [jobOf({ name: "changeset-failed" }), called] }, { "INPUT_FAILED-JOB": "changeset", "INPUT_JOB-STATUS": "success" });
   assert.match(result.said(), /ENDED EARLY: job `changeset \/ changeset` failed \(https:\/\/example\.test\/job\/4\)/);
-  assert.deepEqual(result.posts, ["cancel"]);
+  assert.deepEqual([result.posts, result.code], [["cancel"], 1], "it fails, so that it carries the mark the called job cannot");
 });
 
 async function verdict(api: Api) {

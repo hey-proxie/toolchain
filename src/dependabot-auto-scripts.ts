@@ -234,8 +234,8 @@ const shq = (pattern: string): string => pattern.replaceAll("'", "'\\''");
  * A job its `timeout-minutes` cut ends `cancelled`, and so does its run, although `gate` ran and failed (HEY-278). A run a newer one superseded is `cancelled`
  * too, but its `gate` is cancelled with it: so a cancelled run is handled only when its `gate` failed.
  *
- * A run ended at its first failure (HEY-680) is `cancelled` too. The job that failed is the one with a failed step, and the jobs the cancel only
- * stopped are left out; with no such job, every cancelled one is read.
+ * A run ended at its first failure (HEY-680) is `cancelled` too, and a job's failed end-run step says it was. There the jobs the cancel only
+ * stopped, which have no failed step, are left out. In every other run each failed and cancelled job is read.
  */
 export const RED_READ_SCRIPT = String.raw`set -euo pipefail
 none() {
@@ -266,10 +266,11 @@ gh api --paginate "repos/$REPOSITORY/actions/runs/$RUN_ID/attempts/$ATTEMPT/jobs
   | jq -s -c --arg run "$RUN_CONCLUSION" '
     map(.jobs[])
     | def cut: .conclusion == "cancelled" and (any(.steps[]?; .conclusion == "failure") | not);
+      def marked: any(.steps[]?; .conclusion == "failure" and ((.name // "") | contains("/actions/end-run@")));
       if $run != "cancelled" then map(select(.conclusion == "failure"))
       elif any(.[]; .name == "gate" and .conclusion == "failure") then
         map(select(.conclusion == "failure" or .conclusion == "cancelled"))
-        | if any(.[]; .name != "gate" and (cut | not)) then map(select(cut | not)) else . end
+        | if any(.[]; marked) then map(select(cut | not)) else . end
       else [] end
     | if length > 1 then map(select(.name != "gate")) else . end
     | .[] | {id, name, url: .html_url, cut: cut}' > "$dir/failed.jsonl"

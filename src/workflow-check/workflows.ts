@@ -9,7 +9,7 @@ export type Problem = { rule: RuleName; file: string; job?: string; why: string 
 /** `{ path: text }`, the paths relative to the repository's root. */
 export type WorkflowTree = Readonly<Record<string, string>>;
 
-export type Step = { uses?: string; name?: string; if?: unknown; with?: Record<string, unknown> };
+export type Step = { uses?: string; name?: string; if?: unknown; with?: Record<string, unknown>; "continue-on-error"?: unknown };
 export type Job = {
   name?: string;
   uses?: string;

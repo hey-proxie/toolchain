@@ -149,7 +149,7 @@ test("newer-push: a group that does not name the pull request, or a cancel that 
   for (const value of ["false", "${{ github.event_name == 'push' }}", "${{ github.event_name == 'pull_request' && false }}", "${{ github.event_name != 'pull_request' }}"]) {
     only(await broken(CANCEL, `  cancel-in-progress: ${value}\n`), /cancel-in-progress is not true/);
   }
-  for (const value of ["true", "${{ github.event_name != 'merge_group' }}", "${{ github.event_name == 'push' || github.event_name == 'pull_request' }}"]) {
+  for (const value of ["true", "${{ github.ref != 'refs/heads/main' }}", "${{ github.event_name != 'merge_group' }}", "${{ github.event_name == 'push' || github.event_name == 'pull_request' }}"]) {
     assert.deepEqual(await broken(CANCEL, `  cancel-in-progress: ${value}\n`), [], value);
   }
 });
@@ -200,11 +200,34 @@ test("end-run: gate has the exact if, run-verdict first, the permission, and no 
   only(await broken(`      - run: "true"\n`, `      - run: "true"\n${STEP.replace("15", "5")}`), /gate: it carries the end-run step/);
 });
 
+test("end-run: neither gate nor its verdict step may be skipped or allowed to fail", async () => {
+  only(await broken("    needs: [changeset, checks]\n", "    needs: [changeset, checks]\n    continue-on-error: true\n"), /gate: continue-on-error/);
+  only(await broken(`      - uses: ${VERDICT}\n`, `      - uses: ${VERDICT}\n        continue-on-error: true\n`), /gate: continue-on-error/);
+  only(await broken(`      - uses: ${VERDICT}\n`, `      - uses: ${VERDICT}\n        if: false\n`), /gate: its first step has an if/);
+});
+
+test("end-run: the job that stands in for a called workflow names the must-finish jobs too", async () => {
+  const named = GOOD.replace("with: { limit-minutes: 15 }", "with: { limit-minutes: 15, must-finish: checks }").replace("failure() || cancelled()", "always()");
+  const { message } = await checkWorkflowTree({ [CI]: named, ".github/workflows/called.yml": CALLED }, noCalls);
+  assert.match(message, /^\[end-run\].*changeset-failed: its must-finish differs/);
+});
+
+test("called-limit: a ./ call inside another repository's workflow is read there, at the same ref, and never from this tree", async () => {
+  const uses = `o/r/.github/workflows/x.yml@${SHA}`;
+  const remote: Record<string, string> = {
+    [uses]: "on: workflow_call\njobs:\n  next:\n    uses: ./.github/workflows/called.yml\n",
+    [`o/r/.github/workflows/called.yml@${SHA}`]: CALLED.replace("    timeout-minutes: 5\n", ""),
+  };
+  const tree = { [CI]: GOOD.replace("uses: ./.github/workflows/called.yml", `uses: ${uses}`), ".github/workflows/called.yml": CALLED };
+  const { message } = await checkWorkflowTree(tree, async (called) => remote[called] ?? assert.fail(called));
+  assert.match(message, /changeset: calls o\/r.*: in its job inner: no timeout-minutes/);
+});
+
 test("end-run: a must-finish job has if always(), and every step names the same jobs", async () => {
   const named = GOOD.replace("with: { limit-minutes: 15 }", "with: { limit-minutes: 15, must-finish: checks }");
   const tree = { [CI]: named, ".github/workflows/called.yml": CALLED };
   assert.match((await checkWorkflowTree(tree, noCalls)).message, /checks: its end-run step's if is not exactly `always\(\)`/);
-  const kept = { ...tree, [CI]: named.replace("failure() || cancelled()", "always()") };
+  const kept = { ...tree, [CI]: named.replace("failure() || cancelled()", "always()").replace("{ failed-job: changeset }", "{ failed-job: changeset, must-finish: checks }") };
   assert.deepEqual((await checkWorkflowTree(kept, noCalls)).problems, []);
   const unknown = { ...tree, [CI]: GOOD.replace("with: { limit-minutes: 15 }", "with: { limit-minutes: 15, must-finish: trace }") };
   assert.match((await checkWorkflowTree(unknown, noCalls)).message, /must-finish names trace, which is no job/);
@@ -297,6 +320,20 @@ jobs:
     runs-on: ubuntu-latest # new
     steps: [{ run: "true" }]
 `;
+
+test("--write refuses a job written in braces rather than break the file", async () => {
+  const braces = "on: push\njobs:\n  a: {\n    runs-on: x,\n    steps: []\n  }\n";
+  const result = await command({ [CI]: braces }, ["--write"]);
+  assert.equal(result.code, 2);
+  assert.match(result.out, /written in braces/);
+  assert.equal(result.text, braces);
+});
+
+test("--write does not time a job whose name is all expression by the other jobs' times", async () => {
+  const api: Reads["api"] = () => (path) => (path.includes("/workflows/") ? { workflow_runs: [{ id: 7 }] } : { jobs: week(1200) });
+  const result = await command({ [CI]: "on: push\njobs:\n  a:\n    name: ${{ matrix.n }}\n    runs-on: x\n" }, ["--write"], api);
+  assert.match(result.text, /timeout-minutes: 30 # no run measured yet/);
+});
 
 test("--write adds a limit under runs-on from the job's real times, keeps the comments, and marks a job never measured", async () => {
   const ran = (name: string, minutes: number) => ({

@@ -99,8 +99,9 @@ export async function run(env: Env, deps: Deps): Promise<number> {
   if ("quiet" in why) return quiet(why.quiet);
   // Before the cancel, which may stop this step before it writes anything.
   deps.log(`::error title=${MARK}::${MARK}: ${escapeData(why.cause)}`);
-  // A job that succeeded ends the run for another, and must not read as failed itself.
-  const marked = input(env, "job-status") === "success" ? 0 : 1;
+  // A must-finish job that succeeded ends the run for another, and must not read as failed itself. The job that stands in for a called
+  // workflow's job fails whatever its status: it carries the mark that job cannot.
+  const marked = input(env, "failed-job") === "" && input(env, "job-status") === "success" ? 0 : 1;
   const waiting = unfinished(env, found);
   if (waiting.length > 0) {
     deps.log(`::notice::end-run: leaving the run to finish ${escapeData(waiting.join(", "))}`);
