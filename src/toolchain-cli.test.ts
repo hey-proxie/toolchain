@@ -251,3 +251,40 @@ test("a file that a root config with projects and a member's own check both list
     [["rstest", ["packages/x/a.test.js"]], ["rstest:packages/x", []]]);
   assert.deepEqual(document.exclusions, [{ path: "packages/x/a.test.js", reason: "listed-by:rstest" }]);
 });
+
+const git = (root: string, ...args: string[]): void => {
+  execFileSync("git", ["-c", "user.name=x", "-c", "user.email=x@example.org", ...args], { cwd: root, env: sandboxGitEnv() });
+};
+
+test("the repository is said dirty only when the tree has changes", () => {
+  const root = repository("single");
+  git(root, "init", "-q");
+  git(root, "add", "-A");
+  git(root, "commit", "-qm", "all");
+  assert.equal(ask(root, ["capabilities"]).document.repository.dirty, false);
+  writeFileSync(join(root, "new"), "");
+  assert.equal(ask(root, ["capabilities"]).document.repository.dirty, true);
+});
+
+test("a manifest committed under dist is no package of the repository", () => {
+  const root = repository("single", { "dist/package.json": manifest({ test: "rstest" }) });
+  git(root, "init", "-q");
+  git(root, "add", "-A", "-f");
+  assert.deepEqual(ask(root, ["capabilities"]).document.checks?.map(({ scope }) => scope), ["."]);
+});
+
+test("a workspace pattern that starts with ! leaves its packages out", () => {
+  const suite = manifest({ test: "rstest" });
+  const more = { "pnpm-workspace.yaml": "packages: ['packages/*', '!packages/old']\n", "packages/new/package.json": suite, "packages/old/package.json": suite };
+  assert.deepEqual(ask(repository("single", more), ["capabilities"]).document.checks?.map(({ scope }) => scope), [".", "packages/new"]);
+});
+
+test("a root that only depends on rstest has a check, on rstest's defaults", () => {
+  const root = writeRepository({ "package.json": manifest({}, { devDependencies: { "@rstest/core": "^0.12.3" } }) });
+  assert.deepEqual(ask(root, ["capabilities"]).document.checks?.map(({ scope, config }) => [scope, config]), [[".", null]]);
+});
+
+test("a plan that is already refused does not add that there is nothing to check", () => {
+  const { document } = ask(repository("single", { "rstest.config.ts": "export default {};\n" }), ["check", "--plan", "--full"]);
+  assert.deepEqual(codes(document), ["AMBIGUOUS_CONFIG"]);
+});
