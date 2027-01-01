@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { checkWorkflowTree, describeProblem, main, type Reads } from "./workflow-check.ts";
 import { fetchCalled, rawUrlOf } from "./workflow-check/read-called.ts";
-import { GATE_IF } from "./workflow-check/end-run-rule.ts";
+import { enderIf, GATE_IF } from "./workflow-check/end-run-rule.ts";
 
 const SHA = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 const END_RUN = `hey-proxie/toolchain/actions/end-run@${SHA}`;
@@ -26,9 +26,9 @@ concurrency:
 jobs:
   changeset:
     uses: ./.github/workflows/called.yml
-  changeset-failed:
+  end-changeset:
     needs: changeset
-    if: failure()
+    if: \${{ ${enderIf("changeset")} }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: { actions: write }
@@ -44,16 +44,21 @@ jobs:
   checks:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    permissions: { contents: read, actions: write }
+    permissions: { contents: read }
     steps:
       - uses: actions/checkout@v7
-        with: { persist-credentials: false }
       - run: pnpm test
-      - if: \${{ failure() || cancelled() }}
-        uses: ${END_RUN}
-        with: { limit-minutes: 15 }
+  end-checks:
+    needs: checks
+    if: \${{ ${enderIf("checks")} }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: { actions: write }
+    steps:
+      - uses: ${END_RUN}
+        with: { failed-job: checks }
   gate:
-    needs: [changeset, checks]
+    needs: [changeset, checks, end-changeset, end-checks]
     if: \${{ ${GATE_IF} }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -145,10 +150,10 @@ const CANCEL = "  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 test("newer-push: no concurrency is named for each job, and one on every job is enough", async () => {
   const none = await broken(`concurrency:\n${GROUP}${CANCEL}`, "");
-  assert.equal(none.length, 5, none.join("\n"));
+  assert.equal(none.length, 6, none.join("\n"));
   for (const line of none) assert.match(line, /^\[newer-push\].*has no concurrency group/);
   const perJob = GOOD.replace(`concurrency:\n${GROUP}${CANCEL}`, "")
-    .replace(/^ {2}(changeset|changeset-failed|report|checks|gate):\n/gm, (head) => `${head}    concurrency: { group: "x-\${{ github.head_ref }}", cancel-in-progress: true }\n`);
+    .replace(/^ {2}(changeset|end-changeset|report|checks|end-checks|gate):\n/gm, (head) => `${head}    concurrency: { group: "x-\${{ github.head_ref }}", cancel-in-progress: true }\n`);
   assert.deepEqual((await checkWorkflowTree({ [CI]: perJob, ".github/workflows/called.yml": CALLED }, noCalls)).problems, []);
 });
 
@@ -174,56 +179,79 @@ test("newer-push: only the comment straight above the key says that older runs a
   only(await broken(`concurrency:\n${GROUP}${CANCEL}`, apart), /does not name the pull request/);
 });
 
-const STEP = `      - if: \${{ failure() || cancelled() }}
-        uses: ${END_RUN}
-        with: { limit-minutes: 15 }
-`;
+const ENDER = `  end-checks:\n    needs: checks\n    if: \${{ ${enderIf("checks")} }}\n`;
+const WITH = "with: { failed-job: checks }";
 
-test("end-run: a job with no end-run step, or not as its last step, is named", async () => {
-  only(await broken(STEP, ""), /^\[end-run\].*checks: its last step is not end-run/);
-  only(await broken(STEP, `${STEP}      - run: after\n`), /checks: its last step is not end-run/);
+test("end-run: a job with no end-<job> beside it is named, a called workflow's job too", async () => {
+  for (const id of ["checks", "changeset"]) {
+    const lines = await broken(`  end-${id}:\n`, `  other-${id}:\n`);
+    assert.match(lines.join("\n"), new RegExp(`${id}: no job end-${id} ends the run for it`));
+  }
 });
 
-test("end-run: the step is pinned by a full sha, has the exact if and no name, and its limit equals the job's", async () => {
-  only(await broken(`uses: ${END_RUN}\n        with: { limit-minutes: 15 }`, "uses: hey-proxie/toolchain/actions/end-run@main\n        with: { limit-minutes: 15 }"), /last step is not .*@<full sha>/);
-  only(await broken("${{ failure() || cancelled() }}", "${{ failure() }}"), /if is not exactly `failure\(\) \|\| cancelled\(\)`/);
-  only(await broken("      - if: ${{ failure() || cancelled() }}", "      - name: stop\n        if: ${{ failure() || cancelled() }}"), /has a name/);
-  only(await broken("limit-minutes: 15", "limit-minutes: 20"), /limit-minutes is 20 and timeout-minutes is 15/);
+test("end-run: the end job waits for its job alone, runs when that one failed or was cut, and names it", async () => {
+  only(await broken(ENDER, ENDER.replace(/if: .*/, "if: failure()")), /end-checks: its if is not exactly/);
+  only(await broken(ENDER, ENDER.replace("needs: checks", "needs: [checks, changeset]")), /end-checks: its needs is not checks alone/);
+  only(await broken(WITH, "with: { failed-job: other }"), /end-checks: its failed-job is not checks/);
 });
 
-test("end-run: the job grants actions: write and keeps no credential in its checkout", async () => {
-  only(await broken("{ contents: read, actions: write }", "{ contents: read }"), /checks: its permissions lack actions: write/);
-  only(await broken("        with: { persist-credentials: false }\n", ""), /checks: a checkout .* lacks persist-credentials: false/);
+test("end-run: the end job is the one pinned step, with no name or if, and holds actions: write alone", async () => {
+  const step = `uses: ${END_RUN}\n        ${WITH}`;
+  only(await broken(step, `uses: hey-proxie/toolchain/actions/end-run@main\n        ${WITH}`), /end-checks: its step is not .*@<full sha>/);
+  only(await broken(step, `${step}\n        if: always()`), /end-checks: its end-run step has an if/);
+  only(await broken(step, `${step}\n        name: stop`), /end-checks: its end-run step has a name/);
+  only(await broken(step, `${step}\n      - run: echo after`), /end-checks: it has a step besides end-run/);
+  only(await broken(step, `${step}\n        continue-on-error: true`), /end-checks: continue-on-error/);
+  const grant = "permissions: { actions: write }\n    steps:\n      - uses: " + END_RUN + "\n        " + WITH;
+  only(await broken(grant, grant.replace("actions: write", "actions: write, contents: read")), /end-checks: its permissions are not `actions: write` alone/);
+  const none = await broken(grant, grant.replace("{ actions: write }", "{}"));
+  assert.match(none.join("\n"), /end-checks: its permissions lack actions: write/);
 });
 
-test("end-run: a job that may fail must not end the run", async () => {
-  only(await broken("      - run: echo report\n", `      - run: echo report\n${STEP.replace("15", "5")}`), /report: it has continue-on-error/);
+test("end-run: no other job holds the token or carries the step, and a job that may fail has no end job", async () => {
+  only(await broken("permissions: { contents: read }", "permissions: { actions: write }").then((lines) => lines.filter((line) => line.startsWith("[end-run]"))), /checks: it holds actions: write, which only/);
+  only(await broken("      - run: pnpm test\n", `      - run: pnpm test\n      - uses: ${END_RUN}\n`), /checks: it carries the end-run step/);
+  only(await broken("    timeout-minutes: 15\n", "    timeout-minutes: 15\n    continue-on-error: true\n"), /checks: it has continue-on-error, so .* end-checks must not/);
 });
 
-test("end-run: a called workflow's job needs a job that ends the run for it", async () => {
-  const none = await broken(`        with: { failed-job: changeset }\n`, `        with: { limit-minutes: 5 }\n`);
-  assert.match(none.join("\n"), /changeset: it calls a workflow, so a job with `needs: changeset`/);
-  only(await broken("    needs: changeset\n    if: failure()", "    needs: changeset\n    if: always()"), /changeset-failed: it names failed-job, so its if must be/);
-  only(await broken("    needs: changeset\n    if: failure()", "    needs: checks\n    if: failure()"), /needs lacks the job it names/);
-});
-
-test("end-run: gate has the exact if, run-verdict first, the permission, and no end-run step", async () => {
+test("end-run: gate has the exact if, run-verdict first, the permission, every end job in needs, and no end-run step", async () => {
   only(await broken(GATE_IF, "always()"), /gate: its if is not exactly/);
   only(await broken(`      - uses: ${VERDICT}\n      - run: "true"\n`, `      - run: "true"\n      - uses: ${VERDICT}\n`), /first step is not .*run-verdict/);
   only(await broken("permissions: { actions: write }\n    steps:\n      - uses: " + VERDICT, "permissions: {}\n    steps:\n      - uses: " + VERDICT), /gate: its permissions lack actions: write/);
-  only(await broken(`      - run: "true"\n`, `      - run: "true"\n${STEP.replace("15", "5")}`), /gate: it carries the end-run step/);
+  only(await broken(`      - run: "true"\n`, `      - run: "true"\n      - uses: ${END_RUN}\n`), /gate: it carries the end-run step/);
+  only(await broken("checks, end-changeset, end-checks]", "checks, end-changeset]"), /gate: its needs lacks end-checks/);
 });
 
 test("end-run: neither gate nor its verdict step may be skipped or allowed to fail", async () => {
-  only(await broken("    needs: [changeset, checks]\n", "    needs: [changeset, checks]\n    continue-on-error: true\n"), /gate: continue-on-error/);
+  const needs = "    needs: [changeset, checks, end-changeset, end-checks]\n";
+  only(await broken(needs, `${needs}    continue-on-error: true\n`), /gate: continue-on-error/);
   only(await broken(`      - uses: ${VERDICT}\n`, `      - uses: ${VERDICT}\n        continue-on-error: true\n`), /gate: continue-on-error/);
   only(await broken(`      - uses: ${VERDICT}\n`, `      - uses: ${VERDICT}\n        if: false\n`), /gate: its first step has an if/);
 });
 
-test("end-run: the job that stands in for a called workflow names the must-finish jobs too", async () => {
-  const named = GOOD.replace("with: { limit-minutes: 15 }", "with: { limit-minutes: 15, must-finish: checks }").replace("failure() || cancelled()", "always()");
-  const { message } = await checkWorkflowTree({ [CI]: named, ".github/workflows/called.yml": CALLED }, noCalls);
-  assert.match(message, /^\[end-run\].*changeset-failed: its must-finish differs/);
+test("write-token: a job with actions: write and a checkout, an install or a run of repository code is refused", async () => {
+  const other = (steps: string, grant = "{ actions: write }") => `on: push\njobs:\n  a:\n    runs-on: x\n    timeout-minutes: 5\n    permissions: ${grant}\n    steps:\n${steps}`;
+  const problems = async (text: string) => (await checkWorkflowTree({ [CI]: text }, noCalls)).problems.map(describeProblem);
+  for (const steps of [
+    "      - uses: actions/checkout@v7\n", "      - uses: ./.github/actions/x\n", "      - run: pnpm install\n", "      - run: npm ci\n", "      - run: npx some-tool\n",
+    "      - run: pip install x\n", "      - run: git clone https://example.test/r\n", "      - run: ./scripts/x.sh\n", "      - run: node scripts/x.ts\n", "      - run: pnpm build\n", "      - run: pnpm --frozen-lockfile install\n", "      - run: make dist\n",
+  ]) {
+    only(await problems(other(steps)), /^\[write-token\].*a: it holds actions: write and has/);
+    assert.deepEqual(await problems(other(steps, "{ actions: read }")), [], steps);
+  }
+  only(await problems(other("      - run: pnpm test\n", "write-all")), /write-token/);
+  assert.deepEqual(await problems(other("      - run: gh workflow run ci.yml\n")), []);
+});
+
+test("write-token: a grant for the whole workflow counts, and so does one handed to a called workflow", async () => {
+  const workflowWide = "on: push\npermissions: { actions: write }\njobs:\n  a:\n    runs-on: x\n    timeout-minutes: 5\n    steps: [{ uses: actions/checkout@v7 }]\n";
+  only((await checkWorkflowTree({ [CI]: workflowWide }, noCalls)).problems.map(describeProblem), /write-token.*a: .*a checkout/);
+  const caller = "on: push\njobs:\n  call:\n    permissions: { actions: write }\n    uses: ./.github/workflows/called.yml\n";
+  const called = CALLED.replace("run: 'true'", "run: 'npm ci'");
+  const tree = { [CI]: caller, ".github/workflows/called.yml": called };
+  only((await checkWorkflowTree(tree, noCalls)).problems.map(describeProblem), /write-token.*call: .*in its job inner/);
+  const narrowed = called.replace("    runs-on", "    permissions: { contents: read }\n    runs-on");
+  assert.deepEqual((await checkWorkflowTree({ ...tree, ".github/workflows/called.yml": narrowed }, noCalls)).problems, []);
 });
 
 test("called-limit: a ./ call inside another repository's workflow is read there, at the same ref, and never from this tree", async () => {
@@ -237,13 +265,15 @@ test("called-limit: a ./ call inside another repository's workflow is read there
   assert.match(message, /changeset: calls o\/r.*: in its job inner: no timeout-minutes/);
 });
 
-test("end-run: a must-finish job has if always(), and every step names the same jobs", async () => {
-  const named = GOOD.replace("with: { limit-minutes: 15 }", "with: { limit-minutes: 15, must-finish: checks }");
+test("end-run: a must-finish job's end job runs when the run is not cancelled, and every end job names the same jobs", async () => {
+  const named = GOOD.replace(WITH, "with: { failed-job: checks, must-finish: checks }").replace("with: { failed-job: changeset }", "with: { failed-job: changeset, must-finish: checks }");
   const tree = { [CI]: named, ".github/workflows/called.yml": CALLED };
-  assert.match((await checkWorkflowTree(tree, noCalls)).message, /checks: its end-run step's if is not exactly `always\(\)`/);
-  const kept = { ...tree, [CI]: named.replace("failure() || cancelled()", "always()").replace("{ failed-job: changeset }", "{ failed-job: changeset, must-finish: checks }") };
+  assert.match((await checkWorkflowTree(tree, noCalls)).message, /end-checks: its if is not exactly `!cancelled\(\)`/);
+  const kept = { ...tree, [CI]: named.replace(enderIf("checks"), "!cancelled()") };
   assert.deepEqual((await checkWorkflowTree(kept, noCalls)).problems, []);
-  const unknown = { ...tree, [CI]: GOOD.replace("with: { limit-minutes: 15 }", "with: { limit-minutes: 15, must-finish: trace }") };
+  const differs = { ...tree, [CI]: kept[CI].replace("failed-job: changeset, must-finish: checks", "failed-job: changeset") };
+  assert.match((await checkWorkflowTree(differs, noCalls)).message, /end-changeset: its must-finish differs/);
+  const unknown = { ...tree, [CI]: GOOD.replace(WITH, "with: { failed-job: checks, must-finish: trace }") };
   assert.match((await checkWorkflowTree(unknown, noCalls)).message, /must-finish names trace, which is no job/);
 });
 
