@@ -29,7 +29,7 @@ Written by `scripts/consumer-inventory.ts`. Do not edit by hand.
 | a11ign/lab | read | 4996bb2 | main | private-package | single | - | cli-helpers, guard-libraries, policy-generation, test-config, verdict | yes: declares the toolchain |
 | a11ign/nvda-speech-stream | read | c7348f1 | main | private-package | single | pnpm-lock.yaml | build-presets, policy-generation, test-config | yes: declares the toolchain |
 | a11ign/screenreader-fleet | read | 63aeb8c | main | publishes-packages | single | pnpm-lock.yaml | build-presets, cli-helpers, guard-libraries, policy-generation, test-config | yes: declares the toolchain |
-| a11ign/screenreader-worker | read | df29ace | main | publishes-packages | single | pnpm-lock.yaml | build-presets, guard-libraries, policy-generation, test-config | yes: declares the toolchain |
+| a11ign/screenreader-worker | read | cdade21 | main | publishes-packages | single | pnpm-lock.yaml | build-presets, guard-libraries, policy-generation, test-config | yes: declares the toolchain |
 | a11ign/zz-throwaway-bots-level-3633 | archived | - | - | - | - | - | - | no: archived, and empty |
 | a11ign/zz-throwaway-bots-team-flag-3633 | archived | - | - | - | - | - | - | no: archived, and empty |
 | a11ign/zz-throwaway-rename-trial | out-of-scope | 505ddb5 | main | - | - | - | - | no: a throwaway repository, by its name |
@@ -218,7 +218,7 @@ Branch protection and trust settings were not read: YAML cannot show them.
 | a11ign/a11ign | packages/guards/src/toolchain-package.test.ts:66 | The root, cli, judge and scorer pin one exact registry version of the toolchain, and the lockfile resolves it without a link. | yes |
 | a11ign/a11ign.github.io | .github/workflows/checks.yml:1 | The workflow in checks.yml is named `ci`: dependabot-auto.yml starts on that name. | yes |
 | a11ign/a11ign.github.io | .github/workflows/dependabot-auto.yml:16 | Dependency automation is triggered by the workflow named `ci`. | yes |
-| a11ign/announcement-emulator | .github/workflows/ci.yml:75 | The Python runtime and agreement suites run in jobs of their own. | NO: the line changed |
+| a11ign/announcement-emulator | .github/workflows/ci.yml:77 | The Python runtime and agreement suites run in jobs of their own. | yes |
 | a11ign/announcement-emulator | middleware/rstest.config.mjs:4 | Foresay's rstest config extends defineToolchainConfig with its own includes. | yes |
 | a11ign/announcement-emulator | middleware/rstest.config.mjs:9 | Each test run gets a private TMPDIR from a globalSetup of its own. | yes |
 | a11ign/control | .github/workflows/ci.yml:121 | Infrastructure is checked with --syntax-check and never operated. | yes |
@@ -240,7 +240,7 @@ Branch protection and trust settings were not read: YAML cannot show them.
 | a11ign/control | commit | 13baa96ff495640d88f10a208dc00d59a0e062b5 | 472de2287e473b369c057052d44982ff5b4130cf | new commits on the default branch since the snapshot |
 | a11ign/nvda-speech-stream | commit | bcdf88382766a3db0b89f6689497d6a524f3942d | c7348f1bd4741fb65ec814d83c55a7da6863f0af | new commits on the default branch since the snapshot |
 | a11ign/screenreader-fleet | commit | a0b8bad495045bf576980483cee7e6a249288941 | 63aeb8cff18e8e62eabc38acd6ca3590d75f9e9e | new commits on the default branch since the snapshot |
-| a11ign/screenreader-worker | commit | 56cb6a83823bd33dea87c9dc6969f1e563aa4aeb | df29ace6d6b4147b518855ff8bc1af5fafc762f4 | new commits on the default branch since the snapshot |
+| a11ign/screenreader-worker | commit | 56cb6a83823bd33dea87c9dc6969f1e563aa4aeb | cdade212e29319496e2be8449a1b6dcac7493da6 | new commits on the default branch since the snapshot |
 | a11ign/zz-throwaway-rename-trial | repository | listed | out-of-scope | a throwaway repository, by its name |
 | hey-proxie/atomaut | repository | not listed | read | the snapshot did not list it |
 
@@ -422,18 +422,18 @@ None.
 
 22 executed, 0 in documents, 12 historical, 0 in test fixtures.
 
-- dist-path layout-check (1): [.github/workflows/ci.yml:59](https://github.com/a11ign/screenreader-worker/blob/df29ace6d6b4147b518855ff8bc1af5fafc762f4/.github/workflows/ci.yml#L59)
-- generated-file (2): [.github/dependabot.yml:1](https://github.com/a11ign/screenreader-worker/blob/df29ace6d6b4147b518855ff8bc1af5fafc762f4/.github/dependabot.yml#L1), [.github/workflows/dependabot-auto.yml:1](https://github.com/a11ign/screenreader-worker/blob/df29ace6d6b4147b518855ff8bc1af5fafc762f4/.github/workflows/dependabot-auto.yml#L1)
-- import dependabot-config (1): [scripts/dependabot-config.test.ts:4](https://github.com/a11ign/screenreader-worker/blob/df29ace6d6b4147b518855ff8bc1af5fafc762f4/scripts/dependabot-config.test.ts#L4)
-- import lib/source-text (8): [src/activation-delta-own-context.test.ts:15](https://github.com/a11ign/screenreader-worker/blob/df29ace6d6b4147b518855ff8bc1af5fafc762f4/src/activation-delta-own-context.test.ts#L15), [src/capture-auth-diag-mark.test.ts:11](https://github.com/a11ign/screenreader-worker/blob/df29ace6d6b4147b518855ff8bc1af5fafc762f4/src/capture-auth-diag-mark.test.ts#L11), [src/capture-faults.test.ts:13](https://github.com/a11ign/screenreader-worker/blob/df29ace6d6b4147b518855ff8bc1af5fafc762f4/src/capture-faults.test.ts#L13) and 5 more
-- import mjs-ratchet (1): [src/mjs-ratchet.test.ts:15](https://github.com/a11ign/screenreader-worker/blob/df29ace6d6b4147b518855ff8bc1af5fafc762f4/src/mjs-ratchet.test.ts#L15)
-- import rslib-presets (1): [rslib.config.ts:3](https://github.com/a11ign/screenreader-worker/blob/df29ace6d6b4147b518855ff8bc1af5fafc762f4/rslib.config.ts#L3)
-- import rstest-config (1): [rstest.config.ts:4](https://github.com/a11ign/screenreader-worker/blob/df29ace6d6b4147b518855ff8bc1af5fafc762f4/rstest.config.ts#L4)
-- reusable-workflow changeset-required (1): [.github/workflows/ci.yml:40](https://github.com/a11ign/screenreader-worker/blob/df29ace6d6b4147b518855ff8bc1af5fafc762f4/.github/workflows/ci.yml#L40)
-- reusable-workflow release-per-merge (1): [.github/workflows/release.yml:44](https://github.com/a11ign/screenreader-worker/blob/df29ace6d6b4147b518855ff8bc1af5fafc762f4/.github/workflows/release.yml#L44)
-- test-asserts-name (2): [scripts/auto-arm-octo-sts.test.ts:305](https://github.com/a11ign/screenreader-worker/blob/df29ace6d6b4147b518855ff8bc1af5fafc762f4/scripts/auto-arm-octo-sts.test.ts#L305), [scripts/built-package.test.ts:61](https://github.com/a11ign/screenreader-worker/blob/df29ace6d6b4147b518855ff8bc1af5fafc762f4/scripts/built-package.test.ts#L61)
-- test-asserts-name release-per-merge (2): [scripts/release-workflow.test.ts:21](https://github.com/a11ign/screenreader-worker/blob/df29ace6d6b4147b518855ff8bc1af5fafc762f4/scripts/release-workflow.test.ts#L21), [scripts/release-workflow.test.ts:101](https://github.com/a11ign/screenreader-worker/blob/df29ace6d6b4147b518855ff8bc1af5fafc762f4/scripts/release-workflow.test.ts#L101)
-- tsconfig-extends tsconfig.base.json (1): [tsconfig.build.json:4](https://github.com/a11ign/screenreader-worker/blob/df29ace6d6b4147b518855ff8bc1af5fafc762f4/tsconfig.build.json#L4)
+- dist-path layout-check (1): [.github/workflows/ci.yml:59](https://github.com/a11ign/screenreader-worker/blob/cdade212e29319496e2be8449a1b6dcac7493da6/.github/workflows/ci.yml#L59)
+- generated-file (2): [.github/dependabot.yml:1](https://github.com/a11ign/screenreader-worker/blob/cdade212e29319496e2be8449a1b6dcac7493da6/.github/dependabot.yml#L1), [.github/workflows/dependabot-auto.yml:1](https://github.com/a11ign/screenreader-worker/blob/cdade212e29319496e2be8449a1b6dcac7493da6/.github/workflows/dependabot-auto.yml#L1)
+- import dependabot-config (1): [scripts/dependabot-config.test.ts:4](https://github.com/a11ign/screenreader-worker/blob/cdade212e29319496e2be8449a1b6dcac7493da6/scripts/dependabot-config.test.ts#L4)
+- import lib/source-text (8): [src/activation-delta-own-context.test.ts:15](https://github.com/a11ign/screenreader-worker/blob/cdade212e29319496e2be8449a1b6dcac7493da6/src/activation-delta-own-context.test.ts#L15), [src/capture-auth-diag-mark.test.ts:11](https://github.com/a11ign/screenreader-worker/blob/cdade212e29319496e2be8449a1b6dcac7493da6/src/capture-auth-diag-mark.test.ts#L11), [src/capture-faults.test.ts:13](https://github.com/a11ign/screenreader-worker/blob/cdade212e29319496e2be8449a1b6dcac7493da6/src/capture-faults.test.ts#L13) and 5 more
+- import mjs-ratchet (1): [src/mjs-ratchet.test.ts:15](https://github.com/a11ign/screenreader-worker/blob/cdade212e29319496e2be8449a1b6dcac7493da6/src/mjs-ratchet.test.ts#L15)
+- import rslib-presets (1): [rslib.config.ts:3](https://github.com/a11ign/screenreader-worker/blob/cdade212e29319496e2be8449a1b6dcac7493da6/rslib.config.ts#L3)
+- import rstest-config (1): [rstest.config.ts:4](https://github.com/a11ign/screenreader-worker/blob/cdade212e29319496e2be8449a1b6dcac7493da6/rstest.config.ts#L4)
+- reusable-workflow changeset-required (1): [.github/workflows/ci.yml:40](https://github.com/a11ign/screenreader-worker/blob/cdade212e29319496e2be8449a1b6dcac7493da6/.github/workflows/ci.yml#L40)
+- reusable-workflow release-per-merge (1): [.github/workflows/release.yml:44](https://github.com/a11ign/screenreader-worker/blob/cdade212e29319496e2be8449a1b6dcac7493da6/.github/workflows/release.yml#L44)
+- test-asserts-name (2): [scripts/auto-arm-octo-sts.test.ts:305](https://github.com/a11ign/screenreader-worker/blob/cdade212e29319496e2be8449a1b6dcac7493da6/scripts/auto-arm-octo-sts.test.ts#L305), [scripts/built-package.test.ts:61](https://github.com/a11ign/screenreader-worker/blob/cdade212e29319496e2be8449a1b6dcac7493da6/scripts/built-package.test.ts#L61)
+- test-asserts-name release-per-merge (2): [scripts/release-workflow.test.ts:21](https://github.com/a11ign/screenreader-worker/blob/cdade212e29319496e2be8449a1b6dcac7493da6/scripts/release-workflow.test.ts#L21), [scripts/release-workflow.test.ts:101](https://github.com/a11ign/screenreader-worker/blob/cdade212e29319496e2be8449a1b6dcac7493da6/scripts/release-workflow.test.ts#L101)
+- tsconfig-extends tsconfig.base.json (1): [tsconfig.build.json:4](https://github.com/a11ign/screenreader-worker/blob/cdade212e29319496e2be8449a1b6dcac7493da6/tsconfig.build.json#L4)
 
 ### hey-proxie/atomaut
 

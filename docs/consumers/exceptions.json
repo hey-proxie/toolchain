@@ -64,7 +64,7 @@
     {
       "repository": "a11ign/announcement-emulator",
       "file": ".github/workflows/ci.yml",
-      "line": 75,
+      "line": 77,
       "contains": "runtime-nvda:",
       "constraint": "The Python runtime and agreement suites run in jobs of their own."
     },

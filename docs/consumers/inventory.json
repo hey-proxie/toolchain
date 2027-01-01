@@ -9328,7 +9328,7 @@
       "state": "read",
       "reason": null,
       "defaultBranch": "main",
-      "commit": "df29ace6d6b4147b518855ff8bc1af5fafc762f4",
+      "commit": "cdade212e29319496e2be8449a1b6dcac7493da6",
       "roles": [
         "publishes-packages"
       ],
@@ -9373,7 +9373,7 @@
           "status": "historical",
           "file": ".acceptance/admin~a11-253-one-standard-dependabotyml-for-every-repository-weekly.md",
           "line": 3,
-          "commit": "df29ace6d6b4147b518855ff8bc1af5fafc762f4",
+          "commit": "cdade212e29319496e2be8449a1b6dcac7493da6",
           "subpath": null,
           "via": null
         },
@@ -9382,7 +9382,7 @@
           "status": "historical",
           "file": ".acceptance/admin~a11-254-dependabot-patch-minor-and-actions-updates-are-approved-and.md",
           "line": 3,
-          "commit": "df29ace6d6b4147b518855ff8bc1af5fafc762f4",
+          "commit": "cdade212e29319496e2be8449a1b6dcac7493da6",
           "subpath": null,
           "via": null
         },
@@ -9391,7 +9391,7 @@
           "status": "historical",
           "file": ".acceptance/admin~a11-422-fix-the-red-npm-minor-and-patch-dependency.md",
           "line": 4,
-          "commit": "df29ace6d6b4147b518855ff8bc1af5fafc762f4",
+          "commit": "cdade212e29319496e2be8449a1b6dcac7493da6",
           "subpath": "lib/source-text",
           "via": null
         },
@@ -9400,7 +9400,7 @@
           "status": "historical",
           "file": ".acceptance/admin~a11-422-fix-the-red-npm-minor-and-patch-dependency.md",
           "line": 5,
-          "commit": "df29ace6d6b4147b518855ff8bc1af5fafc762f4",
+          "commit": "cdade212e29319496e2be8449a1b6dcac7493da6",
           "subpath": null,
           "via": null
         },
@@ -9409,7 +9409,7 @@
           "status": "historical",
           "file": ".acceptance/admin~a11-422-fix-the-red-npm-minor-and-patch-dependency.md",
           "line": 15,
-          "commit": "df29ace6d6b4147b518855ff8bc1af5fafc762f4",
+          "commit": "cdade212e29319496e2be8449a1b6dcac7493da6",
           "subpath": "lib/source-text",
           "via": null
         },
@@ -9418,7 +9418,7 @@
           "status": "historical",
           "file": ".acceptance/admin~a11-575-fix-the-red-npm-minor-and-patch-dependency.md",
           "line": 1,
-          "commit": "df29ace6d6b4147b518855ff8bc1af5fafc762f4",
+          "commit": "cdade212e29319496e2be8449a1b6dcac7493da6",
           "subpath": null,
           "via": null
         },
@@ -9427,7 +9427,7 @@
           "status": "historical",
           "file": ".changeset/screenreader-worker-counts-js-with-the-shared-ratchet.md",
           "line": 5,
-          "commit": "df29ace6d6b4147b518855ff8bc1af5fafc762f4",
+          "commit": "cdade212e29319496e2be8449a1b6dcac7493da6",
           "subpath": "mjs-ratchet",
           "via": null
         },
@@ -9436,7 +9436,7 @@
           "status": "historical",
           "file": ".changeset/the-worker-is-typescript.md",
           "line": 5,
-          "commit": "df29ace6d6b4147b518855ff8bc1af5fafc762f4",
+          "commit": "cdade212e29319496e2be8449a1b6dcac7493da6",
           "subpath": null,
           "via": null
         },
@@ -9445,7 +9445,7 @@
           "status": "executed",
           "file": ".github/dependabot.yml",
           "line": 1,
-          "commit": "df29ace6d6b4147b518855ff8bc1af5fafc762f4",
+          "commit": "cdade212e29319496e2be8449a1b6dcac7493da6",
           "subpath": null,
           "via": null
         },
@@ -9454,7 +9454,7 @@
           "status": "executed",
           "file": ".github/workflows/ci.yml",
           "line": 40,
-          "commit": "df29ace6d6b4147b518855ff8bc1af5fafc762f4",
+          "commit": "cdade212e29319496e2be8449a1b6dcac7493da6",
           "subpath": "changeset-required",
           "via": null
         },
@@ -9463,7 +9463,7 @@
           "status": "executed",
           "file": ".github/workflows/ci.yml",
           "line": 59,
-          "commit": "df29ace6d6b4147b518855ff8bc1af5fafc762f4",
+          "commit": "cdade212e29319496e2be8449a1b6dcac7493da6",
           "subpath": "layout-check",
           "via": null
         },
@@ -9472,7 +9472,7 @@
           "status": "executed",
           "file": ".github/workflows/dependabot-auto.yml",
           "line": 1,
-          "commit": "df29ace6d6b4147b518855ff8bc1af5fafc762f4",
+          "commit": "cdade212e29319496e2be8449a1b6dcac7493da6",
           "subpath": null,
           "via": null
         },
@@ -9481,7 +9481,7 @@
           "status": "executed",
           "file": ".github/workflows/release.yml",
           "line": 44,
-          "commit": "df29ace6d6b4147b518855ff8bc1af5fafc762f4",
+          "commit": "cdade212e29319496e2be8449a1b6dcac7493da6",
           "subpath": "release-per-merge",
           "via": null
         },
@@ -9490,7 +9490,7 @@
           "status": "executed",
           "file": "rslib.config.ts",
           "line": 3,
-          "commit": "df29ace6d6b4147b518855ff8bc1af5fafc762f4",
+          "commit": "cdade212e29319496e2be8449a1b6dcac7493da6",
           "subpath": "rslib-presets",
           "via": null
         },
@@ -9499,7 +9499,7 @@
           "status": "historical",
           "file": "rslib.config.ts",
           "line": 13,
-          "commit": "df29ace6d6b4147b518855ff8bc1af5fafc762f4",
+          "commit": "cdade212e29319496e2be8449a1b6dcac7493da6",
           "subpath": null,
           "via": null
         },
@@ -9508,7 +9508,7 @@
           "status": "executed",
           "file": "rstest.config.ts",
           "line": 4,
-          "commit": "df29ace6d6b4147b518855ff8bc1af5fafc762f4",
+          "commit": "cdade212e29319496e2be8449a1b6dcac7493da6",
           "subpath": "rstest-config",
           "via": null
         },
@@ -9517,7 +9517,7 @@
           "status": "executed",
           "file": "scripts/auto-arm-octo-sts.test.ts",
           "line": 305,
-          "commit": "df29ace6d6b4147b518855ff8bc1af5fafc762f4",
+          "commit": "cdade212e29319496e2be8449a1b6dcac7493da6",
           "subpath": null,
           "via": null
         },
@@ -9526,7 +9526,7 @@
           "status": "executed",
           "file": "scripts/built-package.test.ts",
           "line": 61,
-          "commit": "df29ace6d6b4147b518855ff8bc1af5fafc762f4",
+          "commit": "cdade212e29319496e2be8449a1b6dcac7493da6",
           "subpath": null,
           "via": null
         },
@@ -9535,7 +9535,7 @@
           "status": "executed",
           "file": "scripts/dependabot-config.test.ts",
           "line": 4,
-          "commit": "df29ace6d6b4147b518855ff8bc1af5fafc762f4",
+          "commit": "cdade212e29319496e2be8449a1b6dcac7493da6",
           "subpath": "dependabot-config",
           "via": null
         },
@@ -9544,7 +9544,7 @@
           "status": "executed",
           "file": "scripts/release-workflow.test.ts",
           "line": 21,
-          "commit": "df29ace6d6b4147b518855ff8bc1af5fafc762f4",
+          "commit": "cdade212e29319496e2be8449a1b6dcac7493da6",
           "subpath": "release-per-merge",
           "via": null
         },
@@ -9553,7 +9553,7 @@
           "status": "executed",
           "file": "scripts/release-workflow.test.ts",
           "line": 101,
-          "commit": "df29ace6d6b4147b518855ff8bc1af5fafc762f4",
+          "commit": "cdade212e29319496e2be8449a1b6dcac7493da6",
           "subpath": "release-per-merge",
           "via": null
         },
@@ -9562,7 +9562,7 @@
           "status": "executed",
           "file": "src/activation-delta-own-context.test.ts",
           "line": 15,
-          "commit": "df29ace6d6b4147b518855ff8bc1af5fafc762f4",
+          "commit": "cdade212e29319496e2be8449a1b6dcac7493da6",
           "subpath": "lib/source-text",
           "via": null
         },
@@ -9571,7 +9571,7 @@
           "status": "executed",
           "file": "src/capture-auth-diag-mark.test.ts",
           "line": 11,
-          "commit": "df29ace6d6b4147b518855ff8bc1af5fafc762f4",
+          "commit": "cdade212e29319496e2be8449a1b6dcac7493da6",
           "subpath": "lib/source-text",
           "via": null
         },
@@ -9580,7 +9580,7 @@
           "status": "executed",
           "file": "src/capture-faults.test.ts",
           "line": 13,
-          "commit": "df29ace6d6b4147b518855ff8bc1af5fafc762f4",
+          "commit": "cdade212e29319496e2be8449a1b6dcac7493da6",
           "subpath": "lib/source-text",
           "via": null
         },
@@ -9589,7 +9589,7 @@
           "status": "historical",
           "file": "src/capture-faults.test.ts",
           "line": 74,
-          "commit": "df29ace6d6b4147b518855ff8bc1af5fafc762f4",
+          "commit": "cdade212e29319496e2be8449a1b6dcac7493da6",
           "subpath": "lib/source-text",
           "via": null
         },
@@ -9598,7 +9598,7 @@
           "status": "executed",
           "file": "src/capture-url-lifetime.test.ts",
           "line": 30,
-          "commit": "df29ace6d6b4147b518855ff8bc1af5fafc762f4",
+          "commit": "cdade212e29319496e2be8449a1b6dcac7493da6",
           "subpath": "lib/source-text",
           "via": null
         },
@@ -9607,7 +9607,7 @@
           "status": "executed",
           "file": "src/capture-viewport.test.ts",
           "line": 20,
-          "commit": "df29ace6d6b4147b518855ff8bc1af5fafc762f4",
+          "commit": "cdade212e29319496e2be8449a1b6dcac7493da6",
           "subpath": "lib/source-text",
           "via": null
         },
@@ -9616,7 +9616,7 @@
           "status": "historical",
           "file": "src/capture-viewport.test.ts",
           "line": 101,
-          "commit": "df29ace6d6b4147b518855ff8bc1af5fafc762f4",
+          "commit": "cdade212e29319496e2be8449a1b6dcac7493da6",
           "subpath": "lib/source-text",
           "via": null
         },
@@ -9625,7 +9625,7 @@
           "status": "historical",
           "file": "src/mjs-ratchet.test.ts",
           "line": 2,
-          "commit": "df29ace6d6b4147b518855ff8bc1af5fafc762f4",
+          "commit": "cdade212e29319496e2be8449a1b6dcac7493da6",
           "subpath": "mjs-ratchet",
           "via": null
         },
@@ -9634,7 +9634,7 @@
           "status": "executed",
           "file": "src/mjs-ratchet.test.ts",
           "line": 15,
-          "commit": "df29ace6d6b4147b518855ff8bc1af5fafc762f4",
+          "commit": "cdade212e29319496e2be8449a1b6dcac7493da6",
           "subpath": "mjs-ratchet",
           "via": null
         },
@@ -9643,7 +9643,7 @@
           "status": "executed",
           "file": "src/off-origin-activation.test.ts",
           "line": 14,
-          "commit": "df29ace6d6b4147b518855ff8bc1af5fafc762f4",
+          "commit": "cdade212e29319496e2be8449a1b6dcac7493da6",
           "subpath": "lib/source-text",
           "via": null
         },
@@ -9652,7 +9652,7 @@
           "status": "executed",
           "file": "src/probe-results-reach-the-channel.test.ts",
           "line": 26,
-          "commit": "df29ace6d6b4147b518855ff8bc1af5fafc762f4",
+          "commit": "cdade212e29319496e2be8449a1b6dcac7493da6",
           "subpath": "lib/source-text",
           "via": null
         },
@@ -9661,7 +9661,7 @@
           "status": "executed",
           "file": "src/unresolved-document-title.test.ts",
           "line": 13,
-          "commit": "df29ace6d6b4147b518855ff8bc1af5fafc762f4",
+          "commit": "cdade212e29319496e2be8449a1b6dcac7493da6",
           "subpath": "lib/source-text",
           "via": null
         },
@@ -9670,7 +9670,7 @@
           "status": "executed",
           "file": "tsconfig.build.json",
           "line": 4,
-          "commit": "df29ace6d6b4147b518855ff8bc1af5fafc762f4",
+          "commit": "cdade212e29319496e2be8449a1b6dcac7493da6",
           "subpath": "tsconfig.base.json",
           "via": null
         }
@@ -13630,10 +13630,10 @@
     {
       "repository": "a11ign/announcement-emulator",
       "file": ".github/workflows/ci.yml",
-      "line": 75,
+      "line": 77,
       "contains": "runtime-nvda:",
       "constraint": "The Python runtime and agreement suites run in jobs of their own.",
-      "holds": false
+      "holds": true
     },
     {
       "repository": "a11ign/announcement-emulator",
@@ -13764,7 +13764,7 @@
       "repository": "a11ign/screenreader-worker",
       "subject": "commit",
       "reference": "56cb6a83823bd33dea87c9dc6969f1e563aa4aeb",
-      "found": "df29ace6d6b4147b518855ff8bc1af5fafc762f4",
+      "found": "cdade212e29319496e2be8449a1b6dcac7493da6",
       "cause": "new commits on the default branch since the snapshot"
     },
     {
