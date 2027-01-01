@@ -27,6 +27,10 @@ const api: Api = (path) => {
 test("only a run with the mark counts: each cancelled job's usual time less the time it ran, and in full when it never started", () => {
   const rows = rowsOf(api, "o/r");
   assert.deepEqual(rows, [{ url: "https://example.test/1", created: at(1), minutes: 15 + 7 }]);
+  const cut: Api = (path) => (path.endsWith("runs/1/jobs?per_page=100")
+    ? { jobs: [{ ...job(101, "checks", "cancelled", 2), steps: [{ name: "Run o/r/actions/end-run@abc", conclusion: "cancelled" }] }] }
+    : api(path));
+  assert.deepEqual(rowsOf(cut, "o/r").map(({ url }) => url), ["https://example.test/1"], "an end-run step the cancel cut still carries the mark");
   assert.match(report(rows), /22\.0 min[^]*first 1 ended runs: 22\.0 minutes saved\nall 1 ended runs: 22\.0 minutes saved$/);
 });
 

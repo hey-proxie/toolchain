@@ -19,6 +19,7 @@ import {
 } from "../shared/run-api.ts";
 
 const LOG_LINES = 150;
+const SAID = "##[error]ENDED EARLY: ";
 const FORCE_CANCEL_WAIT_MS = 60_000;
 
 /** A job the run was ended for, and not one the cancel stopped or one that is allowed to fail. */
@@ -38,9 +39,30 @@ const ownFailedStep = (job: Job): string | undefined => failedSteps(job).find((s
 function headline(job: Job, said: string | undefined): string {
   const step = ownFailedStep(job);
   const at = step === undefined ? "" : ` at step \`${step}\``;
-  if (said !== undefined) return / at step | hit its limit /.test(said) ? said : `${said}, failed${at}`;
+  if (said !== undefined) return step === undefined || / at step | hit its limit /.test(said) ? said : `${said}, failed${at}`;
   const how = step === undefined ? "was cut before a step failed, as at its time limit" : `failed${at}`;
   return `job \`${job.name}\` ${how} (${job.html_url})`;
+}
+
+/** What `end-run` wrote in a job's log as the reason it ended the run. */
+const saidIn = (lines: string[]): string | undefined => lines.filter((line) => line.includes(SAID)).at(-1)?.split(SAID)[1];
+
+/**
+ * The cancel can reach the runner before the end-run step's own exit does, and GitHub then records that step as `cancelled`: such a job is the
+ * cause when its log holds what `end-run` said.
+ */
+async function wasInterrupted(env: Env, deps: Deps, job: Job): Promise<boolean> {
+  if (!(job.steps ?? []).some((step) => isEndRunStep(step) && step.conclusion === "cancelled")) return false;
+  try {
+    return saidIn(await logOf(env, deps, job)) !== undefined;
+  } catch {
+    return false; // The job stays among the cancelled ones, and those never pass.
+  }
+}
+
+async function causesAmong(env: Env, deps: Deps, jobs: Job[]): Promise<Job[]> {
+  const found = await Promise.all(jobs.map(async (job) => isCause(job) || wasInterrupted(env, deps, job)));
+  return jobs.filter((_job, at) => found[at]);
 }
 
 async function report(env: Env, deps: Deps, job: Job): Promise<void> {
@@ -50,8 +72,7 @@ async function report(env: Env, deps: Deps, job: Job): Promise<void> {
   } catch (cause) {
     lines = [`(its log could not be read: ${messageOf(cause)}; see ${job.html_url})`];
   }
-  const said = lines.filter((line) => line.includes("##[error]ENDED EARLY: ")).at(-1)?.split("##[error]ENDED EARLY: ")[1];
-  deps.log(`::error title=The job that failed::${escapeData(headline(job, said))}`);
+  deps.log(`::error title=The job that failed::${escapeData(headline(job, saidIn(lines)))}`);
   // A log holds whatever the pull request's code printed: none of it may be read as a workflow command.
   const token = randomUUID();
   deps.log(`::group::The last ${LOG_LINES} lines of ${job.name.replaceAll("\n", " ")}`);
@@ -82,7 +103,7 @@ async function cancelThisRun(env: Env, deps: Deps): Promise<void> {
 
 async function verdict(env: Env, deps: Deps): Promise<number> {
   const jobs = (await readJobs(env, deps)).jobs.filter((job) => !(job.status === "in_progress" && job.runner_name === env.RUNNER_NAME));
-  const causes = jobs.filter(isCause);
+  const causes = await causesAmong(env, deps, jobs);
   if (causes.length > 0) {
     for (const job of causes) await report(env, deps, job);
     return 1;
