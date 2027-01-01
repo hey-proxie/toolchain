@@ -1,0 +1,52 @@
+{
+  "about": "TypeScript beside Python: the toolchain reads the TypeScript and JavaScript and leaves the Python files alone.",
+  "manifests": [
+    "."
+  ],
+  "files": {
+    "package.json": "{\n  \"name\": \"mixed\",\n  \"private\": true,\n  \"type\": \"module\",\n  \"devDependencies\": {\n    \"@hey-proxie/toolchain\": \"0.21.1\",\n    \"@rstest/core\": \"*\",\n    \"typescript\": \"*\",\n    \"@types/node\": \"*\"\n  }\n}\n",
+    "tsconfig.json": "{\n  \"compilerOptions\": {\n    \"module\": \"NodeNext\",\n    \"strict\": true,\n    \"noEmit\": true\n  },\n  \"include\": [\n    \"src\"\n  ]\n}\n",
+    "src/double.js": "export const double = (value) => value * 2;\n",
+    "tool/double.py": "def double(value):\n    return value * 2\n",
+    "tool/test_double.py": "import unittest\n",
+    "rstest.config.mjs": "import { defineToolchainConfig } from \"@hey-proxie/toolchain/rstest-config\";\nexport default defineToolchainConfig({ root: import.meta.dirname, include: [\"*.test.mjs\"] });\n",
+    "one.test.mjs": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\ntest(\"the TypeScript side\", () => { assert.equal(1, 1); });\n"
+  },
+  "steps": [
+    {
+      "run": [
+        "js-to-ts",
+        "--dry-run"
+      ],
+      "says": "would rename src/double\\.js"
+    },
+    {
+      "run": [
+        "layout-check"
+      ],
+      "says": "layout-check: ok"
+    },
+    {
+      "run": [
+        "boundary-check"
+      ],
+      "says": ""
+    },
+    {
+      "run": [
+        "rstest",
+        "run"
+      ],
+      "env": {
+        "AI_AGENT": "clean-consumer",
+        "A11Y_RSTEST_RECORD_DIR": "records"
+      },
+      "says": "^VERDICT pass: 1 test in 1 file"
+    }
+  ],
+  "unchanged": [
+    "tool/double.py",
+    "tool/test_double.py",
+    "src/double.js"
+  ]
+}

@@ -3,8 +3,9 @@
  * it must print. The fixtures are text here, so this repository's own typecheck, lint and ratchet do not read them as its sources.
  */
 import assert from "node:assert/strict";
-import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { appendFileSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { writeFiles } from "./files.ts";
 import type { Sandbox } from "./sandbox.ts";
 
 export type Step = { args: string[]; status: number; says: RegExp; before?: (root: string) => void };
@@ -102,16 +103,9 @@ export function binCases({ expectedDependabot }: { expectedDependabot: string })
   ];
 }
 
-function writeFixture(root: string, files: Record<string, string>): void {
-  for (const [path, text] of Object.entries(files)) {
-    mkdirSync(dirname(join(root, path)), { recursive: true });
-    writeFileSync(join(root, path), text);
-  }
-}
-
 function runCase(sandbox: Sandbox, consumer: string, { bin, fixture, files, steps }: BinCase): void {
   const root = sandbox.dir(`bin-${bin}-${fixture}`);
-  writeFixture(root, files);
+  writeFiles(root, files);
   for (const { args, status, says, before } of steps) {
     before?.(root);
     const ran = sandbox.attempt(join(consumer, "node_modules/.bin", bin), args, { cwd: root });

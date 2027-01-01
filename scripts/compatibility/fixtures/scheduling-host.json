@@ -1,0 +1,22 @@
+{
+  "about": "A scheduler that starts a run as a child process with its own worker count, and reads the VERDICT line and the run record.",
+  "manifests": [
+    "."
+  ],
+  "files": {
+    "package.json": "{\n  \"name\": \"host\",\n  \"private\": true,\n  \"type\": \"module\",\n  \"devDependencies\": {\n    \"@hey-proxie/toolchain\": \"0.21.1\",\n    \"@rstest/core\": \"*\"\n  }\n}\n",
+    "rstest.config.mjs": "import { defineToolchainConfig } from \"@hey-proxie/toolchain/rstest-config\";\nconst shared = defineToolchainConfig({ root: import.meta.dirname, include: [\"*.test.mjs\"] });\nexport default { ...shared, pool: { ...shared.pool, maxWorkers: Number(process.env.HOST_WORKERS) } };\n",
+    "a.test.mjs": "import { appendFileSync } from \"node:fs\";\nimport { test } from \"node:test\";\ntest(\"a\", async () => {\n  appendFileSync(\"spans.log\", \"start\\n\");\n  await new Promise((done) => setTimeout(done, 300));\n  appendFileSync(\"spans.log\", \"end\\n\");\n});\n",
+    "b.test.mjs": "import { appendFileSync } from \"node:fs\";\nimport { test } from \"node:test\";\ntest(\"b\", async () => {\n  appendFileSync(\"spans.log\", \"start\\n\");\n  await new Promise((done) => setTimeout(done, 300));\n  appendFileSync(\"spans.log\", \"end\\n\");\n});\n",
+    "host.mjs": "import { spawnSync } from \"node:child_process\";\nimport { readFileSync, readdirSync } from \"node:fs\";\nimport { join } from \"node:path\";\n\nconst env = { ...process.env, AI_AGENT: \"host\", A11Y_RSTEST_RECORD_DIR: \"records\", HOST_WORKERS: \"1\" };\nconst ran = spawnSync(\"node_modules/.bin/rstest\", [\"run\"], { env, encoding: \"utf8\" });\nconst verdict = (ran.stdout + ran.stderr).split(\"\\n\").filter((line) => line.startsWith(\"VERDICT\")).at(-1);\nlet running = 0;\nlet most = 0;\nfor (const line of readFileSync(\"spans.log\", \"utf8\").split(\"\\n\").filter(Boolean)) most = Math.max(most, (running += line === \"start\" ? 1 : -1));\nconst [record] = readdirSync(\"records\");\nconst { status, summary } = JSON.parse(readFileSync(join(\"records\", record), \"utf8\"));\nconsole.log(verdict);\nconsole.log(`host: exit ${ran.status}, at most ${most} file at once, record ${status}, ${summary.passedTests} of ${summary.tests} tests passed`);\n"
+  },
+  "steps": [
+    {
+      "run": [
+        "node",
+        "host.mjs"
+      ],
+      "says": "^VERDICT pass: 2 tests in 2 files[\\s\\S]*^host: exit 0, at most 1 file at once, record pass, 2 of 2 tests passed"
+    }
+  ]
+}

@@ -1,0 +1,50 @@
+{
+  "about": "A published library: the build preset makes an entry for each export, and its tests run.",
+  "manifests": [
+    "."
+  ],
+  "files": {
+    "package.json": "{\n  \"name\": \"@example-org/sums\",\n  \"version\": \"1.0.0\",\n  \"private\": true,\n  \"type\": \"module\",\n  \"exports\": {\n    \"./sum\": {\n      \"types\": \"./dist/sum.d.ts\",\n      \"default\": \"./dist/sum.mjs\"\n    },\n    \"./twice\": {\n      \"types\": \"./dist/twice.d.ts\",\n      \"default\": \"./dist/twice.mjs\"\n    }\n  },\n  \"devDependencies\": {\n    \"@hey-proxie/toolchain\": \"0.21.1\",\n    \"@rslib/core\": \"*\",\n    \"@rstest/core\": \"*\",\n    \"typescript\": \"*\",\n    \"@types/node\": \"*\"\n  }\n}\n",
+    "tsconfig.json": "{\n  \"extends\": \"@hey-proxie/toolchain/tsconfig.base.json\",\n  \"compilerOptions\": {\n    \"noEmit\": true\n  },\n  \"include\": [\n    \"src/**/*.ts\",\n    \"rslib.config.ts\"\n  ]\n}\n",
+    "tsconfig.build.json": "{\n  \"extends\": \"./tsconfig.json\",\n  \"compilerOptions\": {\n    \"noEmit\": false,\n    \"rootDir\": \"src\",\n    \"outDir\": \"dist\",\n    \"declaration\": true,\n    \"emitDeclarationOnly\": true\n  },\n  \"include\": [\n    \"src/**/*.ts\"\n  ]\n}\n",
+    "rslib.config.ts": "import { defineConfig } from \"@rslib/core\";\nimport { libraryPreset } from \"@hey-proxie/toolchain/rslib-presets\";\nimport manifest from \"./package.json\" with { type: \"json\" };\n\nexport default defineConfig({ ...libraryPreset(manifest, { dir: import.meta.dirname }), source: { tsconfigPath: \"./tsconfig.build.json\" } });\n",
+    "src/sum.ts": "export const sum = (a: number, b: number): number => a + b;\n",
+    "src/twice.ts": "export const twice = (a: number): number => a * 2;\n",
+    "rstest.config.mjs": "import { defineToolchainConfig } from \"@hey-proxie/toolchain/rstest-config\";\nexport default defineToolchainConfig({ root: import.meta.dirname, include: [\"*.test.mjs\"] });\n",
+    "built.test.mjs": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { sum } from \"@example-org/sums/sum\";\nimport { twice } from \"@example-org/sums/twice\";\ntest(\"the built exports are what a consumer imports\", () => { assert.equal(twice(sum(1, 2)), 6); });\n"
+  },
+  "steps": [
+    {
+      "run": [
+        "rslib",
+        "build"
+      ],
+      "says": "ready"
+    },
+    {
+      "run": [
+        "tsc",
+        "-p",
+        "tsconfig.json"
+      ],
+      "says": ""
+    },
+    {
+      "run": [
+        "rstest",
+        "run"
+      ],
+      "env": {
+        "AI_AGENT": "clean-consumer",
+        "A11Y_RSTEST_RECORD_DIR": "records"
+      },
+      "says": "^VERDICT pass: 1 test in 1 file"
+    }
+  ],
+  "present": [
+    "dist/sum.mjs",
+    "dist/sum.d.ts",
+    "dist/twice.mjs",
+    "dist/twice.d.ts"
+  ]
+}

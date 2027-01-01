@@ -1,0 +1,41 @@
+{
+  "about": "Several packages on one exact toolchain version, and one on another, which the consumer inventory reports.",
+  "manifests": [
+    ".",
+    "packages/one",
+    "packages/two",
+    "packages/behind"
+  ],
+  "files": {
+    "package.json": "{\n  \"name\": \"workspace\",\n  \"private\": true,\n  \"type\": \"module\",\n  \"workspaces\": [\n    \"packages/*\"\n  ],\n  \"devDependencies\": {\n    \"@hey-proxie/toolchain\": \"0.21.1\",\n    \"@rstest/core\": \"*\"\n  }\n}\n",
+    "packages/one/package.json": "{\n  \"name\": \"@example-org/one\",\n  \"version\": \"1.0.0\",\n  \"private\": true,\n  \"type\": \"module\",\n  \"devDependencies\": {\n    \"@hey-proxie/toolchain\": \"0.21.1\"\n  }\n}\n",
+    "packages/one/src/one.test.mjs": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\ntest(\"one\", () => { assert.equal(1, 1); });\n",
+    "packages/two/package.json": "{\n  \"name\": \"@example-org/two\",\n  \"version\": \"1.0.0\",\n  \"private\": true,\n  \"type\": \"module\",\n  \"devDependencies\": {\n    \"@hey-proxie/toolchain\": \"0.21.1\"\n  }\n}\n",
+    "packages/two/src/two.test.mjs": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\ntest(\"two\", () => { assert.equal(1, 1); });\n",
+    "packages/behind/package.json": "{\n  \"name\": \"@example-org/behind\",\n  \"version\": \"1.0.0\",\n  \"private\": true,\n  \"type\": \"module\",\n  \"devDependencies\": {\n    \"@hey-proxie/toolchain\": \"0.18.0\"\n  }\n}\n",
+    "packages/behind/src/behind.test.mjs": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\ntest(\"behind\", () => { assert.equal(1, 1); });\n",
+    "rstest.config.mjs": "import { defineToolchainConfig } from \"@hey-proxie/toolchain/rstest-config\";\nexport default defineToolchainConfig({ root: import.meta.dirname, include: [\"packages/*/src/**/*.test.mjs\"] });\n"
+  },
+  "versionDrift": [
+    "packages/behind/package.json: @hey-proxie/toolchain@0.18.0"
+  ],
+  "steps": [
+    {
+      "run": [
+        "rstest",
+        "run"
+      ],
+      "env": {
+        "AI_AGENT": "clean-consumer",
+        "A11Y_RSTEST_RECORD_DIR": "records"
+      },
+      "says": "^VERDICT pass: 3 tests in 3 files"
+    },
+    {
+      "run": [
+        "layout-check"
+      ],
+      "says": "layout-check: ok"
+    }
+  ]
+}

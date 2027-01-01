@@ -1,0 +1,28 @@
+{
+  "about": "The package is under middleware/, with its own includes and a private TMPDIR made by its own globalSetup.",
+  "manifests": [
+    "middleware"
+  ],
+  "files": {
+    "middleware/package.json": "{\n  \"name\": \"@example-org/middleware\",\n  \"private\": true,\n  \"type\": \"module\",\n  \"devDependencies\": {\n    \"@hey-proxie/toolchain\": \"0.21.1\",\n    \"@rstest/core\": \"*\"\n  }\n}\n",
+    "middleware/rstest.config.mjs": "import { defineToolchainConfig } from \"@hey-proxie/toolchain/rstest-config\";\n\nexport default {\n  ...defineToolchainConfig({ root: import.meta.dirname, include: [\"src/**/*.test.mjs\", \"agreement/**/*.test.mjs\"] }),\n  globalSetup: [\"./test-setup/private-tmp.mjs\"],\n};\n",
+    "middleware/test-setup/private-tmp.mjs": "import { mkdtempSync, rmSync } from \"node:fs\";\nimport { tmpdir } from \"node:os\";\nimport { join } from \"node:path\";\n\nexport default function privateTmp() {\n  const made = mkdtempSync(join(tmpdir(), \"private-\"));\n  process.env.TMPDIR = made;\n  return () => rmSync(made, { recursive: true, force: true });\n}\n",
+    "middleware/src/tmp.test.mjs": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { tmpdir } from \"node:os\";\nimport { basename } from \"node:path\";\ntest(\"the run has a private TMPDIR\", () => { assert.match(basename(tmpdir()), /^private-/); });\n",
+    "middleware/agreement/agreement.test.mjs": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\ntest(\"a second include\", () => { assert.equal(1, 1); });\n",
+    "middleware/other/left-out.test.mjs": "throw new Error(\"outside the includes\");\n"
+  },
+  "steps": [
+    {
+      "run": [
+        "rstest",
+        "run"
+      ],
+      "cwd": "middleware",
+      "env": {
+        "AI_AGENT": "clean-consumer",
+        "A11Y_RSTEST_RECORD_DIR": "records"
+      },
+      "says": "^VERDICT pass: 2 tests in 2 files"
+    }
+  ]
+}
