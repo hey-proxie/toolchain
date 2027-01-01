@@ -6,17 +6,17 @@ import type { Repository } from "./document.ts";
 
 const QUIET = ["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "--no-optional-locks"];
 
-function git(root: string, args: string[]): string | null {
+export function gitOutput(root: string, args: string[]): string | null {
   try {
-    return execFileSync("git", [...QUIET, ...args], { cwd: root, env: sandboxGitEnv(), encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+    return execFileSync("git", [...QUIET, ...args], { cwd: root, env: sandboxGitEnv(), encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 1 << 28 }).trim();
   } catch {
     return null;
   }
 }
 
 export function repositoryOf(root: string, name: string | undefined): Repository {
-  const status = git(root, ["status", "--porcelain"]);
-  return { name: name ?? basename(root), commit: git(root, ["rev-parse", "HEAD"]), dirty: status === null ? null : status !== "" };
+  const status = gitOutput(root, ["status", "--porcelain"]);
+  return { name: name ?? basename(root), commit: gitOutput(root, ["rev-parse", "HEAD"]), dirty: status === null ? null : status !== "" };
 }
 
-export const hasRevision = (root: string, ref: string): boolean => git(root, ["rev-parse", "--verify", "--quiet", "--end-of-options", `${ref}^{commit}`]) !== null;
+export const hasRevision = (root: string, ref: string): boolean => gitOutput(root, ["rev-parse", "--verify", "--quiet", "--end-of-options", `${ref}^{commit}`]) !== null;

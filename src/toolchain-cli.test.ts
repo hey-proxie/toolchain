@@ -203,3 +203,51 @@ test("without --json the answer is lines for a person, and --root names the repo
   assert.equal(main(["capabilities", "--root", root], { log: (line) => out.push(line), error: () => {} }), 0);
   assert.match(out.join(), /^toolchain capabilities: pass\n {2}check rstest: rstest\.config\.mjs, 2 test files by name\n {2}not run by check: the "lint" script of \./);
 });
+
+test("a call with no --config beside a named one is a second suite: refused, naming both", () => {
+  const package_ = manifest({ test: "rstest && rstest -c e2e.mjs" });
+  const { document } = ask(repository("single", { "package.json": package_, "e2e.mjs": "" }), ["capabilities"]);
+  assert.deepEqual([document.status, codes(document)], ["refused", ["AMBIGUOUS_CONFIG"]]);
+  assert.match(document.problems[0].message, /e2e\.mjs and rstest\.config\.mjs/);
+});
+
+test("another suite's script is named as not run: test:e2e, and the test script of a package with no check", () => {
+  const more = { "package.json": manifest({ test: "rstest", "test:e2e": "rstest -c e2e.mjs" }), "web/package.json": manifest({ test: "jest" }) };
+  const { document } = ask(repository("single", more), ["capabilities"]);
+  assert.deepEqual(document.unmanaged, [{ scope: ".", script: "test:e2e" }, { scope: "web", script: "test" }]);
+});
+
+test("a script's --config that is not there is refused", () => {
+  const { code, document } = ask(repository("single", { "package.json": manifest({ test: "rstest -c config/nope.mjs" }) }), ["doctor"]);
+  assert.deepEqual([code, codes(document)], [1, ["CONFIG_MISSING"]]);
+});
+
+test("a copy of the repository that git ignores is no check", () => {
+  const root = repository("single", { ".gitignore": "copies/\nnode_modules/\n", "copies/one/package.json": manifest({ test: "rstest" }) });
+  execFileSync("git", ["init", "-q"], { cwd: root, env: sandboxGitEnv() });
+  assert.deepEqual(ask(root, ["capabilities"]).document.checks?.map(({ scope }) => scope), ["."]);
+});
+
+test("a nested manifest that is no JSON is left out and said, and one of a workspace is an error", () => {
+  const template = { "templates/app/package.json": '{ "name": {{name}} }' };
+  const { code, document } = ask(repository("single", template), ["capabilities"]);
+  assert.deepEqual([code, document.checks?.length, document.exclusions], [0, 1, [{ path: "templates/app/package.json", reason: "unreadable-manifest" }]]);
+  const member = ask(repository("single", { ...template, "pnpm-workspace.yaml": "packages: ['templates/*']\n" }), ["capabilities"]);
+  assert.deepEqual(codes(member.document), ["UNREADABLE_REPOSITORY"]);
+});
+
+test("a file that a root config with projects and a member's own check both list is planned once", () => {
+  const files: Record<string, string> = {
+    "package.json": manifest({ test: "rstest" }, { workspaces: ["packages/*"] }),
+    "rstest.config.mjs": "export default { projects: ['packages/*'] };\n",
+    "packages/x/package.json": JSON.stringify({ name: "x", scripts: { test: "rstest" } }),
+    "packages/x/rstest.config.mjs": "export default {};\n",
+    "packages/x/a.test.js": "",
+  };
+  const root = writeRepository(files);
+  linkRstest(root);
+  const { document } = ask(root, ["check", "--plan", "--full", "--trust-config"]);
+  assert.deepEqual(document.selected?.map(({ check, files: listed }) => [check, listed?.map(({ path }) => path)]),
+    [["rstest", ["packages/x/a.test.js"]], ["rstest:packages/x", []]]);
+  assert.deepEqual(document.exclusions, [{ path: "packages/x/a.test.js", reason: "listed-by:rstest" }]);
+});

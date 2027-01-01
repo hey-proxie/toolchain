@@ -8,7 +8,7 @@ export type Kind = (typeof KINDS)[number];
 /** Stable codes: a reader may act on them, and never needs the words of `message`. */
 export const PROBLEM_CODES = [
   "TOOL_MISSING", "VERSION_UNSUPPORTED", "WORKER_INTERRUPTED", "POLICY_VIOLATION", "SCRIPT_CALLS_ITSELF", "RUN_LEFT_NO_RECORD",
-  "AMBIGUOUS_CONFIG", "OVERRIDE_INVALID", "NOTHING_TO_CHECK", "BASE_NOT_FOUND", "LIST_FAILED", "UNREADABLE_REPOSITORY", "USAGE",
+  "AMBIGUOUS_CONFIG", "CONFIG_MISSING", "OVERRIDE_INVALID", "NOTHING_TO_CHECK", "BASE_NOT_FOUND", "LIST_FAILED", "UNREADABLE_REPOSITORY", "USAGE",
 ] as const;
 export type ProblemCode = (typeof PROBLEM_CODES)[number];
 

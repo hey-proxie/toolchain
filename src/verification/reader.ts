@@ -27,7 +27,9 @@ export function readVerificationDocument(text: string): VerificationDocument {
  * Whether a document says that verification ran and passed. Only a `result` can: a plan or a doctor with status `pass` ran no test.
  * A `skipped` result counts only with its reason, and a file with no result never does.
  */
-export function isVerifiedPass({ kind, status, reason, files }: VerificationDocument): boolean {
-  if (kind !== "result" || (files?.missing.length ?? 0) > 0) return false;
-  return status === "pass" || (status === "skipped" && Boolean(reason));
+export function isVerifiedPass({ kind, status, reason, files, tests }: VerificationDocument): boolean {
+  if (kind !== "result") return false;
+  if (status === "skipped") return Boolean(reason) && (files?.missing.length ?? 0) === 0;
+  // A pass with no record of its files and tests has no evidence, whatever it says of itself.
+  return status === "pass" && files?.missing.length === 0 && (tests?.passed ?? 0) > 0;
 }

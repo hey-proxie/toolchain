@@ -116,6 +116,7 @@
               "SCRIPT_CALLS_ITSELF",
               "RUN_LEFT_NO_RECORD",
               "AMBIGUOUS_CONFIG",
+              "CONFIG_MISSING",
               "OVERRIDE_INVALID",
               "NOTHING_TO_CHECK",
               "BASE_NOT_FOUND",

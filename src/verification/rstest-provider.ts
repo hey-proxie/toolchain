@@ -15,20 +15,20 @@ export const INSIDE_CHECK = "TOOLCHAIN_INSIDE_CHECK";
 
 const DEFAULT_CONFIG = /^rstest\.config\.(?:ts|mts|cts|js|mjs|cjs)$/;
 const TEST_FILE = /\.(?:test|spec)\.[cm]?[jt]sx?$/;
-const UNMANAGED_SCRIPTS = ["lint", "typecheck"];
+const UNMANAGED_SCRIPT = /^(?:lint|typecheck|test:.+)$/;
 const OVERRIDE_FILE = "toolchain.config.json";
 
 const inDir = (dir: string, path: string): string => posix.normalize(posix.join(dir, path));
 
 /** The configs named by the `--config` of the scripts that call rstest: the `test` script's alone when it calls it. */
-function scriptConfigs({ dir, manifest }: PackageDir): { runsRstest: boolean; named: Map<string, string> } {
+function scriptConfigs({ dir, manifest }: PackageDir): { runsRstest: boolean; bare: boolean; named: Map<string, string> } {
   const calls = Object.entries(manifest.scripts ?? {}).flatMap(([script, text]) => callsOf(text, "rstest").map((args) => ({ script, args })));
   const preferred = calls.some(({ script }) => script === "test") ? calls.filter(({ script }) => script === "test") : calls;
   const named = preferred.flatMap(({ script, args }) => {
     const flag = configFlagOf(args);
     return flag === undefined ? [] : [[inDir(dir, flag), script] as const];
   });
-  return { runsRstest: calls.length > 0, named: new Map(named) };
+  return { runsRstest: calls.length > 0, bare: preferred.some(({ args }) => configFlagOf(args) === undefined), named: new Map(named) };
 }
 
 type Chosen = { config: string | null; setting?: Setting } | { problem: Problem };
@@ -42,9 +42,14 @@ function configOf(pack: PackageDir, { files }: Scope, override: string | undefin
     }
     return { config: override, setting: setting("override", override, OVERRIDE_FILE) };
   }
-  const { named } = scriptConfigs(pack);
+  const { named, bare } = scriptConfigs(pack);
   const defaults = files.filter((path) => posix.dirname(path) === pack.dir && DEFAULT_CONFIG.test(posix.basename(path)));
-  const candidates = named.size > 0 ? [...named.keys()] : defaults;
+  const absent = [...named.keys()].find((path) => !files.includes(path));
+  if (absent !== undefined) {
+    return { problem: { code: "CONFIG_MISSING", path: inDir(pack.dir, "package.json"), message: `a script names the rstest config ${absent}, which is not a file of the repository` } };
+  }
+  // A call with no `--config` runs the default file, so beside a named one that is a second suite.
+  const candidates = named.size === 0 ? defaults : [...new Set([...named.keys(), ...(bare ? defaults : [])])];
   if (candidates.length > 1) {
     return { problem: { code: "AMBIGUOUS_CONFIG", path: pack.dir,
       message: `two rstest configs for ${pack.dir}: ${candidates.join(" and ")}; name one in ${OVERRIDE_FILE} as {"rstest": {${JSON.stringify(pack.dir)}: "<path>"}}` } };
@@ -107,8 +112,10 @@ function checkOf(pack: PackageDir, scope: Scope, ranges: Ranges): PackageAnswer 
   return { check, setting: chosen.setting, problems: problem ? [problem] : [] };
 }
 
-const unmanagedOf = ({ dir, manifest }: PackageDir): Unmanaged[] =>
-  UNMANAGED_SCRIPTS.filter((script) => manifest.scripts?.[script] !== undefined).map((script) => ({ scope: dir, script }));
+/** The `test` script of a package with no check is another runner's suite, so it is named too: a pass must not seem to cover it. */
+const unmanagedOf = ({ dir, manifest }: PackageDir, checked: boolean): Unmanaged[] =>
+  Object.keys(manifest.scripts ?? {}).filter((script) => UNMANAGED_SCRIPT.test(script) || (script === "test" && !checked))
+    .map((script) => ({ scope: dir, script }));
 
 function discover(scope: Scope, ranges: Ranges): Discovered {
   const override = scope.overrides[ID] as Record<string, string> | undefined;
@@ -121,7 +128,7 @@ function discover(scope: Scope, ranges: Ranges): Discovered {
       ...strangers.map((dir): Problem => ({ code: "OVERRIDE_INVALID", path: OVERRIDE_FILE, message: `${OVERRIDE_FILE} names ${dir}, which is not a package of the repository` })),
       ...answers.flatMap(({ problems }) => problems),
     ],
-    unmanaged: scope.packages.flatMap(unmanagedOf),
+    unmanaged: scope.packages.flatMap((pack) => unmanagedOf(pack, answers.some(({ check }) => check?.scope === pack.dir))),
   };
 }
 

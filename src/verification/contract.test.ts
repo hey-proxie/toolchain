@@ -65,6 +65,8 @@ test("only a result says that verification passed", () => {
   const result = readVerificationDocument(example("result"));
   assert.equal(isVerifiedPass(result), true);
   assert.equal(isVerifiedPass({ ...result, kind: "plan" }), false);
+  assert.equal(isVerifiedPass({ ...result, files: undefined }), false);
+  assert.equal(isVerifiedPass({ ...result, tests: undefined }), false);
   assert.equal(isVerifiedPass({ ...result, status: "incomplete" }), false);
   assert.equal(isVerifiedPass({ ...result, status: "skipped" }), false);
   assert.equal(isVerifiedPass({ ...result, status: "skipped", reason: "nothing changed" }), true);

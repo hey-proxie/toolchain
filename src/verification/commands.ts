@@ -1,7 +1,7 @@
 /** The three commands that only read (HEY-683): each returns one document, and what it cannot read is in it, never thrown. */
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { SCHEMA_VERSION, type Kind, type Problem, type ProblemCode, type VerificationDocument } from "./document.ts";
+import { SCHEMA_VERSION, type Exclusion, type Kind, type Problem, type ProblemCode, type Selection, type VerificationDocument } from "./document.ts";
 import type { Discovered, Provider, Scope } from "./provider.ts";
 import { redact, type Env } from "./redact.ts";
 import { hasRevision, repositoryOf } from "./repository.ts";
@@ -32,7 +32,8 @@ function overridesOf(root: string): Record<string, unknown> {
 
 function discover({ root, providers }: Request): Found {
   const files = listFiles(root);
-  const scope: Scope = { root, files, packages: packageDirs(root, files), overrides: overridesOf(root) };
+  const { packages, unreadable } = packageDirs(root, files);
+  const scope: Scope = { root, files, packages, overrides: overridesOf(root) };
   const found = providers.map((provider) => provider.discover(scope));
   return {
     name: scope.packages.find(({ dir }) => dir === ".")?.manifest.name,
@@ -40,7 +41,10 @@ function discover({ root, providers }: Request): Found {
     configuration: found.flatMap(({ configuration }) => configuration),
     problems: found.flatMap(({ problems }) => problems),
     unmanaged: found.flatMap(({ unmanaged = [] }) => unmanaged),
-    exclusions: found.flatMap(({ exclusions = [] }) => exclusions),
+    exclusions: [
+      ...unreadable.map((path) => ({ path, reason: "unreadable-manifest" })),
+      ...found.flatMap(({ exclusions = [] }) => exclusions),
+    ],
   };
 }
 
@@ -70,15 +74,36 @@ function answer(kind: Kind, request: Request, build: (found: Found) => Body): Ve
 }
 
 export const capabilities = (request: Request): VerificationDocument =>
-  answer("capabilities", request, ({ checks, unmanaged, problems }) => ({ checks, unmanaged, problems }));
+  answer("capabilities", request, ({ checks, unmanaged, exclusions, problems }) => ({ checks, unmanaged, exclusions, problems }));
 
 export const doctor = (request: Request): VerificationDocument =>
-  answer("doctor", request, ({ checks, problems }) => {
+  answer("doctor", request, ({ checks, exclusions, problems }) => {
     const found = checks.flatMap((check) => request.providers.find(({ id }) => id === check.provider)?.doctor(check, { root: resolve(request.root) }) ?? []);
     const all = [...problems, ...found];
-    if (checks.length === 0 && all.length === 0) return { checks, problems: all, status: "skipped", reason: "no check was found, so there is nothing to examine" };
-    return { checks, problems: all };
+    if (checks.length === 0 && all.length === 0) {
+      return { checks, exclusions, problems: all, status: "skipped", reason: "no check was found, so there is nothing to examine" };
+    }
+    return { checks, exclusions, problems: all };
   });
+
+/**
+ * A root config with `projects` lists its members' files, and a member's own check lists them again. The first check keeps a file, and the
+ * exclusion says which one has it.
+ */
+function listedOnce(selected: Selection[]): { selected: Selection[]; repeated: Exclusion[] } {
+  const owner = new Map<string, string>();
+  const repeated: Exclusion[] = [];
+  const kept = selected.map((selection) => {
+    const files = selection.files?.filter(({ path }) => {
+      const first = owner.get(path);
+      if (first !== undefined) repeated.push({ path, reason: `listed-by:${first}` });
+      else owner.set(path, selection.check);
+      return first === undefined;
+    }) ?? null;
+    return { ...selection, files };
+  });
+  return { selected: kept, repeated };
+}
 
 const NOTHING_TO_CHECK: Problem = { code: "NOTHING_TO_CHECK", message: "no check was found, so nothing would be verified" };
 
@@ -94,7 +119,7 @@ export const plan = (request: PlanRequest): VerificationDocument =>
       const provider = request.providers.find(({ id }) => id === check.provider) as Provider;
       return { check: check.id, ...provider.plan(check, { root, env, trustConfig: trusted, reason }) };
     });
-    const selected = listed.map(({ check, files, reason: why }) => ({ check, files, reason: why }));
+    const { selected, repeated } = listedOnce(listed.map(({ check, files, reason: why }) => ({ check, files, reason: why })));
     const empty = checks.length === 0 || selected.every(({ files }) => files?.length === 0);
     return {
       mode,
@@ -102,7 +127,7 @@ export const plan = (request: PlanRequest): VerificationDocument =>
       checks,
       unmanaged,
       selected,
-      exclusions,
+      exclusions: [...(exclusions ?? []), ...repeated],
       fallbackReasons,
       problems: [
         ...problems,
