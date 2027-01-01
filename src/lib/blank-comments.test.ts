@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import ts from "typescript";
 import { blankComments } from "./blank-comments.ts";
+import { blankedByTypescript, commentRanges, REPLACED_BLANKERS } from "./blank-comments.fixtures/typescript-comments.ts";
 
 /** A source and the comments in it, in order: the expected output is the source with those, and nothing else, turned to spaces. */
 type Case = readonly [name: string, source: string, comments: readonly string[]];
@@ -48,6 +48,7 @@ const CASES: readonly Case[] = [
   ["a regex after default", "export default /'/; // real", ["// real"]],
   ["a regex after extends", "class A extends /'/.constructor {} // real", ["// real"]],
   ["a regex on its own line after a block's }", "function f() {}\n/`/.test(x);\n// real", ["// real"]],
+  ["a regex on its own line after a block's }, the lines ended by a lone CR", "{}\r/[//]/.test(x); // real", ["// real"]],
   ["a regex on its own line after a block's }, which opens no template that hides code", "{}\n/`/.test(x);\n// a ` then /*\nrun();\n/** doc */", ["// a ` then /*", "/** doc */"]],
   ["a regex after an if head", "if (a) /'/.test(s); // real", ["// real"]],
   ["a regex after a while head holding a call", "while (f(a)) /`/.test(s); // real", ["// real"]],
@@ -88,6 +89,8 @@ const JSX_CASES: readonly Case[] = [
   ["a < whose element never closes", "type F = <T>(x: T);\nrun(); // real", ["// real"]],
   ["a generic call signature before a closing tag named in a comment", "interface P {\n  <T>(x: T): void;\n  /** Renders inside </li>. */\n  a: string;\n}", ["/** Renders inside </li>. */"]],
   ["a generic call signature before a closing tag named in a string", "type P = { <T>(x: T, y: '</a>'): void }; // one", ["// one"]],
+  ["JSX text that starts like a comment", "const p = <p>/* text */<b/>// more</p>; // real", ["// real"]],
+  ["JSX text that starts like a comment, before a string that holds /* on the next line", "const p = <p>//{'\\\n/*'}</p>; // real", ["// real"]],
   ["a < after a variable named of, before a closing tag named in a template", "const x = of <b; // one\nconst y = c > `</d>`; // two", ["// one", "// two"]],
 ];
 
@@ -145,15 +148,6 @@ const REAL_FILES = [
   "./blank-comments.ts",
 ].map((path) => fileURLToPath(new URL(path, import.meta.url)));
 
-const spaces = (text: string): string => text.replace(/[^\n]+/g, (run) => " ".repeat(run.length));
-
-/** The two blankers this one replaced, kept here to show the oracle tells a wrong blanker from a right one. */
-const REPLACED_BLANKERS = {
-  "the copy's stripComments": (text: string) => text.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, spaces),
-  "the import graph's STRING_OR_COMMENT": (text: string) =>
-    text.replace(/("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`)|\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, (match, literal: string | undefined) => literal ?? spaces(match)),
-};
-
 test("blankComments agrees with TypeScript's comment ranges over real files", () => {
   for (const path of REAL_FILES) assertAgreesWithOracle(path);
 });
@@ -162,33 +156,6 @@ function assertAgreesWithOracle(path: string, options?: { jsx: boolean }): void 
   const text = readFileSync(path, "utf8");
   assert.ok(commentRanges(path, text).length > 0, `the oracle finds no comment in ${path}, so agreeing with it would prove nothing`);
   assert.equal(blankComments(text, options), blankedByTypescript(path, text), path);
-}
-
-/** Every comment TypeScript finds in the `text` of the file at `path`: the ones before and after each token. */
-function commentRanges(path: string, text: string): ts.CommentRange[] {
-  const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true);
-  const ranges = new Map<number, ts.CommentRange>();
-  const visit = (node: ts.Node): void => {
-    for (const range of commentsAt(text, node.pos)) ranges.set(range.pos, range);
-    if (!isJsDoc(node)) node.getChildren(source).forEach(visit);
-  };
-  visit(source);
-  return [...ranges.values()];
-}
-
-function commentsAt(text: string, pos: number): ts.CommentRange[] {
-  return [...(ts.getTrailingCommentRanges(text, pos) ?? []), ...(ts.getLeadingCommentRanges(text, pos) ?? [])];
-}
-
-/** Whether `node` is a JSDoc node: it is comment already, so its insides are not asked about. */
-function isJsDoc(node: ts.Node): boolean {
-  return node.kind >= ts.SyntaxKind.FirstJSDocNode && node.kind <= ts.SyntaxKind.LastJSDocNode;
-}
-
-function blankedByTypescript(path: string, text: string): string {
-  const characters = text.split("");
-  for (const { pos, end } of commentRanges(path, text)) characters.fill(" ", pos, end);
-  return characters.map((character, at) => (/[\r\n]/.test(text[at]) ? text[at] : character)).join("");
 }
 
 for (const [name, blank] of Object.entries(REPLACED_BLANKERS)) {
