@@ -26,18 +26,20 @@ A ready-made test, build and release toolchain for TypeScript repositories. Inst
 
 The examples use pnpm. Replace `OWNER` and `REPO` with yours.
 
-**1. Install.**
+**1. Install**, in a repository with a `package.json` that is an ES module.
 
 ```sh
-pnpm add -D @hey-proxie/toolchain @rstest/core typescript
+pnpm add -D @hey-proxie/toolchain @rstest/core@^0.12.3 typescript @types/node
+pnpm pkg set type=module
 ```
 
-`@rslib/core` (`^1.0.3`) is a peer for a repository that builds, and `@rstest/coverage-v8` an optional peer for `merge-child-coverage`.
+Keep `@rstest/core` in the range above: a newer one is outside the peer range, and its runs are not read correctly. `@rslib/core` (`^1.0.3`) is a peer for a repository that builds, and `@rstest/coverage-v8` an optional peer for `merge-child-coverage`.
 
 **2. Extend the TypeScript base.**
 
 ```json
-{ "extends": "@hey-proxie/toolchain/tsconfig.base.json" }
+// tsconfig.json
+{ "extends": "@hey-proxie/toolchain/tsconfig.base.json", "include": ["src/**/*.ts"] }
 ```
 
 `strict`, NodeNext, `declaration`; `declarationMap` and `sourceMap` off; no `composite`, `outDir` or `rootDir`.
@@ -54,7 +56,24 @@ export default defineToolchainConfig({
 });
 ```
 
-**4. Release on every merge.** Add `.github/workflows/release.yml`. The file name is what npm's trusted publisher names, so keep it.
+**4. Write a first test, then run it and the type check.**
+
+```ts
+// src/first.test.ts
+import { test } from "node:test";
+import assert from "node:assert/strict";
+
+test("the first test", () => {
+  assert.equal(1 + 1, 2);
+});
+```
+
+```sh
+pnpm exec rstest run
+pnpm exec tsc --noEmit
+```
+
+**5. Release on every merge.** Add `.github/workflows/release.yml`. The file name is what npm's trusted publisher names, so keep it.
 
 ```yaml
 name: release
@@ -69,7 +88,7 @@ jobs:
 
 Then, once, on npmjs.com: create the package's trusted publisher (GitHub, repository `OWNER/REPO`, workflow `release.yml`, environment `npm-publish`), and on GitHub create the `npm-publish` environment restricted to `main`. Nothing is published by hand or with a token: the publish job authenticates with the run's OIDC token. A repository whose CI has a job named `gate` is released only when `gate` succeeded on that exact sha. Add a changeset (`pnpm exec changeset`) to each pull request that ships; the push to `main` that carries it versions, publishes, tags and releases it, and `main` is never written.
 
-**5. Arm auto-merge.** Add `.github/workflows/auto-arm.yml`:
+**6. Arm auto-merge.** Add `.github/workflows/auto-arm.yml`:
 
 ```yaml
 name: auto-arm
@@ -315,7 +334,7 @@ Everything runs from the repository root (`pnpm install` first): one `package.js
 | `pnpm run typecheck` | `tsc --noEmit` over every `.ts` in the repository, tests included |
 | `pnpm run lint` | ESLint |
 | `pnpm test` | `rstest run` on this repository's own config, which is `defineToolchainConfig` from the built package |
-| `pnpm run consumer-check` | packs the tarball, installs it into an empty project, imports every `exports` specifier, runs a consumer `tsc` and a one-test `rstest run`, which must print `VERDICT pass` |
+| `pnpm run consumer-check` | packs the tarball from a clean copy and runs two gates on it in empty folders: the quick start above, and every export, declaration, bin and expected failure of the installed package. `tsx scripts/clean-consumer.ts @hey-proxie/toolchain@<version or latest>` smoke-tests a published version, which says nothing about an unpublished tree |
 | `pnpm run pack-check` | refuses a tarball that lacks a file the manifest points at |
 
 CI's one required job, `gate`, runs them all. A release is a changeset (`pnpm exec changeset`); the push to `main` that carries it publishes with npm trusted publishing (OIDC) and provenance, and no token is stored anywhere.
