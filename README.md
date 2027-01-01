@@ -13,6 +13,8 @@ A ready-made test, build and release toolchain for TypeScript repositories. Inst
 | The one generated `.github/dependabot.yml`, and the workflow that approves and queues patch, minor and Actions updates | the `dependabot-config` bin, `/dependabot-config` |
 | A `.js`/`.mjs`/`.cjs` count that only goes down | `/mjs-ratchet` |
 | A layout check (single package at the root, a monorepo only for several published packages) | the `layout-check` bin, `/layout-check` |
+| A workflow check (a time limit on every job, a newer push that ends the older run, early ending set up right) and a warning for a job that became slower | the `workflow-check` bin, `/workflow-check` |
+| A pull request or merge-queue run that ends at its first failure, with a `gate` that says why | the actions `end-run` and `run-verdict` |
 | A list of what a repository reaches into another repository for | the `boundary-check` bin, `/boundary-check` |
 | A JSDoc-to-TypeScript conversion that reports only the residue | the `js-to-ts` bin, `/js-to-ts` |
 | Helpers: git sandboxes, changed-file and changed-package lookups, an import-closure walk, an isolation gate and more | `/lib/<name>` |
@@ -71,6 +73,7 @@ Then, once, on npmjs.com: create the package's trusted publisher (GitHub, reposi
 
 ```yaml
 name: auto-arm
+# workflow-check: keeps older runs: the called workflow's own jobs hold their concurrency
 on:
   pull_request: { branches: [main], types: [opened, ready_for_review, reopened, synchronize, edited, unlabeled] }
   push: { branches: [main] }
@@ -193,6 +196,7 @@ Each runs from the repository root with `pnpm exec <bin>` or `npx --yes --packag
 | Bin | One line |
 |---|---|
 | `layout-check [dir]` | fails on a workspace of one, a directory not named for its package, a second README or a leftover `lerna.json`; exit `0` clean, `1` a failure, `2` unreadable |
+| `workflow-check [--root <dir>] [--write]` | fails on a job with no `timeout-minutes` (or one above 60 with no reason), a called workflow whose jobs have none, a newer push that does not end the older run, and early ending set up wrong; warns of a job that became slower; exit `0` clean, `1` a problem, `2` unreadable |
 | `boundary-check --root=.` | lists what the tree reaches into another repository (`cross-repo-import`, `tool-path`, `laid-source`); never fails a build for what it lists; `--baseline=<json>` accepts known crossings |
 | `js-to-ts [dir]` | renames `.js`/`.mjs`/`.cjs` sources to `.ts`, applies TypeScript's JSDoc fix, rewrites the paths and prints the residue; `--dry-run`, `--exclude <path>`, `--json` |
 | `dependabot-config --write\|--check` | writes or checks `.github/dependabot.yml` and `.github/workflows/dependabot-auto.yml`; exit `0` in step, `1` drift, `2` unreadable |
@@ -202,6 +206,63 @@ The one line for a consumer's `ci.yml` that checks the layout:
 ```yaml
 - run: npx --yes --package @hey-proxie/toolchain layout-check
 ```
+
+## Time limits, and a run that ends at its first failure
+
+Two words are used in messages and here. An **ended run** is one in which a job failed or hit its limit, so the rest were cancelled. A **replaced run** is one a newer run took over.
+
+Run the check in a job that `gate` needs:
+
+```yaml
+- run: npx --yes --package @hey-proxie/toolchain workflow-check
+  env: { GH_TOKEN: "${{ github.token }}" }
+```
+
+`--write` gives each job that has no limit three times its longest successful time in the last 30 runs, rounded up to 5, from 5 to 60 minutes; a job with no measured run gets 30. It reads the times with `gh` and changes no limit that is there.
+
+The warning compares, for each job of a workflow that `pull_request` or `merge_group` starts, the median of up to 5 successful runs in the last 7 days with that of the 7 days before, and warns from half as long again and 2 minutes more. It needs `gh` and `GH_TOKEN` (and `actions: read` on a private repository); where the times cannot be read it says so and does not fail.
+
+A workflow that must keep older runs says why, above `on:` or `concurrency:`: `# workflow-check: keeps older runs: <reason>`.
+
+### Ending a run early
+
+Every job except `gate` ends with this step, and holds `actions: write`. Its checkouts set `persist-credentials: false`, so that the pull request's code cannot read that token. Give the step no `name:`: `gate` finds the job that failed by it.
+
+```yaml
+checks:
+  runs-on: ubuntu-latest
+  timeout-minutes: 15
+  permissions: { contents: read, actions: write }
+  steps:
+    - uses: actions/checkout@v7
+      with: { persist-credentials: false }
+    # ... the job's own steps ...
+    - if: ${{ failure() || cancelled() }}
+      uses: hey-proxie/toolchain/actions/end-run@<full sha of a release>
+      with: { limit-minutes: 15 } # equal to timeout-minutes
+```
+
+`gate` runs even when the run was cancelled, and begins by reading why:
+
+```yaml
+gate:
+  needs: [checks]
+  if: ${{ always() && (!cancelled() || (github.actor != 'dependabot[bot]' && github.event.pull_request.head.repo.fork != true)) }}
+  runs-on: ubuntu-latest
+  timeout-minutes: 5
+  permissions: { actions: write }
+  steps:
+    - uses: hey-proxie/toolchain/actions/run-verdict@<full sha of a release>
+    # ... the repository's own step that reads needs.*.result ...
+```
+
+| In a workflow | Do this |
+|---|---|
+| A job must finish whatever else fails | name it in every step's `must-finish: <job>`, and give its own step `if: ${{ always() }}` |
+| A job calls a reusable workflow | add a job with `needs: <job>`, `if: failure()`, and the step with `with: { failed-job: <job> }` |
+| A job has `continue-on-error` | leave the step out |
+
+Only `pull_request` and `merge_group` runs are ended: nightly, release, dispatched and measurement runs go to the end. A fork's and Dependabot's runs have a read-only token, and there nothing is ended. Rerun an ended run with **all** jobs: the job that failed reads `cancelled`.
 
 ## The Rslib presets
 

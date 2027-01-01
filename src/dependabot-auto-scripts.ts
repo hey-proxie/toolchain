@@ -233,6 +233,9 @@ const shq = (pattern: string): string => pattern.replaceAll("'", "'\\''");
  *
  * A job its `timeout-minutes` cut ends `cancelled`, and so does its run, although `gate` ran and failed (HEY-278). A run a newer one superseded is `cancelled`
  * too, but its `gate` is cancelled with it: so a cancelled run is handled only when its `gate` failed.
+ *
+ * A run ended at its first failure (HEY-680) is `cancelled` too, and a job's failed end-run step says it was. There the jobs the cancel only
+ * stopped, which have no failed step, are left out. In every other run each failed and cancelled job is read.
  */
 export const RED_READ_SCRIPT = String.raw`set -euo pipefail
 none() {
@@ -262,11 +265,15 @@ dir=$(mktemp -d "$RUNNER_TEMP/dependabot-auto-red.XXXXXX")
 gh api --paginate "repos/$REPOSITORY/actions/runs/$RUN_ID/attempts/$ATTEMPT/jobs" \
   | jq -s -c --arg run "$RUN_CONCLUSION" '
     map(.jobs[])
-    | if $run != "cancelled" then map(select(.conclusion == "failure"))
-      elif any(.[]; .name == "gate" and .conclusion == "failure") then map(select(.conclusion == "failure" or .conclusion == "cancelled"))
+    | def cut: .conclusion == "cancelled" and (any(.steps[]?; .conclusion == "failure") | not);
+      def marked: any(.steps[]?; .conclusion == "failure" and ((.name // "") | contains("/actions/end-run@")));
+      if $run != "cancelled" then map(select(.conclusion == "failure"))
+      elif any(.[]; .name == "gate" and .conclusion == "failure") then
+        map(select(.conclusion == "failure" or .conclusion == "cancelled"))
+        | if any(.[]; marked) then map(select(cut | not)) else . end
       else [] end
     | if length > 1 then map(select(.name != "gate")) else . end
-    | .[] | {id, name, url: .html_url}' > "$dir/failed.jsonl"
+    | .[] | {id, name, url: .html_url, cut: cut}' > "$dir/failed.jsonl"
 failed=$(wc -l < "$dir/failed.jsonl")
 [ "$failed" -gt 0 ] || none "run $RUN_ID ended $RUN_CONCLUSION with no failed job to read"
 ansi='\x1b\[[0-?]*[ -/]*[@-~]'
@@ -295,7 +302,7 @@ if [ "$all_infra" = yes ] && [ "$ATTEMPT" = 1 ] && [ "$RUN_EVENT" = pull_request
   exit 0
 fi
 if [ "$all_infra" = yes ]; then cause="The failure reads as infrastructure, but this was attempt $ATTEMPT of a $RUN_EVENT run, so it is not rerun again."
-elif [ "$RUN_CONCLUSION" = cancelled ]; then cause="A job was cancelled before it ended, as one that reaches its time limit is. It stays open and unmerged until gate is green."
+elif jq -s -e 'any(.[]; .cut)' "$dir/failed.jsonl" > /dev/null; then cause="A job was cancelled before it ended, as one that reaches its time limit is. It stays open and unmerged until gate is green."
 else cause="This is a real failure, not a lost runner or a rate limit. It stays open and unmerged until gate is green."; fi
 {
   printf '%s\n' "$marker"
@@ -308,10 +315,14 @@ echo "action=comment" >> "$GITHUB_OUTPUT"
 echo "pr=$pr" >> "$GITHUB_OUTPUT"
 echo "body=$dir/body.md" >> "$GITHUB_OUTPUT"`;
 
-/** `red` step 3: rerun the failed jobs once, or comment on the pull request. */
+/**
+ * `red` step 3: rerun once, or comment on the pull request. A `cancelled` run is rerun whole: where a run was ended at its first failure, the
+ * job that failed reads `cancelled` too, and `--failed` can rerun `gate` alone.
+ */
 export const RED_ACT_SCRIPT = String.raw`set -euo pipefail
 case "$ACTION" in
-  rerun) gh run rerun "$RUN_ID" --repo "$REPOSITORY" --failed ;;
+  rerun)
+    if [ "$RUN_CONCLUSION" = cancelled ]; then gh run rerun "$RUN_ID" --repo "$REPOSITORY"; else gh run rerun "$RUN_ID" --repo "$REPOSITORY" --failed; fi ;;
   comment) gh pr comment "$PR" --repo "$REPOSITORY" --body-file "$BODY" ;;
   *) echo "::error::dependabot-auto: unknown action '$ACTION'"; exit 1 ;;
 esac`;

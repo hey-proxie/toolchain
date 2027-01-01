@@ -37,6 +37,9 @@ function problemsOf(manifest: Manifest): string[] {
 
 const manifest = readJson("package.json") as Manifest;
 
+/** The subpaths added since the tag below. */
+const EXPORTS_SINCE = ["./workflow-check"];
+
 /** The `exports` keys of the v0.17.4 tag, the last under the old scope: the rename changes the scope and no subpath (HEY-190). */
 const EXPORTS_OF_0_17_4 = [
   "./rstest-config",
@@ -82,7 +85,8 @@ test("the package is @hey-proxie/toolchain, with its repository, homepage and bu
   assert.equal(named.repository?.url, "git+https://github.com/hey-proxie/toolchain.git");
   assert.equal(named.homepage, "https://github.com/hey-proxie/toolchain#readme");
   assert.equal(named.bugs?.url, "https://github.com/hey-proxie/toolchain/issues");
-  assert.deepEqual(Object.keys(manifest.exports ?? {}), EXPORTS_OF_0_17_4);
+  assert.deepEqual(Object.keys(manifest.exports ?? {}).filter((subpath) => !EXPORTS_SINCE.includes(subpath)), EXPORTS_OF_0_17_4);
+  assert.deepEqual(EXPORTS_SINCE.filter((subpath) => manifest.exports?.[subpath] === undefined), []);
 });
 
 test("the real manifest keeps every promise", () => {

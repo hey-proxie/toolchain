@@ -320,9 +320,9 @@ function failedRun({ event = "pull_request", branch = "dependabot/npm_and_yarn/n
 }
 
 const DEPENDABOTS_PULL = { user: { login: "dependabot[bot]" }, state: "open", base: { ref: "main" }, head: { sha: HEAD, repo: { full_name: REPO } } };
-type Failure = { jobs?: { id: number; name: string; conclusion?: string }[]; logs?: Record<number, string>; comments?: unknown[]; pull?: unknown };
+type Failure = { jobs?: { id: number; name: string; conclusion?: string; steps?: { name?: string; conclusion: string }[] }[]; logs?: Record<number, string>; comments?: unknown[]; pull?: unknown };
 function redRoutes({ jobs = [{ id: 11, name: "checks" }], logs = {}, comments = [], pull = DEPENDABOTS_PULL }: Failure = {}): Route[] {
-  const failed = jobs.map(({ id, name, conclusion = "failure" }) => ({ id, name, conclusion, html_url: `https://github.com/${REPO}/actions/runs/${RUN_ID}/job/${id}` }));
+  const failed = jobs.map(({ id, name, conclusion = "failure", steps }) => ({ id, name, conclusion, steps, html_url: `https://github.com/${REPO}/actions/runs/${RUN_ID}/job/${id}` }));
   return [
     { match: new RegExp(`^api repos\\/${REPO}\\/pulls\\/5$`), stdout: json(pull) },
     { match: new RegExp(`^api --paginate repos\\/${REPO}\\/issues\\/5\\/comments$`), stdout: json(comments) },
@@ -446,6 +446,32 @@ test("a run whose job was cut at its time limit ends cancelled with a failed gat
   assert.match(bodyOf(run), /A job was cancelled before it ended, as one that reaches its time limit is\./);
   assert.match(bodyOf(run), /### `checks`[^]*The operation was canceled\./);
   assert.doesNotMatch(bodyOf(run), /### `gate`|This is a real failure/);
+});
+
+/** A run ended at its first failure (HEY-680): the job that failed and the jobs the cancel stopped all read `cancelled`. */
+const ENDED: Failure = {
+  jobs: [
+    { id: 11, name: "checks", conclusion: "cancelled", steps: [{ conclusion: "success" }, { name: "Run hey-proxie/toolchain/actions/end-run@abc", conclusion: "failure" }] },
+    { id: 12, name: "release-dry-run", conclusion: "cancelled", steps: [{ conclusion: "cancelled" }] },
+    { id: 13, name: "gate" },
+  ],
+};
+
+test("a run ended at its first failure is commented with the job that failed, and not with the ones the cancel stopped (HEY-680)", () => {
+  const body = bodyOf(red({ conclusion: "cancelled" }, ENDED));
+  assert.match(body, /### `checks`[^]*AssertionError/);
+  assert.doesNotMatch(body, /### `release-dry-run`|### `gate`/);
+  assert.match(body, /This is a real failure/);
+});
+
+test("a run ended by an infrastructure failure is rerun whole, since --failed can leave the job that failed out (HEY-680)", () => {
+  const run = red({ conclusion: "cancelled" }, { ...ENDED, logs: { 11: LOST_RUNNER_LOG } });
+  assert.deepEqual(reruns(run).map(({ line }) => line), [`run rerun ${RUN_ID} --repo ${REPO}`]);
+});
+
+test("in a run nothing ended early, a job cut at its limit is still read beside one that failed (HEY-680)", () => {
+  const jobs = [{ id: 11, name: "checks", steps: [{ conclusion: "failure" }] }, { id: 12, name: "build", conclusion: "cancelled" }, { id: 13, name: "gate" }];
+  assert.match(bodyOf(red({ conclusion: "cancelled" }, { jobs })), /### `checks`[^]*### `build`/);
 });
 
 test("a run a newer one superseded has its gate cancelled too, and is left alone, even when a job had failed before (HEY-278)", () => {

@@ -190,8 +190,8 @@ function redJob(): string[] {
       HEAD_BRANCH: "${{ github.event.workflow_run.head_branch }}", PR_FROM_EVENT: "${{ github.event.workflow_run.pull_requests[0].number }}",
     }, { id: "read" }),
     ...mintStep("Mint the rerun and comment token (Octo STS, `dependabot-guard.sts.yaml`)", "guard-token", "dependabot-guard", "steps.read.outputs.action != 'none'"),
-    ...runStep("Rerun the failed jobs once, or comment the failing jobs' error lines on the pull request", RED_ACT_SCRIPT, {
-      ...run, GH_TOKEN: "${{ steps.guard-token.outputs.token }}", ACTION: "${{ steps.read.outputs.action }}", PR: "${{ steps.read.outputs.pr }}", BODY: "${{ steps.read.outputs.body }}",
+    ...runStep("Rerun once, or comment the failing jobs' error lines on the pull request", RED_ACT_SCRIPT, {
+      ...run, RUN_CONCLUSION: "${{ github.event.workflow_run.conclusion }}", GH_TOKEN: "${{ steps.guard-token.outputs.token }}", ACTION: "${{ steps.read.outputs.action }}", PR: "${{ steps.read.outputs.pr }}", BODY: "${{ steps.read.outputs.body }}",
     }, { if: "steps.read.outputs.action != 'none'" }),
   ];
 }
