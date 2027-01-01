@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 
-/** Files that are a record of the past, not an assumption of the present: the changelog, the migration guide, changesets, acceptance files, the parity snapshots of earlier workflow files, and this guard. */
+/** Files that are a record of the past, not an assumption of the present: the changelog, the migration guide, changesets, acceptance files, the parity snapshots of earlier workflow files, the reports on named consumer repositories (HEY-681), and this guard. */
 const RECORDS = [
   /^CHANGELOG\.md$/,
   /^MIGRATION\.md$/,
@@ -18,6 +18,7 @@ const RECORDS = [
   /^\.acceptance\//,
   /^scripts\/fixtures\/release-[^/]*before-[^/]*\.yml$/,
   /^scripts\/no-org-assumptions\.test\.ts$/,
+  /^docs\/(consumers|verification)\//,
 ];
 
 /** A citation of where a decision came from (`<org>/<repo>#<number>`, `A11-<number>`): a link to history, which assumes nothing. */
@@ -49,9 +50,9 @@ test("a provenance citation is not an assumption, and a line with a citation AND
 
 test("the records of the past are skipped, and nothing else is", () => {
   const files = ["CHANGELOG.md", "MIGRATION.md", ".changeset/a.md", ".acceptance/b.md", "scripts/fixtures/release-before-3713.yml",
-    "scripts/fixtures/release-per-merge-before-3766.yml", "scripts/no-org-assumptions.test.ts"];
+    "scripts/fixtures/release-per-merge-before-3766.yml", "scripts/no-org-assumptions.test.ts", "docs/consumers/inventory.md", "docs/verification/a.md"];
   assert.deepEqual(offences(Object.fromEntries(files.map((file) => [file, "a11ign"]))), []);
-  for (const file of ["README.md", "scripts/fixtures/release-after.yml", "src/MIGRATION.md", "docs/CHANGELOG.md"]) {
+  for (const file of ["README.md", "scripts/fixtures/release-after.yml", "src/MIGRATION.md", "docs/CHANGELOG.md", "docs/other.md", "src/docs/consumers/a.ts"]) {
     assert.equal(offences({ [file]: "a11ign" }).length, 1, `${file} is not a record`);
   }
 });
