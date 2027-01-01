@@ -23,7 +23,7 @@ function roleOf(node: ts.Node): Span["role"] {
   return callee.kind === ts.SyntaxKind.ImportKeyword || LOADERS.test(callee.getText()) ? "import" : "string";
 }
 
-export function stringSpans(path: string, text: string): Span[] {
+function stringSpans(path: string, text: string): Span[] {
   const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true);
   const spans: Span[] = [];
   const visit = (node: ts.Node): void => {

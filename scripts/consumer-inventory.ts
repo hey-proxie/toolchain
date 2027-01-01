@@ -33,16 +33,19 @@ type Options = ReturnType<typeof parseArgs<{ options: typeof OPTIONS }>>["values
 
 const readJson = <T>(file: string): T => JSON.parse(readFileSync(file, "utf8")) as T;
 
-/** The sources, and what to remove once they are read: a live scan's clones are needed while calls are followed. */
-function collect(options: Options): { sources: RepositorySource[]; clones: string | null } {
+/** Runs `read` over the sources while they are readable: a live scan's clones are needed until calls are followed, then removed. */
+function withSources<T>(options: Options, read: (sources: RepositorySource[]) => T): T {
   if (options.checkouts) {
     if (options.org || options.also) throw new Error("--checkouts reads only what is supplied: leave out --org and --also");
-    return { sources: collectCheckouts(options.checkouts, options.expect ? readJson<Expected[]>(options.expect) : []), clones: null };
+    return read(collectCheckouts(options.checkouts, options.expect ? readJson<Expected[]>(options.expect) : []));
   }
   if (!options.org && !options.also) throw new Error("give --checkouts <dir>, or --org <org> or --also <owner/repo>");
   const into = mkdtempSync(join(tmpdir(), "consumer-inventory-"));
-  const sources = collectLive({ organisations: options.org ?? [], also: options.also ?? [], into, includePrivate: options["include-private"] ?? false });
-  return { sources, clones: into };
+  try {
+    return read(collectLive({ organisations: options.org ?? [], also: options.also ?? [], into, includePrivate: options["include-private"] ?? false }));
+  } finally {
+    rmSync(into, { recursive: true, force: true });
+  }
 }
 
 type Recorded = Records & { outOfScope?: { repository: string; reason: string }[] };
@@ -66,15 +69,10 @@ export function main(argv: string[]): Inventory {
   if (!values.out) throw new Error("give --out <dir>");
   const records = recorded(values, values.out);
   const reference = values.reference ? readJson<Reference>(values.reference) : null;
-  const { sources, clones } = collect(values);
-  try {
-    const outOfScope = new Map((records.outOfScope ?? []).map((entry) => [entry.repository, entry.reason]));
-    const inventory = inventoryOf(sources, { records, outOfScope, reference });
-    write(inventory, values.out);
-    return inventory;
-  } finally {
-    if (clones) rmSync(clones, { recursive: true, force: true });
-  }
+  const outOfScope = new Map((records.outOfScope ?? []).map((entry) => [entry.repository, entry.reason]));
+  const inventory = withSources(values, (sources) => inventoryOf(sources, { records, outOfScope, reference }));
+  write(inventory, values.out);
+  return inventory;
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {

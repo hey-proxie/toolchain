@@ -10060,7 +10060,7 @@
       "state": "read",
       "reason": null,
       "defaultBranch": "main",
-      "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+      "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
       "roles": [
         "publishes-packages"
       ],
@@ -10265,7 +10265,7 @@
           "status": "historical",
           "file": ".acceptance/admin~a11-253-one-standard-dependabotyml-for-every-repository-weekly.md",
           "line": 3,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": null,
           "via": null
         },
@@ -10274,7 +10274,7 @@
           "status": "historical",
           "file": ".acceptance/admin~a11-254-dependabot-patch-minor-and-actions-updates-are-approved-and.md",
           "line": 3,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": null,
           "via": null
         },
@@ -10283,7 +10283,7 @@
           "status": "historical",
           "file": ".acceptance/admin~a11-426-fix-the-red-npm-minor-and-patch-dependency.md",
           "line": 1,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": null,
           "via": null
         },
@@ -10292,7 +10292,7 @@
           "status": "historical",
           "file": ".acceptance/admin~a11-426-fix-the-red-npm-minor-and-patch-dependency.md",
           "line": 5,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": null,
           "via": null
         },
@@ -10301,7 +10301,7 @@
           "status": "historical",
           "file": ".acceptance/admin~a11-426-fix-the-red-npm-minor-and-patch-dependency.md",
           "line": 12,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": null,
           "via": null
         },
@@ -10310,7 +10310,7 @@
           "status": "historical",
           "file": ".acceptance/admin~hey-577-fixtest-runs-a-test-run-that-is-ended-before.md",
           "line": 1,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": null,
           "via": null
         },
@@ -10319,7 +10319,7 @@
           "status": "historical",
           "file": ".acceptance/admin~hey-620-a-test-run-ended-idle-can-name-no-unfinished.md",
           "line": 1,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": null,
           "via": null
         },
@@ -10328,7 +10328,7 @@
           "status": "historical",
           "file": ".acceptance/admin~hey-98-fixtoolchain-local-import-closure-does-not.md",
           "line": 1,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": null,
           "via": null
         },
@@ -10337,7 +10337,7 @@
           "status": "historical",
           "file": ".acceptance/admin~hey-98-fixtoolchain-local-import-closure-does-not.md",
           "line": 5,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "package.json",
           "via": null
         },
@@ -10346,7 +10346,7 @@
           "status": "historical",
           "file": ".acceptance/admin~hey-98-fixtoolchain-local-import-closure-does-not.md",
           "line": 6,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "package.json",
           "via": null
         },
@@ -10355,7 +10355,7 @@
           "status": "historical",
           "file": ".acceptance/admin~hey-98-fixtoolchain-local-import-closure-does-not.md",
           "line": 7,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": null,
           "via": null
         },
@@ -10364,7 +10364,7 @@
           "status": "historical",
           "file": ".acceptance/admin~hey-98-fixtoolchain-local-import-closure-does-not.md",
           "line": 8,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": null,
           "via": null
         },
@@ -10373,7 +10373,7 @@
           "status": "historical",
           "file": ".acceptance/agent~a-claimed-worker-that-agent-org-458.md",
           "line": 7,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "mjs-ratchet",
           "via": null
         },
@@ -10382,7 +10382,7 @@
           "status": "historical",
           "file": ".acceptance/agent~a-compaction-s-summary-agent-org-478.md",
           "line": 18,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": null,
           "via": null
         },
@@ -10391,7 +10391,7 @@
           "status": "historical",
           "file": ".acceptance/agent~a-filed-stuck-cause-agent-org-656.md",
           "line": 16,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "mjs-ratchet",
           "via": null
         },
@@ -10400,7 +10400,7 @@
           "status": "historical",
           "file": ".acceptance/agent~a-haiku-worker-starts-agent-org-468.md",
           "line": 7,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": null,
           "via": null
         },
@@ -10409,7 +10409,7 @@
           "status": "historical",
           "file": ".acceptance/agent~a-merged-github-identity-agent-org-790.md",
           "line": 9,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": null,
           "via": null
         },
@@ -10418,7 +10418,7 @@
           "status": "historical",
           "file": ".acceptance/agent~a-project-declaration-s-agent-org-506.md",
           "line": 39,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "mjs-ratchet",
           "via": null
         },
@@ -10427,7 +10427,7 @@
           "status": "historical",
           "file": ".acceptance/agent~a-red-cross-repo-agent-org-539.md",
           "line": 22,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "mjs-ratchet",
           "via": null
         },
@@ -10436,7 +10436,7 @@
           "status": "historical",
           "file": ".acceptance/agent~a-red-main-wakes-4887.md",
           "line": 26,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": null,
           "via": null
         },
@@ -10445,7 +10445,7 @@
           "status": "historical",
           "file": ".acceptance/agent~a-red-main-wakes-4887.md",
           "line": 26,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "mjs-ratchet",
           "via": null
         },
@@ -10454,7 +10454,7 @@
           "status": "historical",
           "file": ".acceptance/agent~a-routed-row-s-agent-org-687.md",
           "line": 26,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "mjs-ratchet",
           "via": null
         },
@@ -10463,7 +10463,7 @@
           "status": "historical",
           "file": ".acceptance/agent~a-row-shelved-by-4625.md",
           "line": 14,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "mjs-ratchet",
           "via": null
         },
@@ -10472,7 +10472,7 @@
           "status": "historical",
           "file": ".acceptance/agent~a-stalled-holder-does-agent-org-459.md",
           "line": 7,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "mjs-ratchet",
           "via": null
         },
@@ -10481,7 +10481,7 @@
           "status": "historical",
           "file": ".acceptance/agent~adr-0044-row-3-agent-org-519.md",
           "line": 48,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": null,
           "via": null
         },
@@ -10490,7 +10490,7 @@
           "status": "historical",
           "file": ".acceptance/agent~agent-org-ci-yml-agent-org-524.md",
           "line": 27,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": null,
           "via": null
         },
@@ -10499,7 +10499,7 @@
           "status": "historical",
           "file": ".acceptance/agent~agent-org-deletes-its-agent-org-522.md",
           "line": 1,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": null,
           "via": null
         },
@@ -10508,7 +10508,7 @@
           "status": "historical",
           "file": ".acceptance/agent~agent-org-deletes-its-agent-org-522.md",
           "line": 1,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "lib",
           "via": null
         },
@@ -10517,7 +10517,7 @@
           "status": "historical",
           "file": ".acceptance/agent~agent-org-deletes-its-agent-org-522.md",
           "line": 4,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": null,
           "via": null
         },
@@ -10526,7 +10526,7 @@
           "status": "historical",
           "file": ".acceptance/agent~agent-org-deletes-its-agent-org-522.md",
           "line": 4,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "lib",
           "via": null
         },
@@ -10535,7 +10535,7 @@
           "status": "historical",
           "file": ".acceptance/agent~agent-org-deletes-its-agent-org-522.md",
           "line": 5,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "lib/walk-scope",
           "via": null
         },
@@ -10544,7 +10544,7 @@
           "status": "historical",
           "file": ".acceptance/agent~agent-org-deletes-its-agent-org-522.md",
           "line": 13,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": null,
           "via": null
         },
@@ -10553,7 +10553,7 @@
           "status": "historical",
           "file": ".acceptance/agent~agent-org-deletes-its-agent-org-522.md",
           "line": 14,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "lib/git-env",
           "via": null
         },
@@ -10562,7 +10562,7 @@
           "status": "historical",
           "file": ".acceptance/agent~agent-org-deletes-its-agent-org-522.md",
           "line": 19,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": null,
           "via": null
         },
@@ -10571,7 +10571,7 @@
           "status": "historical",
           "file": ".acceptance/agent~agent-org-deletes-its-agent-org-522.md",
           "line": 19,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "lib/source-text",
           "via": null
         },
@@ -10580,7 +10580,7 @@
           "status": "historical",
           "file": ".acceptance/agent~agent-org-deletes-its-agent-org-522.md",
           "line": 25,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": null,
           "via": null
         },
@@ -10589,7 +10589,7 @@
           "status": "historical",
           "file": ".acceptance/agent~agent-org-s-copies-4515.md",
           "line": 18,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "mjs-ratchet",
           "via": null
         },
@@ -10598,7 +10598,7 @@
           "status": "historical",
           "file": ".acceptance/agent~agent-org-s-walk-agent-org-691.md",
           "line": 13,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "mjs-ratchet",
           "via": null
         },
@@ -10607,7 +10607,7 @@
           "status": "historical",
           "file": ".acceptance/agent~an-answer-session-label-4679.md",
           "line": 24,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "mjs-ratchet",
           "via": null
         },
@@ -10616,7 +10616,7 @@
           "status": "historical",
           "file": ".acceptance/agent~an-idle-pane-on-agent-org-745.md",
           "line": 21,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "mjs-ratchet",
           "via": null
         },
@@ -10625,7 +10625,7 @@
           "status": "historical",
           "file": ".acceptance/agent~b4-does-not-shelve-agent-org-464.md",
           "line": 9,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "mjs-ratchet",
           "via": null
         },
@@ -10634,7 +10634,7 @@
           "status": "historical",
           "file": ".acceptance/agent~ci-failure-class-reads-agent-org-767.md",
           "line": 22,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": null,
           "via": null
         },
@@ -10643,7 +10643,7 @@
           "status": "historical",
           "file": ".acceptance/agent~ci-installs-a11ign-toolchain-agent-org-755.md",
           "line": 1,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": null,
           "via": null
         },
@@ -10652,7 +10652,7 @@
           "status": "historical",
           "file": ".acceptance/agent~ci-installs-a11ign-toolchain-agent-org-755.md",
           "line": 1,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "lib",
           "via": null
         },
@@ -10661,7 +10661,7 @@
           "status": "historical",
           "file": ".acceptance/agent~ci-installs-a11ign-toolchain-agent-org-755.md",
           "line": 7,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": null,
           "via": null
         },
@@ -10670,7 +10670,7 @@
           "status": "historical",
           "file": ".acceptance/agent~ci-installs-a11ign-toolchain-agent-org-755.md",
           "line": 15,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": null,
           "via": null
         },
@@ -10679,7 +10679,7 @@
           "status": "historical",
           "file": ".acceptance/agent~class-repeat-files-row-4451.md",
           "line": 19,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "mjs-ratchet",
           "via": null
         },
@@ -10688,7 +10688,7 @@
           "status": "historical",
           "file": ".acceptance/agent~engineer-starts-for-another-agent-org-756.md",
           "line": 8,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": null,
           "via": null
         },
@@ -10697,7 +10697,7 @@
           "status": "historical",
           "file": ".acceptance/agent~four-copies-carry-their-agent-org-565.md",
           "line": 1,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": null,
           "via": null
         },
@@ -10706,7 +10706,7 @@
           "status": "historical",
           "file": ".acceptance/agent~four-copies-carry-their-agent-org-565.md",
           "line": 3,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "lib/git-sandbox",
           "via": null
         },
@@ -10715,7 +10715,7 @@
           "status": "historical",
           "file": ".acceptance/agent~four-copies-carry-their-agent-org-565.md",
           "line": 5,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "lib/source-text",
           "via": null
         },
@@ -10724,7 +10724,7 @@
           "status": "historical",
           "file": ".acceptance/agent~four-copies-carry-their-agent-org-565.md",
           "line": 8,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "lib/local-import-closure",
           "via": null
         },
@@ -10733,7 +10733,7 @@
           "status": "historical",
           "file": ".acceptance/agent~four-copies-carry-their-agent-org-565.md",
           "line": 20,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "mjs-ratchet",
           "via": null
         },
@@ -10742,7 +10742,7 @@
           "status": "historical",
           "file": ".acceptance/agent~gh-cache-keeps-reads-4148.md",
           "line": 3,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": null,
           "via": null
         },
@@ -10751,7 +10751,7 @@
           "status": "historical",
           "file": ".acceptance/agent~github-app-identities-per-4900.md",
           "line": 18,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": null,
           "via": null
         },
@@ -10760,7 +10760,7 @@
           "status": "historical",
           "file": ".acceptance/agent~haiku-tier-report-matches-agent-org-530.md",
           "line": 11,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "mjs-ratchet",
           "via": null
         },
@@ -10769,7 +10769,7 @@
           "status": "historical",
           "file": ".acceptance/agent~messaging-watch-builds-its-agent-org-603.md",
           "line": 35,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": null,
           "via": null
         },
@@ -10778,7 +10778,7 @@
           "status": "historical",
           "file": ".acceptance/agent~one-offer-hierarchy-for-4524.md",
           "line": 3,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "mjs-ratchet",
           "via": null
         },
@@ -10787,7 +10787,7 @@
           "status": "historical",
           "file": ".acceptance/agent~org-health-copies-drifted-agent-org-809.md",
           "line": 1,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "lib",
           "via": null
         },
@@ -10796,7 +10796,7 @@
           "status": "historical",
           "file": ".acceptance/agent~org-health-copies-drifted-agent-org-809.md",
           "line": 9,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "lib",
           "via": null
         },
@@ -10805,7 +10805,7 @@
           "status": "historical",
           "file": ".acceptance/agent~org-health-copies-drifted-agent-org-809.md",
           "line": 25,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": null,
           "via": null
         },
@@ -10814,7 +10814,7 @@
           "status": "historical",
           "file": ".acceptance/agent~pr-review-blocked-a-agent-org-489.md",
           "line": 17,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "mjs-ratchet",
           "via": null
         },
@@ -10823,7 +10823,7 @@
           "status": "historical",
           "file": ".acceptance/agent~row-claim-check-predicts-4799.md",
           "line": 18,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": null,
           "via": null
         },
@@ -10832,7 +10832,7 @@
           "status": "historical",
           "file": ".acceptance/agent~row-file-files-a-agent-org-773.md",
           "line": 5,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": null,
           "via": null
         },
@@ -10841,7 +10841,7 @@
           "status": "historical",
           "file": ".acceptance/agent~row-file-refuses-a-agent-org-516.md",
           "line": 39,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "mjs-ratchet",
           "via": null
         },
@@ -10850,7 +10850,7 @@
           "status": "historical",
           "file": ".acceptance/agent~start-fresh-spawn-4524.md",
           "line": 5,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "mjs-ratchet",
           "via": null
         },
@@ -10859,7 +10859,7 @@
           "status": "historical",
           "file": ".acceptance/agent~the-15-minute-idle-agent-org-571.md",
           "line": 37,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "mjs-ratchet",
           "via": null
         },
@@ -10868,7 +10868,7 @@
           "status": "historical",
           "file": ".acceptance/agent~the-acceptance-reader-is-agent-org-666.md",
           "line": 22,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "mjs-ratchet",
           "via": null
         },
@@ -10877,7 +10877,7 @@
           "status": "historical",
           "file": ".acceptance/agent~the-agent-org-copies-4557.md",
           "line": 45,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "mjs-ratchet",
           "via": null
         },
@@ -10886,7 +10886,7 @@
           "status": "historical",
           "file": ".acceptance/agent~the-agent-org-tick-agent-org-715.md",
           "line": 1,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "lib",
           "via": null
         },
@@ -10895,7 +10895,7 @@
           "status": "historical",
           "file": ".acceptance/agent~the-agent-org-tick-agent-org-715.md",
           "line": 5,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": null,
           "via": null
         },
@@ -10904,7 +10904,7 @@
           "status": "historical",
           "file": ".acceptance/agent~the-agent-org-tick-agent-org-715.md",
           "line": 21,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": null,
           "via": null
         },
@@ -10913,7 +10913,7 @@
           "status": "historical",
           "file": ".acceptance/agent~the-board-audit-does-agent-org-671.md",
           "line": 21,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "mjs-ratchet",
           "via": null
         },
@@ -10922,7 +10922,7 @@
           "status": "historical",
           "file": ".acceptance/agent~the-board-truth-audit-agent-org-765.md",
           "line": 11,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": null,
           "via": null
         },
@@ -10931,7 +10931,7 @@
           "status": "historical",
           "file": ".acceptance/agent~the-daily-confidence-reading-4885.md",
           "line": 3,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "mjs-ratchet",
           "via": null
         },
@@ -10940,7 +10940,7 @@
           "status": "historical",
           "file": ".acceptance/agent~the-dependency-bot-login-agent-org-705.md",
           "line": 17,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "mjs-ratchet",
           "via": null
         },
@@ -10949,7 +10949,7 @@
           "status": "historical",
           "file": ".acceptance/agent~the-failure-ledger-records-4826.md",
           "line": 22,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "mjs-ratchet",
           "via": null
         },
@@ -10958,7 +10958,7 @@
           "status": "historical",
           "file": ".acceptance/agent~the-gate-cannot-read-4893.md",
           "line": 11,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "mjs-ratchet",
           "via": null
         },
@@ -10967,7 +10967,7 @@
           "status": "historical",
           "file": ".acceptance/agent~the-gate-releases-a-4637.md",
           "line": 5,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": null,
           "via": null
         },
@@ -10976,7 +10976,7 @@
           "status": "historical",
           "file": ".acceptance/agent~the-gate-stops-ordering-4606.md",
           "line": 5,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "mjs-ratchet",
           "via": null
         },
@@ -10985,7 +10985,7 @@
           "status": "historical",
           "file": ".acceptance/agent~the-haiku-tier-starts-4522.md",
           "line": 3,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "mjs-ratchet",
           "via": null
         },
@@ -10994,7 +10994,7 @@
           "status": "historical",
           "file": ".acceptance/agent~the-listener-records-the-4743.md",
           "line": 26,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": null,
           "via": null
         },
@@ -11003,7 +11003,7 @@
           "status": "historical",
           "file": ".acceptance/agent~the-route-s-questions-4752.md",
           "line": 28,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "mjs-ratchet",
           "via": null
         },
@@ -11012,7 +11012,7 @@
           "status": "historical",
           "file": ".acceptance/agent~the-sweep-protocol-a-4603.md",
           "line": 23,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "mjs-ratchet",
           "via": null
         },
@@ -11021,7 +11021,7 @@
           "status": "historical",
           "file": ".acceptance/agent~the-three-github-apps-agent-org-797.md",
           "line": 10,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": null,
           "via": null
         },
@@ -11030,7 +11030,7 @@
           "status": "historical",
           "file": ".acceptance/agent~update-tool-installs-the-agent-org-714.md",
           "line": 1,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": null,
           "via": null
         },
@@ -11039,7 +11039,7 @@
           "status": "historical",
           "file": ".acceptance/agent~update-tool-installs-the-agent-org-714.md",
           "line": 11,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": null,
           "via": null
         },
@@ -11048,7 +11048,7 @@
           "status": "historical",
           "file": ".acceptance/agent~update-tool-installs-the-agent-org-714.md",
           "line": 29,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": null,
           "via": null
         },
@@ -11057,7 +11057,7 @@
           "status": "executed",
           "file": ".github/dependabot.yml",
           "line": 1,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": null,
           "via": null
         },
@@ -11066,7 +11066,7 @@
           "status": "historical",
           "file": ".github/workflows/ci.yml",
           "line": 141,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": null,
           "via": null
         },
@@ -11075,7 +11075,7 @@
           "status": "historical",
           "file": ".github/workflows/ci.yml",
           "line": 229,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": null,
           "via": null
         },
@@ -11084,7 +11084,7 @@
           "status": "historical",
           "file": ".github/workflows/ci.yml",
           "line": 231,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": null,
           "via": null
         },
@@ -11093,7 +11093,7 @@
           "status": "historical",
           "file": ".github/workflows/ci.yml",
           "line": 232,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": null,
           "via": null
         },
@@ -11102,7 +11102,7 @@
           "status": "executed",
           "file": ".github/workflows/ci.yml",
           "line": 404,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "changeset-required",
           "via": null
         },
@@ -11111,7 +11111,7 @@
           "status": "executed",
           "file": ".github/workflows/dependabot-auto.yml",
           "line": 1,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": null,
           "via": null
         },
@@ -11120,7 +11120,7 @@
           "status": "executed",
           "file": ".github/workflows/release.yml",
           "line": 95,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "release-per-merge",
           "via": null
         },
@@ -11129,7 +11129,7 @@
           "status": "documentation",
           "file": "docs/identity-split-proposal.md",
           "line": 17,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": null,
           "via": null
         },
@@ -11138,7 +11138,7 @@
           "status": "documentation",
           "file": "docs/identity-split-proposal.md",
           "line": 29,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": null,
           "via": null
         },
@@ -11147,7 +11147,7 @@
           "status": "documentation",
           "file": "docs/toolchain-coupling.md",
           "line": 3,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": null,
           "via": null
         },
@@ -11156,7 +11156,7 @@
           "status": "documentation",
           "file": "docs/toolchain-coupling.md",
           "line": 9,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": null,
           "via": null
         },
@@ -11165,7 +11165,7 @@
           "status": "documentation",
           "file": "docs/toolchain-coupling.md",
           "line": 19,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": null,
           "via": null
         },
@@ -11174,7 +11174,7 @@
           "status": "documentation",
           "file": "docs/toolchain-coupling.md",
           "line": 39,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": null,
           "via": null
         },
@@ -11183,7 +11183,7 @@
           "status": "documentation",
           "file": "plugins/README.md",
           "line": 22,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": null,
           "via": null
         },
@@ -11192,7 +11192,7 @@
           "status": "executed",
           "file": "plugins/atomic-reviewer/whole-check-rule.ts",
           "line": 10,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "verdict-reporter",
           "via": null
         },
@@ -11201,7 +11201,7 @@
           "status": "executed",
           "file": "scripts/check-changed/test-reuse.ts",
           "line": 64,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "verdict-reporter",
           "via": null
         },
@@ -11210,7 +11210,7 @@
           "status": "executed",
           "file": "scripts/check-changed/test-reuse.ts",
           "line": 69,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "verdict-reporter",
           "via": null
         },
@@ -11219,7 +11219,7 @@
           "status": "executed",
           "file": "scripts/rstest/rstest.config.ts",
           "line": 11,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "rstest-config",
           "via": null
         },
@@ -11228,7 +11228,7 @@
           "status": "executed",
           "file": "src/board-document/fleet-ask-section.ts",
           "line": 4,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "lib/product-home",
           "via": null
         },
@@ -11237,7 +11237,7 @@
           "status": "executed",
           "file": "src/engineer-route/route-criteria.ts",
           "line": 70,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "verdict-reporter",
           "via": null
         },
@@ -11246,7 +11246,7 @@
           "status": "historical",
           "file": "src/lib/blank-comments.ts",
           "line": 2,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "lib/blank-comments",
           "via": null
         },
@@ -11255,7 +11255,7 @@
           "status": "historical",
           "file": "src/lib/blank-comments.ts",
           "line": 14,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "lib/source-text",
           "via": null
         },
@@ -11264,7 +11264,7 @@
           "status": "historical",
           "file": "src/lib/blank-comments/code-tokens.ts",
           "line": 7,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "lib/blank-comments",
           "via": null
         },
@@ -11273,7 +11273,7 @@
           "status": "historical",
           "file": "src/lib/blank-comments/code-tokens.ts",
           "line": 18,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "lib/source-text",
           "via": null
         },
@@ -11283,7 +11283,7 @@
           "line": 7,
           "subpath": null,
           "via": "src/lib/git/git-sandbox.ts",
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "status": "executed"
         },
         {
@@ -11291,7 +11291,7 @@
           "status": "executed",
           "file": "src/lib/git/git-sandbox.test.ts",
           "line": 20,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "lib/git-sandbox",
           "via": null
         },
@@ -11301,7 +11301,7 @@
           "line": 25,
           "subpath": null,
           "via": "src/lib/git/git-sandbox.ts",
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "status": "executed"
         },
         {
@@ -11309,7 +11309,7 @@
           "status": "executed",
           "file": "src/lib/git/git-sandbox.ts",
           "line": 22,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "lib/git-sandbox",
           "via": null
         },
@@ -11318,7 +11318,7 @@
           "status": "executed",
           "file": "src/lib/git/git-sandbox.ts",
           "line": 27,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "lib/git-sandbox",
           "via": null
         },
@@ -11327,7 +11327,7 @@
           "status": "executed",
           "file": "src/lib/git/git-sandbox.ts",
           "line": 27,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "lib/git-sandbox",
           "via": null
         },
@@ -11336,7 +11336,7 @@
           "status": "executed",
           "file": "src/lib/git/git-sandbox.ts",
           "line": 28,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "lib/git-sandbox",
           "via": null
         },
@@ -11345,7 +11345,7 @@
           "status": "executed",
           "file": "src/lib/git/git-sandbox.ts",
           "line": 28,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "lib/git-sandbox",
           "via": null
         },
@@ -11354,7 +11354,7 @@
           "status": "executed",
           "file": "src/lib/git/git-sandbox.types.ts",
           "line": 1,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "lib/git-sandbox",
           "via": null
         },
@@ -11363,7 +11363,7 @@
           "status": "executed",
           "file": "src/lib/guards/tree-wide-guard-org-side.ts",
           "line": 16,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "lib/tree-wide-guard",
           "via": null
         },
@@ -11372,7 +11372,7 @@
           "status": "executed",
           "file": "src/lib/guards/tree-wide-guard-org-side.ts",
           "line": 109,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "verdict-reporter",
           "via": null
         },
@@ -11381,7 +11381,7 @@
           "status": "executed",
           "file": "src/lib/guards/tree-wide-guard-org-side.ts",
           "line": 113,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "verdict-reporter",
           "via": null
         },
@@ -11390,7 +11390,7 @@
           "status": "historical",
           "file": "src/lib/local-import-closure.ts",
           "line": 2,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "lib/local-import-closure",
           "via": null
         },
@@ -11399,7 +11399,7 @@
           "status": "executed",
           "file": "src/lib/source-reading/blank-comments-callers.test.ts",
           "line": 20,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "lib/tree-wide-guard",
           "via": null
         },
@@ -11408,7 +11408,7 @@
           "status": "executed",
           "file": "src/lib/tree-wide-guard.e2e.test.ts",
           "line": 13,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "lib/tree-wide-guard",
           "via": null
         },
@@ -11417,7 +11417,7 @@
           "status": "executed",
           "file": "src/lib/tree-wide-guard.test.ts",
           "line": 11,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "lib/tree-wide-guard",
           "via": null
         },
@@ -11426,7 +11426,7 @@
           "status": "executed",
           "file": "src/lib/tree-wide-guard.test.ts",
           "line": 15,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "lib/tree-wide-guard",
           "via": null
         },
@@ -11435,7 +11435,7 @@
           "status": "executed",
           "file": "src/lib/tree-wide-guard.test.ts",
           "line": 18,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "lib/tree-wide-guard",
           "via": null
         },
@@ -11444,7 +11444,7 @@
           "status": "executed",
           "file": "src/lib/tree-wide-guard.ts",
           "line": 6,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "lib/tree-wide-guard",
           "via": null
         },
@@ -11453,7 +11453,7 @@
           "status": "executed",
           "file": "src/lib/tree-wide-guard.ts",
           "line": 6,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "lib/tree-wide-guard",
           "via": null
         },
@@ -11462,7 +11462,7 @@
           "status": "executed",
           "file": "src/lib/tree-wide-guard.ts",
           "line": 7,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "lib/tree-wide-guard",
           "via": null
         },
@@ -11471,7 +11471,7 @@
           "status": "executed",
           "file": "src/lib/tree-wide-guard.ts",
           "line": 7,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "lib/tree-wide-guard",
           "via": null
         },
@@ -11480,7 +11480,7 @@
           "status": "historical",
           "file": "src/lib/walk-scope.ts",
           "line": 5,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "lib/ci-changed",
           "via": null
         },
@@ -11489,7 +11489,7 @@
           "status": "executed",
           "file": "src/lib/walk-scope.ts",
           "line": 20,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "lib/walk-scope-declaration",
           "via": null
         },
@@ -11498,7 +11498,7 @@
           "status": "executed",
           "file": "src/lib/walk-scope.ts",
           "line": 30,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "lib/walk-scope-declaration",
           "via": null
         },
@@ -11507,7 +11507,7 @@
           "status": "executed",
           "file": "src/lib/walk-scope.ts",
           "line": 30,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "lib/walk-scope-declaration",
           "via": null
         },
@@ -11516,7 +11516,7 @@
           "status": "executed",
           "file": "src/lib/walk-scope.ts",
           "line": 102,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "lib/ci-changed",
           "via": null
         },
@@ -11525,7 +11525,7 @@
           "status": "executed",
           "file": "src/lib/walk-scope.ts",
           "line": 102,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "lib/walk-scope-discovery",
           "via": null
         },
@@ -11534,7 +11534,7 @@
           "status": "historical",
           "file": "src/lib/worktree-resolution.ts",
           "line": 2,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "lib/worktree-resolution",
           "via": null
         },
@@ -11543,7 +11543,7 @@
           "status": "executed",
           "file": "src/lib/worktree-resolution.ts",
           "line": 30,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "TOOLCHAIN_ALLOW_FOREIGN_RESOLUTION",
           "via": null
         },
@@ -11553,7 +11553,7 @@
           "line": 10,
           "subpath": null,
           "via": "src/lib/git/git-sandbox.ts",
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "status": "executed"
         },
         {
@@ -11562,7 +11562,7 @@
           "line": 13,
           "subpath": null,
           "via": "src/lib/git/git-sandbox.ts",
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "status": "executed"
         },
         {
@@ -11571,7 +11571,7 @@
           "line": 14,
           "subpath": null,
           "via": "src/lib/git/git-sandbox.ts",
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "status": "executed"
         },
         {
@@ -11580,7 +11580,7 @@
           "line": 11,
           "subpath": null,
           "via": "src/lib/walk-scope.ts",
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "status": "executed"
         },
         {
@@ -11589,7 +11589,7 @@
           "line": 10,
           "subpath": null,
           "via": "src/lib/walk-scope.ts",
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "status": "executed"
         },
         {
@@ -11598,7 +11598,7 @@
           "line": 12,
           "subpath": null,
           "via": "src/lib/walk-scope.ts",
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "status": "executed"
         },
         {
@@ -11606,7 +11606,7 @@
           "status": "historical",
           "file": "src/packaging/bootstrap-copies/bootstrap-copies-match-toolchain.test.ts",
           "line": 5,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": null,
           "via": null
         },
@@ -11615,7 +11615,7 @@
           "status": "executed",
           "file": "src/packaging/bootstrap-copies/copy-check-fixture.ts",
           "line": 24,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": null,
           "via": null
         },
@@ -11624,7 +11624,7 @@
           "status": "executed",
           "file": "src/packaging/carry-branch/carry-branch.test.ts",
           "line": 20,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "lib/tree-wide-guard",
           "via": null
         },
@@ -11633,7 +11633,7 @@
           "status": "historical",
           "file": "src/packaging/changelog/changelog-from-changesets.e2e.test.ts",
           "line": 8,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "lib/git-sandbox",
           "via": null
         },
@@ -11643,7 +11643,7 @@
           "line": 21,
           "subpath": null,
           "via": "src/lib/git/git-sandbox.ts",
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "status": "executed"
         },
         {
@@ -11651,7 +11651,7 @@
           "status": "executed",
           "file": "src/packaging/check-changed/check-changed-declarations.test.ts",
           "line": 174,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "lib/tree-wide-guard",
           "via": null
         },
@@ -11660,7 +11660,7 @@
           "status": "executed",
           "file": "src/packaging/ci-workflow/ci-job-limits.test.ts",
           "line": 84,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "other",
           "via": null
         },
@@ -11669,7 +11669,7 @@
           "status": "executed",
           "file": "src/packaging/ci-workflow/ci-one-run-per-push.test.ts",
           "line": 55,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "changeset-required",
           "via": null
         },
@@ -11678,7 +11678,7 @@
           "status": "executed",
           "file": "src/packaging/ci-workflow/workflow-package-versions.test.ts",
           "line": 20,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": null,
           "via": null
         },
@@ -11687,7 +11687,7 @@
           "status": "executed",
           "file": "src/packaging/ci-workflow/workflow-package-versions.test.ts",
           "line": 25,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": null,
           "via": null
         },
@@ -11696,7 +11696,7 @@
           "status": "executed",
           "file": "src/packaging/ci-workflow/workflow-package-versions.test.ts",
           "line": 36,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": null,
           "via": null
         },
@@ -11705,7 +11705,7 @@
           "status": "executed",
           "file": "src/packaging/ci-workflow/workflow-package-versions.test.ts",
           "line": 45,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": null,
           "via": null
         },
@@ -11714,7 +11714,7 @@
           "status": "historical",
           "file": "src/packaging/dependabot-config.test.ts",
           "line": 4,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": null,
           "via": null
         },
@@ -11723,7 +11723,7 @@
           "status": "executed",
           "file": "src/packaging/dependabot-config.test.ts",
           "line": 12,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "dependabot-config",
           "via": null
         },
@@ -11733,7 +11733,7 @@
           "line": 14,
           "subpath": null,
           "via": "src/lib/walk-scope.ts",
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "status": "executed"
         },
         {
@@ -11741,7 +11741,7 @@
           "status": "executed",
           "file": "src/packaging/gh-calls/gh-call-inventory.e2e.test.ts",
           "line": 10,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "lib/git-env",
           "via": null
         },
@@ -11750,7 +11750,7 @@
           "status": "executed",
           "file": "src/packaging/git-reads/git-reads-name-their-checkout.test.ts",
           "line": 19,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "lib/source-text",
           "via": null
         },
@@ -11759,7 +11759,7 @@
           "status": "executed",
           "file": "src/packaging/git-spawn/git-spawn-classification.test.ts",
           "line": 77,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "lib/source-text",
           "via": null
         },
@@ -11768,7 +11768,7 @@
           "status": "executed",
           "file": "src/packaging/git-spawn/git-spawn-classification.test.ts",
           "line": 184,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "lib/git-env",
           "via": null
         },
@@ -11777,7 +11777,7 @@
           "status": "executed",
           "file": "src/packaging/git-spawn/git-spawn-classification.test.ts",
           "line": 274,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "lib/git-env",
           "via": null
         },
@@ -11786,7 +11786,7 @@
           "status": "executed",
           "file": "src/packaging/git-spawn/git-spawn-classification.test.ts",
           "line": 288,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "lib/git-env",
           "via": null
         },
@@ -11795,7 +11795,7 @@
           "status": "executed",
           "file": "src/packaging/git-spawn/git-spawn-classification.test.ts",
           "line": 296,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "lib/git-sandbox",
           "via": null
         },
@@ -11804,7 +11804,7 @@
           "status": "historical",
           "file": "src/packaging/git-spawn/spawn-census.ts",
           "line": 14,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "lib/git-env",
           "via": null
         },
@@ -11813,7 +11813,7 @@
           "status": "historical",
           "file": "src/packaging/git-spawn/spawn-census.ts",
           "line": 14,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "lib/git-sandbox",
           "via": null
         },
@@ -11823,7 +11823,7 @@
           "line": 10,
           "subpath": null,
           "via": "src/lib/git/git-sandbox.ts",
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "status": "executed"
         },
         {
@@ -11832,7 +11832,7 @@
           "line": 20,
           "subpath": null,
           "via": "src/lib/walk-scope.ts",
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "status": "executed"
         },
         {
@@ -11840,7 +11840,7 @@
           "status": "historical",
           "file": "src/packaging/installed-layout/installed-layout.e2e.test.ts",
           "line": 68,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": null,
           "via": null
         },
@@ -11850,7 +11850,7 @@
           "line": 7,
           "subpath": null,
           "via": "src/lib/git/git-sandbox.ts",
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "status": "executed"
         },
         {
@@ -11858,7 +11858,7 @@
           "status": "executed",
           "file": "src/packaging/ratchets/mjs-ratchet.e2e.test.ts",
           "line": 11,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "mjs-ratchet",
           "via": null
         },
@@ -11867,7 +11867,7 @@
           "status": "executed",
           "file": "src/packaging/ratchets/mjs-ratchet.test.ts",
           "line": 11,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "mjs-ratchet",
           "via": null
         },
@@ -11876,7 +11876,7 @@
           "status": "executed",
           "file": "src/packaging/ratchets/mjs-ratchet.types.ts",
           "line": 1,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "mjs-ratchet",
           "via": null
         },
@@ -11886,7 +11886,7 @@
           "line": 10,
           "subpath": null,
           "via": "src/lib/git/git-sandbox.ts",
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "status": "executed"
         },
         {
@@ -11894,7 +11894,7 @@
           "status": "executed",
           "file": "src/packaging/release/release-dry-run.e2e.test.ts",
           "line": 21,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "lib/git-sandbox",
           "via": null
         },
@@ -11903,7 +11903,7 @@
           "status": "executed",
           "file": "src/packaging/release/release-tag-on-merge.test.ts",
           "line": 42,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "release-per-merge",
           "via": null
         },
@@ -11912,7 +11912,7 @@
           "status": "executed",
           "file": "src/packaging/release/release-tag-on-merge.test.ts",
           "line": 141,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "release-per-merge",
           "via": null
         },
@@ -11921,7 +11921,7 @@
           "status": "executed",
           "file": "src/packaging/release/release-tag-on-merge.test.ts",
           "line": 142,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "release-per-merge",
           "via": null
         },
@@ -11930,7 +11930,7 @@
           "status": "executed",
           "file": "src/packaging/release/release-tag-on-merge.test.ts",
           "line": 143,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "release-per-merge",
           "via": null
         },
@@ -11939,7 +11939,7 @@
           "status": "executed",
           "file": "src/packaging/release/release-tag-on-merge.test.ts",
           "line": 145,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "release",
           "via": null
         },
@@ -11949,7 +11949,7 @@
           "line": 10,
           "subpath": null,
           "via": "src/lib/walk-scope.ts",
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "status": "executed"
         },
         {
@@ -11957,7 +11957,7 @@
           "status": "executed",
           "file": "src/packaging/row-reachability/region-walk.e2e.test.ts",
           "line": 10,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "lib/fixture-symbols",
           "via": null
         },
@@ -11967,7 +11967,7 @@
           "line": 21,
           "subpath": null,
           "via": "src/lib/git/git-sandbox.ts",
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "status": "executed"
         },
         {
@@ -11975,7 +11975,7 @@
           "status": "executed",
           "file": "src/packaging/source-guards/endless-loops.test.ts",
           "line": 15,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "lib/source-text",
           "via": null
         },
@@ -11984,7 +11984,7 @@
           "status": "executed",
           "file": "src/packaging/source-guards/no-npm-spawn.test.ts",
           "line": 24,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "lib/source-text",
           "via": null
         },
@@ -11993,7 +11993,7 @@
           "status": "executed",
           "file": "src/packaging/source-guards/pool-turn-counts.test.ts",
           "line": 14,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "lib/source-text",
           "via": null
         },
@@ -12002,7 +12002,7 @@
           "status": "executed",
           "file": "src/packaging/suite-slots/suite-slot-idle-verdict.e2e.test.ts",
           "line": 52,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "rstest-config",
           "via": null
         },
@@ -12011,7 +12011,7 @@
           "status": "executed",
           "file": "src/packaging/tests-isolation/tests-never-write-the-live-state-directory.test.ts",
           "line": 15,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "lib/source-text",
           "via": null
         },
@@ -12020,7 +12020,7 @@
           "status": "executed",
           "file": "src/packaging/tests-isolation/tests-never-write-the-real-bin-directory.test.ts",
           "line": 11,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "lib/source-text",
           "via": null
         },
@@ -12030,7 +12030,7 @@
           "line": 11,
           "subpath": null,
           "via": "src/lib/git/git-sandbox.ts",
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "status": "executed"
         },
         {
@@ -12038,7 +12038,7 @@
           "status": "executed",
           "file": "src/packaging/tool-copy/copied-tool-fixture.ts",
           "line": 49,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": null,
           "via": null
         },
@@ -12047,7 +12047,7 @@
           "status": "executed",
           "file": "src/packaging/tool-copy/copied-tool-fixture.ts",
           "line": 125,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": null,
           "via": null
         },
@@ -12056,7 +12056,7 @@
           "status": "historical",
           "file": "src/packaging/tool-copy/copied-tool-fixture.ts",
           "line": 143,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": null,
           "via": null
         },
@@ -12065,7 +12065,7 @@
           "status": "executed",
           "file": "src/packaging/tool-copy/copied-tool-fixture.ts",
           "line": 147,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": null,
           "via": null
         },
@@ -12074,7 +12074,7 @@
           "status": "historical",
           "file": "src/packaging/tool-copy/copied-tool-fixture.ts",
           "line": 153,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": null,
           "via": null
         },
@@ -12083,7 +12083,7 @@
           "status": "executed",
           "file": "src/packaging/tool-copy/copied-tool-fixture.ts",
           "line": 155,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "lib/git-env",
           "via": null
         },
@@ -12092,7 +12092,7 @@
           "status": "executed",
           "file": "src/packaging/trunk/trunk-revert-guard.e2e.test.ts",
           "line": 32,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "lib/sandbox-exhaustion",
           "via": null
         },
@@ -12102,7 +12102,7 @@
           "line": 10,
           "subpath": null,
           "via": "src/lib/git/git-sandbox.ts",
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "status": "executed"
         },
         {
@@ -12110,7 +12110,7 @@
           "status": "executed",
           "file": "src/packaging/waiting-rows/wait-release-states.test.ts",
           "line": 35,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": null,
           "via": null
         },
@@ -12120,7 +12120,7 @@
           "line": 4,
           "subpath": null,
           "via": "src/lib/walk-scope.ts",
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "status": "executed"
         },
         {
@@ -12128,7 +12128,7 @@
           "status": "executed",
           "file": "src/project/layout-check-program.ts",
           "line": 10,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "layout-check",
           "via": null
         },
@@ -12137,7 +12137,7 @@
           "status": "executed",
           "file": "src/project/layout-check.test.ts",
           "line": 6,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "layout-check",
           "via": null
         },
@@ -12146,7 +12146,7 @@
           "status": "executed",
           "file": "src/readings/dora-direct-to-latest-has-no-channels.test.ts",
           "line": 34,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": null,
           "via": null
         },
@@ -12155,7 +12155,7 @@
           "status": "executed",
           "file": "src/readings/dora-direct-to-latest-has-no-channels.test.ts",
           "line": 37,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": null,
           "via": null
         },
@@ -12164,7 +12164,7 @@
           "status": "executed",
           "file": "src/readings/run-eval.test.support.ts",
           "line": 65,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "verdict-reporter",
           "via": null
         },
@@ -12173,7 +12173,7 @@
           "status": "executed",
           "file": "src/release-age/release-age.test.ts",
           "line": 139,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": null,
           "via": null
         },
@@ -12182,7 +12182,7 @@
           "status": "executed",
           "file": "src/release-age/release-age.test.ts",
           "line": 142,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": null,
           "via": null
         },
@@ -12191,7 +12191,7 @@
           "status": "executed",
           "file": "src/release-age/release-age.test.ts",
           "line": 146,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": null,
           "via": null
         },
@@ -12200,7 +12200,7 @@
           "status": "executed",
           "file": "src/release-age/release-age.test.ts",
           "line": 149,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": null,
           "via": null
         },
@@ -12209,7 +12209,7 @@
           "status": "executed",
           "file": "src/release-age/release-age.test.ts",
           "line": 154,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": null,
           "via": null
         },
@@ -12218,7 +12218,7 @@
           "status": "executed",
           "file": "src/release-age/release-age.test.ts",
           "line": 157,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": null,
           "via": null
         },
@@ -12227,7 +12227,7 @@
           "status": "executed",
           "file": "src/release-age/release-age.test.ts",
           "line": 195,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": null,
           "via": null
         },
@@ -12236,7 +12236,7 @@
           "status": "executed",
           "file": "src/release-age/release-age.test.ts",
           "line": 196,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": null,
           "via": null
         },
@@ -12245,7 +12245,7 @@
           "status": "executed",
           "file": "src/release-age/release-age.test.ts",
           "line": 213,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": null,
           "via": null
         },
@@ -12254,7 +12254,7 @@
           "status": "executed",
           "file": "src/release-age/release-age.test.ts",
           "line": 222,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": null,
           "via": null
         },
@@ -12263,7 +12263,7 @@
           "status": "executed",
           "file": "src/release-age/release-age.test.ts",
           "line": 229,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": null,
           "via": null
         },
@@ -12272,7 +12272,7 @@
           "status": "executed",
           "file": "src/release-age/release-age.test.ts",
           "line": 233,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": null,
           "via": null
         },
@@ -12281,7 +12281,7 @@
           "status": "executed",
           "file": "src/review/review-eval/prompt.ts",
           "line": 49,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "verdict-reporter",
           "via": null
         },
@@ -12290,7 +12290,7 @@
           "status": "executed",
           "file": "src/review/review-eval/reply-verdict.ts",
           "line": 16,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "verdict-reporter",
           "via": null
         },
@@ -12299,7 +12299,7 @@
           "status": "executed",
           "file": "src/row-reachability/origin-reads.e2e.test.ts",
           "line": 6,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "lib/fixture-symbols",
           "via": null
         },
@@ -12308,7 +12308,7 @@
           "status": "executed",
           "file": "src/run-eval/ticket-review.ts",
           "line": 40,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "verdict-reporter",
           "via": null
         },
@@ -12317,7 +12317,7 @@
           "status": "executed",
           "file": "src/suite-slots/idle-holder.ts",
           "line": 73,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "verdict-reporter",
           "via": null
         },
@@ -12326,7 +12326,7 @@
           "status": "executed",
           "file": "src/temporary-fixtures-are-removed.test.ts",
           "line": 7,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "lib/source-text",
           "via": null
         },
@@ -12335,7 +12335,7 @@
           "status": "executed",
           "file": "src/test-host/wasm-code-gc.test.ts",
           "line": 10,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "rstest-config",
           "via": null
         },
@@ -12344,7 +12344,7 @@
           "status": "executed",
           "file": "src/ticket-mode/board-filing/held/held-titles.test.support.ts",
           "line": 49,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": null,
           "via": null
         },
@@ -12353,7 +12353,7 @@
           "status": "executed",
           "file": "src/ticket-mode/check-failures/log-excerpt.ts",
           "line": 11,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "verdict-reporter",
           "via": null
         },
@@ -12362,7 +12362,7 @@
           "status": "executed",
           "file": "src/ticket-mode/clone-install/refresh.test.ts",
           "line": 152,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": null,
           "via": null
         },
@@ -12371,7 +12371,7 @@
           "status": "executed",
           "file": "src/ticket-mode/clone-install/refresh.test.ts",
           "line": 154,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": null,
           "via": null
         },
@@ -12380,7 +12380,7 @@
           "status": "executed",
           "file": "src/ticket-mode/clone-install/refresh.test.ts",
           "line": 157,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": null,
           "via": null
         },
@@ -12389,7 +12389,7 @@
           "status": "executed",
           "file": "src/ticket-mode/clone-install/refresh.test.ts",
           "line": 173,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": null,
           "via": null
         },
@@ -12398,7 +12398,7 @@
           "status": "historical",
           "file": "src/ticket-mode/clone-install/refresh.ts",
           "line": 5,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": null,
           "via": null
         },
@@ -12407,7 +12407,7 @@
           "status": "executed",
           "file": "src/ticket-mode/dependency-updates/classify.test.ts",
           "line": 23,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": null,
           "via": null
         },
@@ -12416,7 +12416,7 @@
           "status": "executed",
           "file": "src/ticket-mode/dependency-updates/sweep.test.ts",
           "line": 131,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": null,
           "via": null
         },
@@ -12425,7 +12425,7 @@
           "status": "executed",
           "file": "src/ticket-mode/pull-opening/local-review.ts",
           "line": 183,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "verdict-reporter",
           "via": null
         },
@@ -12434,7 +12434,7 @@
           "status": "executed",
           "file": "src/ticket-mode/queue/rounds/queue-finding-rounds.ts",
           "line": 29,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "verdict-reporter",
           "via": null
         },
@@ -12443,7 +12443,7 @@
           "status": "historical",
           "file": "src/ticket-mode/workflow-startups/sweep.test.ts",
           "line": 188,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": null,
           "via": null
         },
@@ -12453,7 +12453,7 @@
           "line": 15,
           "subpath": null,
           "via": "src/lib/git/git-sandbox.ts",
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "status": "executed"
         },
         {
@@ -12461,7 +12461,7 @@
           "status": "executed",
           "file": "src/update-tool.test.ts",
           "line": 127,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": null,
           "via": null
         },
@@ -12470,7 +12470,7 @@
           "status": "executed",
           "file": "src/update-tool.test.ts",
           "line": 129,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": null,
           "via": null
         },
@@ -12479,7 +12479,7 @@
           "status": "executed",
           "file": "src/update-tool.test.ts",
           "line": 157,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": null,
           "via": null
         },
@@ -12488,7 +12488,7 @@
           "status": "executed",
           "file": "src/update-tool.test.ts",
           "line": 239,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": null,
           "via": null
         },
@@ -12497,7 +12497,7 @@
           "status": "executed",
           "file": "src/update-tool.test.ts",
           "line": 253,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": null,
           "via": null
         },
@@ -12506,7 +12506,7 @@
           "status": "executed",
           "file": "src/update-tool.test.ts",
           "line": 273,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": null,
           "via": null
         },
@@ -12515,7 +12515,7 @@
           "status": "executed",
           "file": "src/update-tool.test.ts",
           "line": 277,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": null,
           "via": null
         },
@@ -12524,7 +12524,7 @@
           "status": "executed",
           "file": "src/update-tool.test.ts",
           "line": 286,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": null,
           "via": null
         },
@@ -12533,7 +12533,7 @@
           "status": "executed",
           "file": "src/update-tool.test.ts",
           "line": 309,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": null,
           "via": null
         },
@@ -12543,7 +12543,7 @@
           "line": 4,
           "subpath": null,
           "via": "src/lib/git/git-sandbox.ts",
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "status": "executed"
         },
         {
@@ -12551,7 +12551,7 @@
           "status": "historical",
           "file": "src/update-tool/update-tool-program.ts",
           "line": 46,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": null,
           "via": null
         },
@@ -12560,7 +12560,7 @@
           "status": "executed",
           "file": "ui/rstest.config.ts",
           "line": 4,
-          "commit": "23880b080fb42bdb701f6b9768a79fbff10ee16f",
+          "commit": "f6c9641d4f0b76d2e358077e29730091b84b991b",
           "subpath": "rstest-config",
           "via": null
         }

@@ -369,6 +369,12 @@ test("a module that hands on what it got from the toolchain is a wrapper, and on
     [["use.ts", 1, "base.ts"], ["use.ts", 2, "named.ts"]]);
 });
 
+test("two checkouts of one repository are refused, since one would silently replace the other", () => {
+  const root = scratch();
+  for (const name of ["one", "two"]) repository(join(root, "in", name), { "a.md": "x\n" }, "https://github.com/example-org/same.git");
+  assert.throws(() => main(["--checkouts", join(root, "in"), "--out", join(root, "out")]), /two checkouts .* are of example-org\/same/);
+});
+
 /** Three consumers: two alike, and one that differs in version, pin and dependency kind. */
 function drifted(records?: unknown): Inventory {
   const root = scratch();

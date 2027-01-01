@@ -62,8 +62,8 @@ function lineUses(path: string, line: string, number: number, declaresToolchain:
     return { kind, line: number, subpath: exportName(match[1]) ?? bin ?? null, comment };
   });
   const commented = comment ? [...line.matchAll(NAMED_WORKFLOW)].map((match): Found => ({ kind: "comment", line: number, subpath: match[1], comment })) : [];
-  if (comment) return [...mentions, ...commented];
-  if (comment || isComment(path, line)) return mentions;
+  // A header is a comment too, but records the generated file and nothing a command would.
+  if (isComment(path, line)) return [...mentions, ...commented];
   return [...mentions, ...sharedCall(line, number), ...(declaresToolchain ? binUses(path, line, number) : [])];
 }
 

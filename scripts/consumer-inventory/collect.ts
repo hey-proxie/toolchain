@@ -69,7 +69,7 @@ function nameOf(directory: string): string {
   return /[/:]([^/:]+\/[^/]+?)(\.git)?\/?$/.exec(url ?? "")?.[1] ?? basename(directory);
 }
 
-export type Expected = { name: string; state: RepositoryState; reason?: string | null; defaultBranch?: string | null; commit?: string | null };
+export type Expected = { name: string; state: RepositoryState; reason?: string | null; defaultBranch?: string | null };
 
 /** What a repository the live scan listed is when no checkout of it was supplied: never "has no toolchain". */
 function notSupplied({ name, state, reason, defaultBranch }: Expected): RepositorySource {
@@ -92,6 +92,8 @@ export function collectCheckouts(parent: string, expected: Expected[]): Reposito
     return asListed(checkout(directory, name, listed?.defaultBranch ?? null), listed);
   });
   const names = new Set(found.map((source) => source.name));
+  const twice = found.find((source, index) => found.findIndex((other) => other.name === source.name) !== index);
+  if (twice) throw new Error(`two checkouts under ${parent} are of ${twice.name}: supply one`);
   return [...found, ...expected.filter((entry) => !names.has(entry.name)).map(notSupplied)];
 }
 

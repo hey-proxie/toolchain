@@ -6,16 +6,21 @@ import { type Found, codeUses, passesOn } from "./uses-code.ts";
 import { lineFileUses } from "./uses-lines.ts";
 
 const NAME = "([A-Z0-9_]*(?:TOOLCHAIN_|ALLOW_FOREIGN_RESOLUTION)[A-Z0-9_]*)";
-/** Read from `process.env`; in a file that is not code also from a shell, and in YAML set as a key. In code, `${NAME}` is a template. */
 const PROCESS = new RegExp(`process\\.env(?:\\.|\\[["'])${NAME}`);
 /** A name held as a constant and read through it, as in `environment[OVERRIDE]`. */
 const LITERAL = new RegExp(`["']${NAME}["']`);
-const READ = new RegExp(`(?:process\\.env(?:\\.|\\[["'])|\\$\\{?)${NAME}`);
-const SET = new RegExp(`^\\s*(?:- )?${NAME}\\s*:`);
+const SHELL = new RegExp(`\\$\\{?${NAME}`);
+const YAML_KEY = new RegExp(`^\\s*(?:- )?${NAME}\\s*:`);
+
+/** The variable a line reads or sets. In code `${NAME}` is a template, so the shell's form is not looked for there. */
+function variableOn(path: string, line: string): string | undefined {
+  const forms = isCode(path) ? [PROCESS, LITERAL] : [PROCESS, SHELL, ...(/\.ya?ml$/.test(path) ? [YAML_KEY] : [])];
+  return forms.map((form) => form.exec(line)?.[1]).find(Boolean);
+}
 
 function environmentUses(path: string, text: string): Found[] {
   return text.split("\n").flatMap((line, index) => {
-    const name = (isCode(path) ? (PROCESS.exec(line) ?? LITERAL.exec(line)) : (READ.exec(line) ?? (/\.ya?ml$/.test(path) ? SET.exec(line) : null)))?.[1];
+    const name = variableOn(path, line);
     const comment = /^\s*(#|\/\/|\*)/.test(line);
     return name ? [{ kind: "environment-variable" as const, line: index + 1, subpath: name, comment }] : [];
   });
@@ -45,7 +50,7 @@ function target(files: Map<string, string>, from: string, specifier: string): st
   return [path, source, `${path}.ts`, `${path}.js`, `${path}/index.ts`].find((candidate) => files.has(candidate)) ?? null;
 }
 
-/** The imports of a local file that re-exports the toolchain: uses of the toolchain at one remove. */
+/** The imports of a local wrapper: uses of the toolchain at one remove. */
 function wrappedUses(files: Map<string, string>, wrappers: Set<string>): Pick<Use, "kind" | "file" | "line" | "subpath" | "via">[] {
   if (wrappers.size === 0) return [];
   return [...files].filter(([path]) => isCode(path)).flatMap(([path, text]) =>
@@ -60,17 +65,23 @@ function wrappedUses(files: Map<string, string>, wrappers: Set<string>): Pick<Us
 
 const keyOf = (use: Use): string => [use.file, String(use.line).padStart(7, "0"), use.kind, use.subpath ?? "", use.via ?? ""].join("\0");
 
+/** The wrappers' own re-exports, and every import of a wrapper. A test is never one. */
+function wrapperUses(files: Map<string, string>, uses: Use[], commit: string | null): Use[] {
+  const runs = uses.filter((use) => use.status === "executed" && !isTest(use.file));
+  const reExports = runs.filter((use) => use.kind === "re-export");
+  const passing = runs.filter((use) => use.kind === "import" && isCode(use.file) && passesOn(use.file, files.get(use.file) as string));
+  const wrappers = new Set([...reExports, ...passing].map((use) => use.file));
+  return [
+    ...reExports.map((use): Use => ({ ...use, kind: "local-wrapper" })),
+    ...wrappedUses(files, wrappers).map((use): Use => ({ ...use, commit, status: "executed" })),
+  ];
+}
+
 export function readUses(files: Map<string, string>, commit: string | null, declaresToolchain: boolean): Use[] {
   const uses: Use[] = [...files].filter(([path]) => !isLockfile(path)).flatMap(([path, text]) =>
     fileUses(path, text, declaresToolchain).map((found) =>
       ({ kind: found.kind, status: statusOf(path, found), file: path, line: found.line, commit, subpath: found.subpath, via: null })));
-  const reExports = uses.filter((use) => use.kind === "re-export" && use.status === "executed" && !isTest(use.file));
-  const declared = reExports.map((use): Use => ({ ...use, kind: "local-wrapper" }));
-  const imports = new Set(uses.filter((use) => use.kind === "import" && use.status === "executed" && !isTest(use.file)).map((use) => use.file));
-  const passing = [...imports].filter((path) => isCode(path) && passesOn(path, files.get(path) as string));
-  const through = wrappedUses(files, new Set([...reExports.map((use) => use.file), ...passing]))
-    .map((use): Use => ({ ...use, commit, status: "executed" }));
-  const unique = new Map([...uses, ...declared, ...through].map((use) => [keyOf(use), use]));
+  const unique = new Map([...uses, ...wrapperUses(files, uses, commit)].map((use) => [keyOf(use), use]));
   return [...unique.keys()].sort(byCodeUnit).map((key) => unique.get(key) as Use);
 }
 
