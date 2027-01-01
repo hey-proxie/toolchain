@@ -262,7 +262,7 @@ gate:
 | A job calls a reusable workflow | add a job with `needs: <job>`, `if: failure()`, and the step with `with: { failed-job: <job> }` |
 | A job has `continue-on-error` | leave the step out |
 
-Only `pull_request` and `merge_group` runs are ended: nightly, release, dispatched and measurement runs go to the end. A fork's and Dependabot's runs have a read-only token, and there nothing is ended. Rerun an ended run with **all** jobs: the job that failed reads `cancelled`.
+Only `pull_request` and `merge_group` runs are ended: nightly, release, dispatched and measurement runs go to the end. Nothing is ended on a fork's or Dependabot's runs. A fork's token is read-only. Dependabot's is read-only only by default: a job that asks for `actions: write` gets it there too, so a new dependency version that the job installs or runs can reach a token that cancels and reruns runs. Rerun an ended run with **all** jobs: the job that failed reads `cancelled`.
 
 ## The Rslib presets
 

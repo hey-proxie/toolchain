@@ -157,7 +157,6 @@ jobs:
           pnpm install --frozen-lockfile
           pnpm exec changeset version
           pnpm install --lockfile-only
-      # THE RUN ENDS AT ITS FIRST FAILURE (HEY-680): the last step of every job but `gate`, with no `name:` (`gate` finds the job that failed by it).
       - if: ${{ failure() || cancelled() }}
         uses: hey-proxie/toolchain/actions/end-run@589a820f3b332618f9267cb0c99d3913e5a52fb2
         with: { limit-minutes: 10 }
