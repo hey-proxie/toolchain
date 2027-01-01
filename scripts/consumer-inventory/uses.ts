@@ -69,8 +69,10 @@ const keyOf = (use: Use): string => [use.file, String(use.line).padStart(7, "0")
 function wrapperUses(files: Map<string, string>, uses: Use[], commit: string | null): Use[] {
   const runs = uses.filter((use) => use.status === "executed" && !isTest(use.file));
   const reExports = runs.filter((use) => use.kind === "re-export");
-  const passing = runs.filter((use) => use.kind === "import" && isCode(use.file) && passesOn(use.file, files.get(use.file) as string));
-  const wrappers = new Set([...reExports, ...passing].map((use) => use.file));
+  // Each file is parsed once, however many lines of it import the toolchain.
+  const importing = [...new Set(runs.filter((use) => use.kind === "import" && isCode(use.file)).map((use) => use.file))];
+  const passing = importing.filter((path) => passesOn(path, files.get(path) as string));
+  const wrappers = new Set([...reExports.map((use) => use.file), ...passing]);
   return [
     ...reExports.map((use): Use => ({ ...use, kind: "local-wrapper" })),
     ...wrappedUses(files, wrappers).map((use): Use => ({ ...use, commit, status: "executed" })),

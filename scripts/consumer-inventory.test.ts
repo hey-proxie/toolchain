@@ -233,6 +233,7 @@ test("a live scan gives every listed repository one state, and a reason to each 
   ]);
   assert.ok(found.filter((entry) => entry.state !== "read").every((entry) => entry.reason && !entry.rollout.included));
   assert.deepEqual((json(join(root, "out", "revisions.json")) as { name: string }[]).map((entry) => entry.name), found.map((entry) => entry.name));
+  assert.deepEqual(found.map((entry) => entry.defaultBranch), ["main", null, "main", null, "main", "main", null]);
 });
 
 test("an offline scan of the same revisions, given the live scan's list, writes the same bytes", () => {
@@ -305,8 +306,11 @@ test("a long line costs its length, not its length squared", { timeout: 20_000 }
     "d.json": `"${"@".repeat(400_000)}\n`,
     "m.ts": 'import "@example-org/toolchain";\n'.repeat(20_000),
   });
+  const started = Date.now();
   const [found] = main(["--checkouts", join(root, "in"), "--out", join(root, "out")]).repositories;
   assert.equal(found.uses.length, 20_000);
+  // The scan is synchronous, so the test's own timeout cannot stop it.
+  assert.ok(Date.now() - started < 20_000, `the scan took ${Date.now() - started} ms`);
 });
 
 test("a malformed file is read past: one repository's mistake does not end the scan", () => {
@@ -373,6 +377,17 @@ test("two checkouts of one repository are refused, since one would silently repl
   const root = scratch();
   for (const name of ["one", "two"]) repository(join(root, "in", name), { "a.md": "x\n" }, "https://github.com/example-org/same.git");
   assert.throws(() => main(["--checkouts", join(root, "in"), "--out", join(root, "out")]), /two checkouts .* are of example-org\/same/);
+});
+
+test("a constraint that cites no such line does not hold, a folder has no commit, and a repository without a manifest has that role only", () => {
+  const root = scratch();
+  put(join(root, "in", "notes"), { "a.md": "one line\n" });
+  const cites = (file: string, line: number) => ({ repository: "notes", file, line, contains: "one", constraint: "kept" });
+  put(root, { "records.json": JSON.stringify({ constraints: [cites("a.md", 1), cites("a.md", 9), cites("missing.md", 1)] }) });
+  const found = main(["--checkouts", join(root, "in"), "--exceptions", join(root, "records.json"), "--out", join(root, "out")]);
+  assert.deepEqual(found.constraints.map((entry) => entry.holds), [true, false, false]);
+  assert.deepEqual(found.repositories[0].roles, ["no-package-manifest"]);
+  assert.doesNotMatch(readFileSync(join(root, "out", "inventory.md"), "utf8"), /undefined/);
 });
 
 /** Three consumers: two alike, and one that differs in version, pin and dependency kind. */
