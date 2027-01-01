@@ -2,14 +2,14 @@
  * THE INTERFACE A KIND OF CHECK IMPLEMENTS (HEY-683). `providers.ts` lists them; rstest is the only one until HEY-686 adds the workflow check.
  * Running a check and reading what it did join this interface with `check` itself.
  */
-import type { Check, Exclusion, Problem, Setting, SelectedFile, Unmanaged } from "./document.ts";
+import type { Check, Problem, Setting, SelectedFile, Unmanaged } from "./document.ts";
 import type { PackageDir } from "./tree.ts";
 import type { Env } from "./redact.ts";
 
 /** What every provider is given: the repository as text. */
 export type Scope = { root: string; files: string[]; packages: PackageDir[]; overrides: Record<string, unknown> };
 
-export type Discovered = { checks: Check[]; configuration: Setting[]; problems: Problem[]; unmanaged?: Unmanaged[]; exclusions?: Exclusion[] };
+export type Discovered = { checks: Check[]; configuration: Setting[]; problems: Problem[]; unmanaged?: Unmanaged[] };
 
 export type Listed = { files: SelectedFile[] | null; reason: string; problem?: Problem };
 export type ListRequest = { root: string; env: Env; trustConfig: boolean; reason: string };

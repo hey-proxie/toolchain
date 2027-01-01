@@ -63,13 +63,18 @@ function configOf(pack: PackageDir, { files }: Scope, override: string | undefin
 const declared = ({ manifest }: PackageDir, name: string): string | undefined =>
   manifest.devDependencies?.[name] ?? manifest.dependencies?.[name] ?? manifest.peerDependencies?.[name];
 
-/** The installed version of `name` as node finds it from `from`, read from its manifest. */
-export function installedVersion(from: string, name: string): string | null {
+/** `path` inside the nearest `node_modules` that has it, as node looks from `from` upward. */
+function inNodeModules(from: string, path: string): string | null {
   for (let directory = from; ; directory = dirname(directory)) {
-    const manifest = join(directory, "node_modules", name, "package.json");
-    if (existsSync(manifest)) return (JSON.parse(readFileSync(manifest, "utf8")) as { version: string }).version;
+    const found = join(directory, "node_modules", path);
+    if (existsSync(found)) return found;
     if (dirname(directory) === directory) return null;
   }
+}
+
+function installedVersion(from: string, name: string): string | null {
+  const manifest = inNodeModules(from, `${name}/package.json`);
+  return manifest === null ? null : (JSON.parse(readFileSync(manifest, "utf8")) as { version: string }).version;
 }
 
 /** The supported versions, as this package's own manifest declares them. */
@@ -147,17 +152,8 @@ function doctor(check: Check, { root }: { root: string }): Problem[] {
   });
 }
 
-/** rstest's bin beside the package it would load, so that the repository's own version lists its files. */
-function rstestBin(from: string): string | null {
-  for (let directory = from; ; directory = dirname(directory)) {
-    const bin = join(directory, "node_modules/@rstest/core/bin/rstest.js");
-    if (existsSync(bin)) return bin;
-    if (dirname(directory) === directory) return null;
-  }
-}
-
 /** `rstest list` runs the config, so what it and its config print goes to stderr and the list is read from a file. */
-function listFiles(check: Check, bin: string, { root, env }: ListRequest): string[] {
+function listedByRstest(check: Check, bin: string, { root, env }: ListRequest): string[] {
   const directory = mkdtempSync(join(tmpdir(), "toolchain-list-"));
   const out = join(directory, "files.json");
   try {
@@ -173,12 +169,13 @@ function listFiles(check: Check, bin: string, { root, env }: ListRequest): strin
 
 function plan(check: Check, request: ListRequest): Listed {
   if (!request.trustConfig) return { files: null, reason: "config-not-trusted" };
-  const bin = rstestBin(resolve(request.root, check.scope));
+  // The repository's own rstest, so that its version is what lists its files.
+  const bin = inNodeModules(resolve(request.root, check.scope), "@rstest/core/bin/rstest.js");
   const failed = (message: string): Listed =>
     ({ files: null, reason: "list-failed", problem: { code: "LIST_FAILED", path: check.scope, message } });
   if (bin === null) return failed(`@rstest/core is not installed for ${check.scope}`);
   try {
-    return { files: listFiles(check, bin, request).map((path) => ({ path, reason: request.reason })), reason: request.reason };
+    return { files: listedByRstest(check, bin, request).map((path) => ({ path, reason: request.reason })), reason: request.reason };
   } catch {
     return failed(`rstest could not list the files of ${check.scope}: its output is on stderr`);
   }

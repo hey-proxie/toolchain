@@ -21,10 +21,10 @@ const STATUS_OF: Partial<Record<ProblemCode, Status>> = {
   USAGE: "infrastructure-error",
 };
 
-export const statusOfProblems = (problems: Problem[]): Status =>
+const statusOfProblems = (problems: Problem[]): Status =>
   combineStatus([{ status: "pass" }, ...problems.map(({ code }) => ({ status: STATUS_OF[code] ?? "refused" }))]);
 
-type Found = Discovered & { name?: string };
+type Found = Discovered & { name?: string; exclusions: Exclusion[] };
 
 function overridesOf(root: string): Record<string, unknown> {
   return existsSync(join(root, "toolchain.config.json")) ? readJson(root, "toolchain.config.json") as Record<string, unknown> : {};
@@ -41,10 +41,7 @@ function discover({ root, providers }: Request): Found {
     configuration: found.flatMap(({ configuration }) => configuration),
     problems: found.flatMap(({ problems }) => problems),
     unmanaged: found.flatMap(({ unmanaged = [] }) => unmanaged),
-    exclusions: [
-      ...unreadable.map((path) => ({ path, reason: "unreadable-manifest" })),
-      ...found.flatMap(({ exclusions = [] }) => exclusions),
-    ],
+    exclusions: unreadable.map((path) => ({ path, reason: "unreadable-manifest" })),
   };
 }
 
@@ -72,6 +69,10 @@ function answer(kind: Kind, request: Request, build: (found: Found) => Body): Ve
     ...body,
   }, request.env);
 }
+
+/** A wrong command line of a known command is answered with its own document, so that a `--json` reader always gets one. */
+export const misused = (request: Request, kind: Kind, messages: string[]): VerificationDocument =>
+  answer(kind, { ...request, providers: [] }, () => ({ problems: messages.map((message) => ({ code: "USAGE", message })) }));
 
 export const capabilities = (request: Request): VerificationDocument =>
   answer("capabilities", request, ({ checks, unmanaged, exclusions, problems }) => ({ checks, unmanaged, exclusions, problems }));
@@ -127,7 +128,7 @@ export const plan = (request: PlanRequest): VerificationDocument =>
       checks,
       unmanaged,
       selected,
-      exclusions: [...(exclusions ?? []), ...repeated],
+      exclusions: [...exclusions, ...repeated],
       fallbackReasons,
       problems: [
         ...problems,

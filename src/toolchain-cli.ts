@@ -8,7 +8,7 @@
  */
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { capabilities, doctor, plan, type PlanRequest, type Request } from "./verification/commands.ts";
+import { capabilities, doctor, misused, plan, type PlanRequest, type Request } from "./verification/commands.ts";
 import type { Kind, VerificationDocument } from "./verification/document.ts";
 import { describeDocument } from "./verification/human.ts";
 import { providersFor } from "./verification/providers.ts";
@@ -62,18 +62,10 @@ function requestOf({ root }: Options, { cwd, env }: Context): Request {
   return { root: root ?? cwd, version: MANIFEST.version, providers: providersFor(ranges), env };
 }
 
-/** A wrong command line of a known command is answered with its own document, so that a `--json` reader always gets one. */
-function usageAnswer(request: Request, kind: Kind, messages: string[]): VerificationDocument {
-  const document = capabilities({ ...request, providers: [] });
-  const { schemaVersion, toolchain, repository } = document;
-  return { schemaVersion, kind, toolchain, repository, configuration: [], status: "infrastructure-error",
-    problems: messages.map((message) => ({ code: "USAGE", message })) };
-}
-
 function documentOf(options: Options, request: Request): VerificationDocument {
   const kind = KIND_OF[options.command as string];
   const wrong = misuse(options);
-  if (wrong.length > 0) return usageAnswer(request, kind, wrong);
+  if (wrong.length > 0) return misused(request, kind, wrong);
   if (kind === "capabilities") return capabilities(request);
   if (kind === "doctor") return doctor(request);
   const planned: PlanRequest = { ...request, mode: options.full ? "full" : "changed", base: options.base, trustConfig: options.trustConfig };
