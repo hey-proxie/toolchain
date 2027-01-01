@@ -86,12 +86,12 @@ test("the failed leg of a matrix, or the failed job of a called workflow, is the
   }
 });
 
-test("only a pull request or merge queue run is ended", async () => {
-  for (const event of ["workflow_dispatch", "schedule", "push", "release"]) {
+test("only a pull request run is ended, and never one in the merge queue", async () => {
+  for (const event of ["merge_group", "workflow_dispatch", "schedule", "push", "release"]) {
     const result = await end({ jobs: [BROKEN] }, { GITHUB_EVENT_NAME: event });
     assert.deepEqual([result.posts, result.code], [[], 0], event);
   }
-  assert.deepEqual((await end({ jobs: [BROKEN] }, { GITHUB_EVENT_NAME: "merge_group" })).posts, ["cancel"]);
+  assert.deepEqual((await end({ jobs: [BROKEN] }, { GITHUB_EVENT_NAME: "pull_request" })).posts, ["cancel"]);
 });
 
 test("a fork's or Dependabot's run, or a refused cancel, does nothing and does not fail", async () => {
