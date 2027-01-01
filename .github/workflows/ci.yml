@@ -48,7 +48,7 @@ jobs:
     permissions:
       actions: write
     steps:
-      - uses: hey-proxie/toolchain/actions/end-run@8d7b5fcce25f3d4143d0d15f0fe61bf7e56dd351
+      - uses: hey-proxie/toolchain/actions/end-run@d31d3619db15d105f40741f64c006f5d82204a6a
         with: { failed-job: changeset }
 
   end-checks:
@@ -59,7 +59,7 @@ jobs:
     permissions:
       actions: write
     steps:
-      - uses: hey-proxie/toolchain/actions/end-run@8d7b5fcce25f3d4143d0d15f0fe61bf7e56dd351
+      - uses: hey-proxie/toolchain/actions/end-run@d31d3619db15d105f40741f64c006f5d82204a6a
         with: { failed-job: checks }
 
   end-release-dry-run:
@@ -70,7 +70,7 @@ jobs:
     permissions:
       actions: write
     steps:
-      - uses: hey-proxie/toolchain/actions/end-run@8d7b5fcce25f3d4143d0d15f0fe61bf7e56dd351
+      - uses: hey-proxie/toolchain/actions/end-run@d31d3619db15d105f40741f64c006f5d82204a6a
         with: { failed-job: release-dry-run }
 
   checks:
@@ -190,7 +190,7 @@ jobs:
     permissions:
       actions: write
     steps:
-      - uses: hey-proxie/toolchain/actions/run-verdict@8d7b5fcce25f3d4143d0d15f0fe61bf7e56dd351
+      - uses: hey-proxie/toolchain/actions/run-verdict@d31d3619db15d105f40741f64c006f5d82204a6a
       - name: Every job ran, and ran clean
         run: |
           for result in "${{ needs.changeset.result }}" "${{ needs.checks.result }}" "${{ needs.release-dry-run.result }}"; do

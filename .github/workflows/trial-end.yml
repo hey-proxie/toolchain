@@ -1,0 +1,50 @@
+# A TRIAL for HEY-680, removed again before this merges: that an `end-<job>` job with `actions: write` alone ends a run whose job hit its time limit.
+name: trial-end
+on:
+  pull_request:
+concurrency:
+  group: trial-end-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  slow:
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    permissions: {}
+    steps:
+      - run: sleep 200
+  end-slow:
+    needs: slow
+    if: ${{ !cancelled() && (needs.slow.result == 'failure' || needs.slow.result == 'cancelled') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - uses: hey-proxie/toolchain/actions/end-run@d31d3619db15d105f40741f64c006f5d82204a6a
+        with: { failed-job: slow }
+  long:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: {}
+    steps:
+      - run: sleep 420
+  end-long:
+    needs: long
+    if: ${{ !cancelled() && (needs.long.result == 'failure' || needs.long.result == 'cancelled') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - uses: hey-proxie/toolchain/actions/end-run@d31d3619db15d105f40741f64c006f5d82204a6a
+        with: { failed-job: long }
+  gate:
+    needs: [slow, long, end-slow, end-long]
+    if: ${{ always() && (!cancelled() || (github.actor != 'dependabot[bot]' && github.event.pull_request.head.repo.fork != true)) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - uses: hey-proxie/toolchain/actions/run-verdict@d31d3619db15d105f40741f64c006f5d82204a6a
+      - run: test "${{ needs.slow.result }}" = success
