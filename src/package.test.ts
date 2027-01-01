@@ -79,7 +79,7 @@ const EXPORTS_OF_0_17_4 = [
   "./tsconfig.base.json",
 ];
 
-test("the package is @hey-proxie/toolchain, with its repository, homepage and bugs URLs, and the exports of 0.17.4 and those added since", () => {
+test("the package is @hey-proxie/toolchain, with its repository, homepage and bugs URLs, and the exports of 0.17.4", () => {
   const named = manifest as Manifest & { name?: string; homepage?: string; bugs?: { url?: string } };
   assert.equal(named.name, "@hey-proxie/toolchain");
   assert.equal(named.repository?.url, "git+https://github.com/hey-proxie/toolchain.git");

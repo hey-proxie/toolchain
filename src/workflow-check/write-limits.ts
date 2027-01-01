@@ -18,7 +18,10 @@ const UNMEASURED_MINUTES = 30;
 
 /** Whether the run's job name is one of this job: itself, a matrix leg of it, or a name its expressions fill in. */
 function isRunOf(name: string, ran: string): boolean {
-  const literal = name.split(/\$\{\{.*?\}\}/).map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  const parts = name.split(/\$\{\{.*?\}\}/);
+  // A name that is all expression would match every job of the workflow.
+  if (!parts.some((part) => /\w/.test(part))) return false;
+  const literal = parts.map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
   return new RegExp(`^${literal.join(".*")}( \\(.*\\))?$`).test(ran);
 }
 
@@ -36,6 +39,7 @@ function longestSeconds(name: string, ran: RanJob[]): number | undefined {
 /** Where the line after `runs-on` begins, and the indentation of `runs-on`. */
 function placeUnderRunsOn({ document, text, file }: Workflow, job: string): { at: number; indent: string } {
   const node = document.getIn(["jobs", job], true);
+  if (isMap(node) && node.flow) throw new Error(`${file}: ${job} is written in braces, so add its limit by hand`);
   const pair = isMap(node) ? node.items.find(({ key }) => isScalar(key) && key.value === "runs-on") : undefined;
   if (!pair || !isScalar(pair.key) || !pair.key.range || !isNode(pair.value) || !pair.value.range) {
     throw new Error(`${file}: ${job} has no runs-on to write its limit under`);

@@ -19,7 +19,8 @@ function cancelsPullRequestRuns(value: unknown): boolean {
   const expression = expressionOf(value);
   if (expression.includes("&&")) return false;
   return expression.split("||").map((term) => term.trim()).some((term) => {
-    if (term === "true" || term === "github.event_name == 'pull_request'") return true;
+    // A pull request's ref is `refs/pull/N/merge`, so it differs from every branch.
+    if (term === "true" || term === "github.event_name == 'pull_request'" || /^github\.ref != 'refs\/heads\/[^']+'$/.test(term)) return true;
     const other = /^github\.event_name != '([a-z_]+)'$/.exec(term)?.[1];
     return other !== undefined && other !== "pull_request";
   });

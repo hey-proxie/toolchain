@@ -30,7 +30,14 @@ export function limitProblems(workflow: Workflow): Problem[] {
   });
 }
 
-type Call = { tree: WorkflowTree; readCalled: ReadCalled; depth: number };
+/** `from` is the called workflow that makes the call, when it is one of another repository: its `./` paths are that repository's. */
+type Call = { tree: WorkflowTree; readCalled: ReadCalled; depth: number; from?: string };
+
+/** `uses` as this tree names it: a `./` path inside another repository's workflow is a file of that repository, at the same ref. */
+function resolved(uses: string, from: string | undefined): string {
+  const remote = /^([^/.][^/]*\/[^/]+)\/[^@]+@(.+)$/.exec(from ?? "");
+  return remote !== null && uses.startsWith("./") ? `${remote[1]}/${uses.slice(2)}@${remote[2]}` : uses;
+}
 
 /** The workflow `uses` names: a `./` path from the tree, any other at its own ref. */
 async function calledWorkflow(uses: string, { tree, readCalled }: Call): Promise<Workflow> {
@@ -43,10 +50,11 @@ async function calledWorkflow(uses: string, { tree, readCalled }: Call): Promise
 /** Every job of the called workflow, and of the workflows it calls, that has no acceptable limit. */
 async function faultsInCalled(uses: string, call: Call): Promise<string[]> {
   if (call.depth > MAX_CALL_DEPTH) throw new Error(`${uses} is called more than ${MAX_CALL_DEPTH} workflows deep`);
-  const called = await calledWorkflow(uses, call);
+  const target = resolved(uses, call.from);
+  const called = await calledWorkflow(target, call);
   const own = limitProblems(called).map(({ job, why }) => `in its job ${job}: ${why}`);
   const nested = await Promise.all(Object.values(called.jobs).flatMap((job: Job) => (job.uses === undefined ? [] : [
-    faultsInCalled(job.uses, { ...call, depth: call.depth + 1 }),
+    faultsInCalled(job.uses, { ...call, depth: call.depth + 1, from: target }),
   ])));
   return [...own, ...nested.flat()];
 }
