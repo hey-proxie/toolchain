@@ -263,6 +263,8 @@ test("a repository with nothing to check is refused as its plan is, and nothing 
 test("a config the override file picks is run, not the one the test script names", async () => {
   const answer = await check(repository({
     "a.test.mjs": PASSING,
+    // The script's config runs the passing file alone, so running it instead of the picked one would pass.
+    "rstest.config.mjs": config('include: ["a.test.mjs"]'),
     "other.config.mjs": config('include: ["b.test.mjs"]'),
     "b.test.mjs": testing('test("no", () => { throw new Error("no"); });'),
     "toolchain.config.json": '{"rstest":{".":"other.config.mjs"}}',
