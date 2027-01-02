@@ -47,7 +47,7 @@ async function pretest(scope: string, { request, root, cancel, results }: Run): 
   const name = `pretest:${scope}`;
   const manager = packageManagerOf(root);
   const started = Date.now();
-  const ended = await runChild({ command: manager, args: ["run", "pretest"], cwd: join(root, scope), env: { ...request.env, [INSIDE_CHECK]: "1" }, stdout: request.stdout }, cancel);
+  const ended = await runChild({ command: manager, args: ["run", "pretest"], tree: true, cwd: join(root, scope), env: { ...request.env, [INSIDE_CHECK]: "1" }, stdout: request.stdout }, cancel);
   const ms = Date.now() - started;
   results.signal ??= ended.signal;
   if (cancel.signal !== null) results.stages.push({ name, status: "cancelled", reason: "the run was ended by a signal", ms });
@@ -139,7 +139,7 @@ export async function check(request: CheckRequest): Promise<Checked> {
   const document: VerificationDocument = {
     ...answer,
     kind: "result",
-    status: signal && answer.status === "pass" ? combineStatus([...held, { status: "cancelled" }]) : combineStatus(held),
+    status: combineStatus(held),
     selected: selectedBy(results.ran, answer.selected),
     problems: [...answer.problems, ...results.problems],
     stages: results.stages,

@@ -5,7 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { Ajv2020 } from "ajv/dist/2020.js";
@@ -176,6 +176,7 @@ test("the other steps of the test script run: a failed one before rstest, and af
   assert.deepEqual(summary(before), [2, "infrastructure-error", ["RUN_LEFT_NO_RECORD"]], before.stderr);
   const after = await check(repository({ "a.test.mjs": PASSING, "package.json": manifest({ test: "rstest run && exit 3" }) }));
   assert.deepEqual([after.code, after.document.status], [1, "failed"], after.stderr);
+  assert.match(before.document.problems[0].message, /^the suite ended with exit 3,/);
 });
 
 test("two calls in one script, through another script and with quoted variables, are one pass over both", async () => {
@@ -215,6 +216,67 @@ test("evidence that cannot be written is still one document, and no pass", async
   const root = repository({ "a.test.mjs": PASSING, "node_modules/.cache": "a file, not a folder" });
   const answer = await check(root);
   assert.deepEqual(summary(answer), [2, "infrastructure-error", ["UNREADABLE_REPOSITORY"]], answer.stderr);
+});
+
+/** A step of a script that says when it runs, then waits until a signal, which it names. */
+const WAITING = 'for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => { console.error("GOT " + signal); process.exit(1); });\nconsole.error("WAITING"); setInterval(() => {}, 1000);\n';
+
+test("the signal sent is the one passed on to what runs under the script's shell", async () => {
+  const root = repository({ "a.test.mjs": PASSING, "wait.mjs": WAITING, "package.json": manifest({ test: "node wait.mjs && rstest run" }) });
+  const answer = await check(root, { end: { signal: "SIGINT", when: "WAITING" } });
+  assert.deepEqual([answer.code, answer.document.signal], [130, "SIGINT"], answer.stderr);
+  assert.match(answer.stderr, /GOT SIGINT/);
+});
+
+const workspace = (rootScripts: Record<string, string>, member: Record<string, string>): string => repository({
+  "package.json": JSON.stringify({ name: "root", workspaces: ["packages/*"], scripts: rootScripts }),
+  "rstest.config.mjs": "",
+  "wait.mjs": WAITING,
+  "packages/one/package.json": manifest(member),
+  "packages/one/rstest.config.mjs": config(),
+  "packages/one/a.test.mjs": PASSING,
+});
+
+test("a signal during a pretest ends all of it, starts no other and runs no suite", async () => {
+  const root = workspace({ pretest: "echo first && node wait.mjs; echo after", test: "echo" }, { pretest: "echo MEMBER-PRETEST-RAN", test: "rstest run" });
+  rmSync(join(root, "rstest.config.mjs"));
+  const started = Date.now();
+  const answer = await check(root, { end: { signal: "SIGTERM", when: "WAITING" } });
+  assert.deepEqual([answer.code, answer.document.status], [143, "cancelled"], answer.stderr);
+  assert.ok(Date.now() - started < RUN_LIMIT_MS / 2, "what the pretest started was left running");
+  assert.doesNotMatch(answer.stderr, /MEMBER-PRETEST-RAN\n/);
+  assert.deepEqual(answer.document.stages?.map(({ status }) => status), ["cancelled", "cancelled"]);
+});
+
+test("a failed root pretest stops a member's suite, where the root has no check", async () => {
+  const root = workspace({ pretest: "exit 3" }, { test: "rstest run" });
+  rmSync(join(root, "rstest.config.mjs"));
+  const answer = await check(root);
+  assert.deepEqual(answer.document.stages?.map(({ name, status }) => [name, status]), [["pretest:.", "failed"], ["rstest:packages/one", "incomplete"]], answer.stderr);
+});
+
+test("a repository with nothing to check is refused as its plan is, and nothing runs", async () => {
+  const answer = await check(writeRepository({ "package.json": JSON.stringify({ name: "website" }) }));
+  assert.deepEqual(summary(answer), [1, "refused", ["NOTHING_TO_CHECK"]], answer.stderr);
+});
+
+test("a config the override file picks is run, not the one the test script names", async () => {
+  const answer = await check(repository({
+    "a.test.mjs": PASSING,
+    "other.config.mjs": config('include: ["b.test.mjs"]'),
+    "b.test.mjs": testing('test("no", () => { throw new Error("no"); });'),
+    "toolchain.config.json": '{"rstest":{".":"other.config.mjs"}}',
+    "package.json": manifest({ test: "rstest run -c rstest.config.mjs" }),
+  }));
+  assert.deepEqual(summary(answer), [1, "failed", []], answer.stderr);
+});
+
+test("the evidence of the last 20 runs is kept", async () => {
+  const older = Array.from({ length: 25 }, (_, at) => [`node_modules/.cache/toolchain/2000-01-${String(at + 1).padStart(2, "0")}/x`, ""]);
+  const root = repository({ "a.test.mjs": PASSING, ...Object.fromEntries(older) });
+  await check(root);
+  const kept = readdirSync(join(root, "node_modules", ".cache", "toolchain")).sort();
+  assert.deepEqual([kept.length, kept[0]], [20, "2000-01-07"]);
 });
 
 test("check started inside its own run is refused", async () => {

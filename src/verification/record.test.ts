@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { createVerdictReporter, type RunEnd } from "../verdict-reporter.ts";
-import { appendRunRecord, readRunRecords, takeRunRecord } from "./run-record.ts";
+import { appendRunRecord, readRunRecords, takeRunRecord, uniqueFiles } from "./run-record.ts";
 import { expandedCommands, rstestCallsOf } from "./scripts.ts";
 import { writeRepository } from "./test-repository.ts";
 
@@ -35,6 +35,11 @@ test("a file whose worker died is interrupted and no assertion failure; an unhan
   assert.equal(recorded({ results: [{ ...passed, status: "fail", errors: [] }], testResults: [killed] }).assertionFailed, false);
   assert.deepEqual([record.interrupted, record.assertionFailed], [[{ path: "/repo/a.test.ts" }], false]);
   assert.equal(recorded({ results: [died], testResults: [], unhandledErrors: [new Error("x")] }).assertionFailed, true);
+});
+
+test("one file that two projects run is two files", () => {
+  const both = [{ path: "a" }, { path: "a", project: "web" }];
+  assert.deepEqual(uniqueFiles([...both, ...both]), both);
 });
 
 test("the record's variable is taken out of the environment, and asked for again gives the same file", () => {

@@ -45,15 +45,23 @@ function tellBelow(child: ChildProcess, signal: NodeJS.Signals): void {
   }
 }
 
-/** A `script` is run by the shell, as a package manager runs one; else `command` is started with `args`. */
-export type Command = ({ script: string } | { command: string; args: string[] }) & { cwd: string; env: Record<string, string | undefined>; stdout: 1 | 2 };
+/**
+ * A `script` is run by the shell, as a package manager runs one; else `command` is started with `args`. A command that runs scripts itself
+ * (a package manager) has its whole `tree` told of a signal.
+ */
+export type Command = ({ script: string } | { command: string; args: string[]; tree?: boolean }) & { cwd: string; env: Record<string, string | undefined>; stdout: 1 | 2 };
 export type Ended = { code: number | null; signal: NodeJS.Signals | null; error?: string };
 
 export function runChild(run: Command, cancel: Cancel): Promise<Ended> {
   const options = { cwd: run.cwd, env: run.env, stdio: ["ignore", run.stdout, 2] as ["ignore", 1 | 2, 2] };
   return new Promise((done) => {
     const child = "script" in run ? spawn(run.script, { ...options, shell: true }) : spawn(run.command, run.args, options);
-    cancel.tell = "script" in run ? (signal) => tellBelow(child, signal) : (signal) => void child.kill(signal);
+    cancel.tell = (signal) => {
+      if ("script" in run) return tellBelow(child, signal);
+      // The children first: once the manager has ended they are nobody's, and `ps` no longer finds them below it.
+      if (run.tree) tellBelow(child, signal);
+      child.kill(signal);
+    };
     child.once("error", (error) => done({ code: null, signal: null, error: error.message }));
     child.once("exit", (code, signal) => done({ code, signal }));
   });
