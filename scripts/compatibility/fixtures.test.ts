@@ -44,6 +44,8 @@ test("the candidate is installed in place of the declared version, and each way 
     assert.throws(() => run({ absent: ["kept.txt"] }), /kept\.txt is there/);
     assert.throws(() => run({ files: { "package.json": JSON.stringify({ name: "x" }) } }), /does not declare/);
     assert.throws(() => run({ versionDrift: ["package.json: nothing"] }), /versions that differ/);
+    const second = { "package.json": manifest("0.0.1"), "packages/a/package.json": JSON.stringify({ name: "a" }) };
+    assert.throws(() => run({ manifests: [".", "packages/a"], files: second }), /packages\/a\/package\.json does not declare/);
   } finally {
     sandbox.remove();
   }

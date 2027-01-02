@@ -28,6 +28,7 @@ test("a check is sorted by what is red only with the candidate", () => {
   assert.equal(result({}, red(["a > x"]), outcome({ passed: 4 })), "baseline-failure");
   assert.deepEqual(classify({}, red(["a > x"]), red(["a > x", "b > y"], { passed: 2 })), { result: "candidate-regression", found: ["b > y"] });
   assert.equal(result({}, red(["a > x"]), red()), "candidate-regression", "a candidate that names no failed test broke another way");
+  assert.deepEqual(classify({}, outcome(), red([], { passed: 0 })).found, ["the command is red"]);
 });
 
 test("a passing test that is skipped or never collected with the candidate is a regression", () => {
@@ -67,6 +68,8 @@ test("the failed tests of run records are named with their messages, and only pa
     { summary: { tests: 3, passedTests: 1 }, files: [{ testPath: "a.test.ts", status: "fail", results: [{ fullName: "group > bad", status: "fail", errors: [{ message: "no" }] }, { fullName: "good", status: "pass" }] }] },
     { files: [{ testPath: "b.test.ts", status: "fail", results: [], errors: [{ message: "did not load" }] }, { testPath: "c.test.ts", status: "pass" }], unhandledErrors: [{ message: "late" }] },
   ];
+  const both = { files: [{ testPath: "d.test.ts", status: "fail", results: [{ fullName: "bad", status: "fail" }], errors: [{ message: "teardown" }] }] };
+  assert.deepEqual(failedTests([both, {}]).failed, ["d.test.ts", "d.test.ts > bad"], "a file's own error is named beside its failed test");
   assert.deepEqual(failedTests(records), {
     failed: ["a.test.ts > group > bad", "b.test.ts", "unhandled error: late"],
     passed: 1,
@@ -151,6 +154,8 @@ const CONSUMER: Consumer = {
     { id: "same", run: ["node", "-e", "console.log(process.cwd())"], same: true },
     { id: "version", run: ["node", "-p", `require("{prefix}/node_modules/${NAME}/package.json").version`], same: true },
     { id: "red today", run: ["node", "-e", "process.exit(1)"] },
+    { id: "prefix", run: ["node", "-e", "console.log('{prefix}')"], same: true },
+    { id: "explained", run: ["node", "-p", `require("{prefix}/node_modules/${NAME}/package.json").version === "1.0.0" || process.exit(1)`], difference: { kind: "migration-difference", says: "", reason: "the version moved" } },
   ],
   notRun: [{ id: "windows", result: "platform-dependent", reason: "Linux" }],
 };
@@ -168,9 +173,13 @@ test("one consumer run: the candidate is proved loaded, and a name it lost is a 
     assert.equal(report.supplied, true);
     assert.deepEqual(results(report.rows), {
       install: "pass", "candidate loaded": "pass", "used exports": "candidate-regression", same: "pass", version: "candidate-regression",
-      "red today": "baseline-failure", windows: "platform-dependent",
+      "red today": "baseline-failure", prefix: "pass", explained: "migration-difference", windows: "platform-dependent",
     });
-    assert.match(report.rows.find(({ check }) => check === "used exports")?.detail ?? "", /@example-org\/tool\/one has no b/);
+    const detail = (id: string): string => report.rows.find(({ check }) => check === id)?.detail ?? "";
+    assert.match(detail("used exports"), /@example-org\/tool\/one has no b/);
+    assert.match(detail("used exports"), /present 3 of 3/);
+    assert.match(detail("explained"), /the version moved/);
+    assert.doesNotMatch(detail("version"), /present|the version moved/);
   } finally {
     sandbox.remove();
   }
@@ -184,7 +193,7 @@ test("a candidate that does not install is the candidate's regression, and nothi
     const tarball = { path: join(sandbox.root, "absent.tgz"), unpacked: today.unpacked };
     const report = runConsumer({ sandbox, tarball, supplied }, { name: "example-org/widget", commit }, CONSUMER);
     assert.deepEqual(results(report.rows), {
-      install: "candidate-regression", "used exports": "not run", same: "not run", version: "not run", "red today": "baseline-failure", windows: "platform-dependent",
+      install: "candidate-regression", "used exports": "not run", same: "not run", version: "not run", "red today": "baseline-failure", prefix: "not run", explained: "not run", windows: "platform-dependent",
     });
     assert.match(report.rows.find(({ check }) => check === "red today")?.detail ?? "", /the candidate was not run: it did not install/);
   } finally {
@@ -225,7 +234,7 @@ test("a consumer that cannot be fetched still names each check it did not run", 
   try {
     const { supplied } = checkout(sandbox, { path: "/absent.tgz", unpacked: "" });
     const report = runConsumer({ sandbox, tarball: { path: "", unpacked: "" }, supplied }, { name: "example-org/widget", commit: "0".repeat(40) }, CONSUMER);
-    assert.deepEqual(results(report.rows), { fetch: "inaccessible", same: "not run", version: "not run", "red today": "not run", windows: "platform-dependent" });
+    assert.deepEqual(results(report.rows), { fetch: "inaccessible", same: "not run", version: "not run", "red today": "not run", prefix: "not run", explained: "not run", windows: "platform-dependent" });
   } finally {
     sandbox.remove();
   }

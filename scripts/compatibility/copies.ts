@@ -4,7 +4,7 @@
  * checkout of it. A candidate that does not install is the candidate's failure, and nothing is installed in its place.
  */
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { declares, readDependencies, rewriteManifest } from "./manifests.ts";
 import type { Sandbox } from "./sandbox.ts";
@@ -72,7 +72,6 @@ export function installCopy(sandbox: Sandbox, copy: Copy, installing: Installing
   if (tarball !== undefined && install !== "npm-temporary") {
     for (const folder of copy.manifests) rewriteManifest(join(copy.root, folder), { [imports]: `file:${tarball.path}` });
   }
-  if (install === "npm-temporary") writeFileSync(join(sandbox.root, "empty.json"), "{}");
   const [command, ...args] = installCommand(copy, installing);
   sandbox.run(command, args, { cwd: copy.root, timeout: INSTALL_LIMIT_MS });
   return [command, ...args].join(" ");
