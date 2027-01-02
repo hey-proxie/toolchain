@@ -383,6 +383,103 @@ test("--check fails when the file is missing, and when a frozen ignore is delete
   });
 });
 
+// ---- --write never ends a freeze (HEY-687) ------------------------------------------------------------------------------------------------
+
+const extrasText = (extras: Record<string, unknown>): string => manifest({ ...(JSON.parse(LAB_ON_DISK()[DEPENDABOT_EXTRA_FILE] ?? "{}") as object), ...extras });
+const readAt = (root: string, file: string): string => readFileSync(join(root, file), "utf8");
+/** A repository written with `extras`, whose extras file is then `after`: what `--write` does next is the case. */
+const rewrittenWith = (extras: Record<string, unknown>, after: Record<string, unknown>, body: (disk: Parameters<Parameters<typeof onDisk>[1]>[0]) => void): void => {
+  onDisk({ ...LAB_ON_DISK(), [DEPENDABOT_EXTRA_FILE]: extrasText(extras) }, (disk) => {
+    assert.equal(disk.run("--write", "--root", disk.root).code, 0, "positive control: the first write succeeds");
+    writeFileSync(join(disk.root, DEPENDABOT_EXTRA_FILE), extrasText(after));
+    body(disk);
+  });
+};
+
+test("--write over a file with a freeze the extras lack exits 2, names it, prints its entry and changes neither file", () => {
+  rewrittenWith({ npm: { frozen: FREEZES } }, {}, ({ root, run }) => {
+    writeFileSync(join(root, DEPENDABOT_AUTO_FILE), "# the committed workflow\n");
+    const committed = readAt(root, DEPENDABOT_FILE);
+    const refused = run("--write", "--root", root);
+    assert.equal(refused.code, 2);
+    const message = refused.error.join("\n");
+    assert.match(message, /nothing was written: .*@example-org\/pinned-worker \(npm\), @vendor\/picker \(npm\), and the new file would not ignore them/);
+    assert.match(message, /To keep a freeze, add its entry to \.github\/dependabot-extra\.json:\n\{/);
+    const pasted = message.slice(message.indexOf("\n{") + 1, message.lastIndexOf("\n}") + 2);
+    assert.deepEqual(JSON.parse(pasted), { npm: { frozen: FREEZES } });
+    assert.match(message, /delete its entry from \.github\/dependabot-extra\.json and its two lines from \.github\/dependabot\.yml/);
+    assert.equal(readAt(root, DEPENDABOT_FILE), committed);
+    assert.equal(readAt(root, DEPENDABOT_AUTO_FILE), "# the committed workflow\n");
+    assert.throws(() => writeDependabotConfig({ root }), /nothing was written/, "the function refuses too");
+
+    writeFileSync(join(root, DEPENDABOT_EXTRA_FILE), extrasText(JSON.parse(pasted) as Record<string, unknown>));
+    assert.equal(run("--write", "--root", root).code, 0, "with the printed entry in the extras, it writes");
+    assert.equal(readAt(root, DEPENDABOT_FILE), committed);
+  });
+});
+
+test("a freeze deleted from the extras AND the file is ended: --write writes", () => {
+  rewrittenWith({ npm: { frozen: [FREEZES[1]] } }, {}, ({ root, run }) => {
+    const ended = readAt(root, DEPENDABOT_FILE).split("\n").filter((line) => !line.includes(FREEZES[1].reason) && !line.includes('"@vendor/picker"')).join("\n");
+    writeFileSync(join(root, DEPENDABOT_FILE), ended);
+    assert.equal(run("--write", "--root", root).code, 0);
+    assert.doesNotMatch(readAt(root, DEPENDABOT_FILE), /vendor/);
+  });
+});
+
+test("a frozen name that stays ignored for another reason is not refused", () => {
+  rewrittenWith({ npm: { frozen: [FREEZES[1]] } }, { npm: { ignore: [{ name: "@vendor/picker", reason: "owned here" }] } }, ({ root, run }) => {
+    assert.equal(run("--write", "--root", root).code, 0);
+    assert.match(readAt(root, DEPENDABOT_FILE), /# owned here\n +- dependency-name: "@vendor\/picker"/);
+  });
+});
+
+test("the same name ignored in another ecosystem does not cover a freeze", () => {
+  rewrittenWith({ "github-actions": { frozen: [FREEZES[1]] } }, { npm: { ignore: [{ name: "@vendor/picker", reason: "npm's own" }] } }, ({ root, run }) => {
+    const refused = run("--write", "--root", root);
+    assert.equal(refused.code, 2);
+    assert.match(refused.error.join("\n"), /@vendor\/picker \(github-actions\), and the new file would not ignore it\./);
+  });
+});
+
+test("a freeze is read from a hand-edited file too: other quotes, a comment of its own, a comment after the name, a blank line", () => {
+  for (const lines of [
+    ["      # FROZEN: held", "      - dependency-name: 'left-pad'"],
+    ["      # FROZEN: held", "      # see the runbook", "      - dependency-name: left-pad # by hand"],
+    ["      # FROZEN: held", "", "      - dependency-name: left-pad"],
+  ]) {
+    const committed = ["updates:", '  - package-ecosystem: "npm"', "    ignore:", ...lines, ""].join("\n");
+    onDisk({ ...LAB_ON_DISK(), [DEPENDABOT_FILE]: committed }, ({ root, run }) => {
+      const refused = run("--write", "--root", root);
+      assert.equal(refused.code, 2, lines.join(" / "));
+      assert.match(refused.error.join("\n"), /"name": "left-pad",\n +"reason": "held"/);
+    });
+  }
+});
+
+test("a FROZEN comment covers only the name under it, and a name with no such comment is not a freeze", () => {
+  const committed = ["updates:", "  - package-ecosystem: npm", "    ignore:", "      # FROZEN: held", '      - dependency-name: "@example-org/lab"', '      - dependency-name: "left-pad"', ""].join("\n");
+  onDisk({ ...LAB_ON_DISK(), [DEPENDABOT_FILE]: committed }, ({ root, run }) => {
+    assert.equal(run("--write", "--root", root).code, 0, "@example-org/lab is still ignored, and left-pad was never frozen");
+  });
+});
+
+test("a freeze in an ecosystem the new file no longer has does not refuse: nothing there is proposed", () => {
+  const committed = ["updates:", "  - package-ecosystem: pip", "    ignore:", "      # FROZEN: held", '      - dependency-name: "ruff"', ""].join("\n");
+  onDisk({ ...LAB_ON_DISK(), [DEPENDABOT_FILE]: committed }, ({ root, run }) => {
+    assert.equal(run("--write", "--root", root).code, 0);
+  });
+});
+
+test("the extras example in MIGRATION.md is accepted, and every name it freezes is ignored", () => {
+  const guide = readFileSync(join(PACKAGE, "MIGRATION.md"), "utf8");
+  const example = /```json\n([\s\S]*?)```/.exec(guide)?.[1] ?? "";
+  const names = (parseExtras(example).npm?.frozen ?? []).map(({ name }) => name);
+  assert.equal(names.length, 4);
+  const ignored = ignoredIn(entryFor({ "package.json": manifest({ name: "x" }), [DEPENDABOT_EXTRA_FILE]: example }, "npm"));
+  for (const name of names) assert.ok(ignored.includes(name), name);
+});
+
 test("--write also writes dependabot-auto.yml, and --check fails with its diff when that file is edited by hand or missing (A11-254)", () => {
   onDisk(LAB_ON_DISK(), ({ root, run }) => {
     const wrote = run("--write", "--root", root);
