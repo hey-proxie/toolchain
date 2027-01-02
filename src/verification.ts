@@ -5,7 +5,7 @@
  * VERSIONING: adding a field keeps `schemaVersion` 1; removing one, or changing what it means, needs 2. A reader ignores what it does not know.
  */
 export { SCHEMA_VERSION, KINDS, type Kind, type VerificationDocument, type Problem, type ProblemCode, type Check, type SelectedFile,
-  type Selection, type Stage, type Repository, type Setting } from "./verification/document.ts";
+  type Selection, type SelectionReport, type Stage, type Repository, type Setting } from "./verification/document.ts";
 export { STATUSES, combineStatus, exitCodeFor, type Status, type StageOutcome } from "./verification/status.ts";
 export { readVerificationDocument, isVerifiedPass } from "./verification/reader.ts";
 export type { Provider, Discovered, Scope } from "./verification/provider.ts";

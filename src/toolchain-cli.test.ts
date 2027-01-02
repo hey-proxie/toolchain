@@ -125,9 +125,72 @@ test("a plan of an executable config says the files are not known, and why, unle
   assert.deepEqual([document.mode, document.base, document.fallbackReasons], ["full", null, []]);
 });
 
-test("a changed plan runs everything and says that selection is not there yet", () => {
-  const { document } = ask(repository("single"), ["check", "--plan", "--changed"]);
-  assert.deepEqual([document.mode, document.fallbackReasons], ["changed", ["selection-not-available"]]);
+/** The single fixture with this package's rstest, its two tests importing a source each, committed, and one source changed. */
+function changedRepository(settings?: object): string {
+  const files: Record<string, string> = {
+    ...fixture("single"),
+    ".gitignore": "node_modules/\n",
+    "rstest.config.mjs": "export default { include: ['src/*.test.ts'] };\n",
+    "src/a.ts": "export const a = 1;\n",
+    "src/b.ts": "export const b = 1;\n",
+    "src/a.test.ts": 'import "./a.ts";\n',
+    "src/b.test.ts": 'import "./b.ts";\n',
+    "notes.md": "",
+    ...(settings === undefined ? {} : { "toolchain.config.json": JSON.stringify({ selection: settings }) }),
+  };
+  delete files["node_modules/@rstest/core/package.json"];
+  const root = writeRepository(files);
+  linkRstest(root);
+  git(root, "init", "-q", "-b", "main");
+  git(root, "add", "-A");
+  git(root, "commit", "-qm", "all");
+  return root;
+}
+
+const changedPlan = (root: string, ...more: string[]): Answer => ask(root, ["check", "--plan", "--changed", "--base", "HEAD", ...more]);
+
+test("a changed plan is in shadow mode: everything is selected, beside what would have been", () => {
+  const root = changedRepository();
+  writeFileSync(join(root, "src/a.ts"), "export const a = 2;\n");
+  const { document } = changedPlan(root, "--trust-config");
+  assert.deepEqual([document.status, document.fallbackReasons], ["pass", ["selection-in-shadow"]]);
+  assert.deepEqual(document.selected?.[0].files?.map(({ path }) => path), ["src/a.test.ts", "src/b.test.ts"]);
+  assert.deepEqual(document.selection?.wouldSelect, [{ check: "rstest", reason: "changed-selection", files: [{ path: "src/a.test.ts", reason: "reaches:src/a.ts" }] }]);
+  assert.equal(document.selection?.mergeBase?.length, 40);
+});
+
+test("with selection on, the choice is what is selected", () => {
+  const root = changedRepository({ mode: "on" });
+  writeFileSync(join(root, "src/a.ts"), "export const a = 2;\n");
+  const { document } = changedPlan(root, "--trust-config");
+  assert.deepEqual([document.fallbackReasons, document.selected?.[0].files], [[], [{ path: "src/a.test.ts", reason: "reaches:src/a.ts" }]]);
+});
+
+test("with selection on, nothing changed and nothing but ignored files are skipped, each with its reason", () => {
+  const root = changedRepository({ mode: "on", ignore: ["*.md"] });
+  const unchanged = changedPlan(root, "--trust-config");
+  assert.deepEqual([unchanged.code, unchanged.document.status, unchanged.document.reason], [0, "skipped", "nothing-changed"]);
+  writeFileSync(join(root, "notes.md"), "more\n");
+  const ignored = changedPlan(root, "--trust-config").document;
+  assert.deepEqual([ignored.status, ignored.reason, ignored.selected?.[0].files], ["skipped", "no-test-selected", []]);
+  assert.deepEqual(ignored.exclusions, [{ path: "notes.md", reason: "ignored-by:*.md" }]);
+});
+
+test("a changed plan of an untrusted config chooses nothing and asks rstest nothing", () => {
+  const root = changedRepository({ mode: "on" });
+  writeFileSync(join(root, "rstest.config.mjs"), "throw new Error('ran');\n");
+  const { document, stderr } = changedPlan(root);
+  assert.deepEqual([document.status, document.fallbackReasons, document.selected?.[0].files, document.selection], ["pass", ["config-not-trusted"], null, undefined]);
+  assert.equal(stderr, "");
+});
+
+test("a wrong selection setting is refused, naming what is wrong", () => {
+  for (const [settings, wrong] of [[[], /is not an object/], [null, /is not an object/], ["on", /is not an object/], [{ mod: "on" }, /unknown key mod/],
+    [{ mode: "off" }, /"mode"/], [{ always: "src" }, /"always"/], [{ ignore: [1] }, /"ignore"/]] as const) {
+    const { document } = ask(repository("single", { "toolchain.config.json": JSON.stringify({ selection: settings }) }), ["capabilities"]);
+    assert.deepEqual([document.status, codes(document)], ["refused", ["OVERRIDE_INVALID"]], JSON.stringify(settings));
+    assert.match(document.problems[0].message, wrong);
+  }
 });
 
 test("a base that is no commit is refused, and its config is not run", () => {

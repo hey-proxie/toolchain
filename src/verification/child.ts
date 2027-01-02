@@ -49,11 +49,11 @@ function tellBelow(child: ChildProcess, signal: NodeJS.Signals): void {
  * A `script` is run by the shell, as a package manager runs one; else `command` is started with `args`. A command that runs scripts itself
  * (a package manager) has its whole `tree` told of a signal.
  */
-export type Command = ({ script: string } | { command: string; args: string[]; tree?: boolean }) & { cwd: string; env: Record<string, string | undefined>; stdout: 1 | 2 };
+export type Command = ({ script: string } | { command: string; args: string[]; tree?: boolean }) & { cwd: string; env: Record<string, string | undefined>; stdout: 1 | 2; timeout?: number };
 export type Ended = { code: number | null; signal: NodeJS.Signals | null; error?: string };
 
 export function runChild(run: Command, cancel: Cancel): Promise<Ended> {
-  const options = { cwd: run.cwd, env: run.env, stdio: ["ignore", run.stdout, 2] as ["ignore", 1 | 2, 2] };
+  const options = { cwd: run.cwd, env: run.env, timeout: run.timeout, stdio: ["ignore", run.stdout, 2] as ["ignore", 1 | 2, 2] };
   return new Promise((done) => {
     const child = "script" in run ? spawn(run.script, { ...options, shell: true }) : spawn(run.command, run.args, options);
     cancel.tell = (signal) => {
