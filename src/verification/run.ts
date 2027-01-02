@@ -5,11 +5,11 @@
 import { existsSync, mkdirSync, readdirSync, realpathSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { forwardSignals, runChild, type Cancel } from "./child.ts";
-import { chosenBy, discover, doctor, listedFor, plan, type PlanRequest } from "./commands.ts";
+import { discover, doctor, listedFor, plan, type PlanRequest } from "./commands.ts";
 import type { Check, FileIdentity, Problem, Selection, Stage, TestCounts, VerificationDocument } from "./document.ts";
-import type { Provider, Ran } from "./provider.ts";
+import type { Answers, Provider, Ran } from "./provider.ts";
 import { redact } from "./redact.ts";
-import { choose, nothingToRun, seenBy, unchosen, type Choice } from "./selection.ts";
+import { asksOf, choose, nothingToRun, seenBy, unchosen, type Choice, type Listed } from "./selection.ts";
 import { uniqueFiles } from "./run-record.ts";
 import { INSIDE_CHECK } from "./rstest-provider.ts";
 import { combineStatus, type Status } from "./status.ts";
@@ -83,10 +83,43 @@ async function suite(check: Check, ready: boolean, { request, root, directory, c
   if (ran.problem) results.problems.push(ran.problem);
 }
 
-/** What `--changed` chooses, from the repository as it is once its `pretest` scripts have built what they build. */
-function choiceFor(checks: Check[], { request, root }: Run): Choice {
-  const listed = listedFor(checks, request, root, { trusted: true, reason: "fallback-full-run" });
-  return chosenBy({ ...request, root, trustConfig: true }, listed, discover({ ...request, root }));
+/**
+ * What `--changed` chooses, from the repository as it is once its `pretest` scripts have built what they build. rstest is asked ahead, so that a
+ * signal meanwhile is acted on, and the choice is then made from its answers.
+ */
+async function choiceFor(checks: Check[], { request, root, cancel }: Run): Promise<Choice> {
+  const found = discover({ ...request, root });
+  const seen = seenBy({ root, env: request.env, base: request.base, settings: found.settings, files: found.files });
+  const asks = asksOf(seen, checks);
+  const answers = new Map<string, Answers>();
+  const listed: Listed[] = [];
+  for (const check of checks) {
+    const { selector } = request.providers.find(({ id }) => id === check.provider) as Provider;
+    const answered = await selector?.ahead(check, { root, env: request.env }, asks, cancel);
+    if (answered === undefined) {
+      listed.push(...listedFor([check], request, root, { trusted: true, reason: "fallback-full-run" }));
+      continue;
+    }
+    answers.set(check.id, answered);
+    listed.push({ of: check, check: check.id, files: filesOrUnknown(answered), reason: "fallback-full-run" });
+  }
+  return choose(seen, listed, request.providers.map((provider) => answering(provider, answers)), found.packages);
+}
+
+function filesOrUnknown(answers: Answers): Listed["files"] {
+  try {
+    return answers.all().map((path) => ({ path, reason: "fallback-full-run" }));
+  } catch {
+    return null;
+  }
+}
+
+/** The provider with what it was already asked in place of asking. */
+function answering(provider: Provider, answers: Map<string, Answers>): Provider {
+  const { selector } = provider;
+  if (selector === undefined) return provider;
+  const of = ({ id }: Check): Answers => answers.get(id) as Answers;
+  return { ...provider, selector: { ...selector, related: (check, _, path) => of(check).related(path), changed: (check) => of(check).changed() } };
 }
 
 /** The choice that runs nothing, where that is known before any code of the repository has run. */
@@ -109,7 +142,7 @@ async function runChecks(checks: Check[], run: Run): Promise<void> {
   }
   const passed = new Map<string, boolean>();
   for (const scope of new Set([".", ...checks.map((check) => check.scope)])) passed.set(scope, run.cancel.signal === null && await pretest(scope, run));
-  if (run.request.mode === "changed" && run.cancel.signal === null) run.choice = choiceFor(checks, run);
+  if (run.request.mode === "changed" && run.cancel.signal === null) run.choice = await choiceFor(checks, run);
   for (const check of checks) await suite(check, passed.get(".") === true && passed.get(check.scope) === true, run);
 }
 
@@ -138,9 +171,10 @@ function reportOf(planned: VerificationDocument, { results, choice = unchosen([]
   const { selection } = choice;
   const leftOut = results.ran.flatMap(({ check, ran }) => {
     const would = selection.wouldSelect.find((one) => one.check === check)?.files;
-    return would ? ran.failed.filter((path) => !would.some((file) => file.path === path)) : [];
+    return would ? (ran.failed ?? []).filter((path) => !would.some((file) => file.path === path)) : [];
   });
-  const missed = [...new Set(leftOut)].sort();
+  // Not said at all where a run did not name its failed files: an empty list would read as "nothing missed".
+  const missed = results.ran.every(({ ran }) => ran.failed !== undefined) ? [...new Set(leftOut)].sort() : undefined;
   return {
     selected: selectedBy(results.ran, choice.selected),
     exclusions: [...planned.exclusions ?? [], ...choice.ignored],

@@ -71,9 +71,14 @@ export function rstestCallsOf(commands: string[][]): { runs: boolean; watches: b
   };
 }
 
+/** These change what the commands after them see, which a listing of test files would not. */
+const CHANGES_THE_SHELL = new Set(["cd", "pushd", "export", "unset", "set", "source", "."]);
+const RUNS_ANOTHER = new Set(["npx", "pnpm", "yarn", "exec"]);
+
 /**
  * Whether test files appended to the `test` script reach its one run of rstest and nothing else: its commands are joined by `&&` alone, the
- * last one calls rstest itself, and that call has no argument but its config.
+ * last one calls rstest itself, and that call has no argument but its config. No variable is set for it, and no command before it changes the
+ * directory or the environment: rstest is asked which tests there are without the script, so it must see what the script's run sees.
  */
 export function takesFiles(scripts: Record<string, string>): boolean {
   const script = scripts.test ?? "";
@@ -81,6 +86,8 @@ export function takesFiles(scripts: Record<string, string>): boolean {
   const last = commandsOf(script).at(-1);
   if (last === undefined || testRunsOf(expandedCommands("test", scripts)).length !== 1) return false;
   const [program, ...args] = programOf(last);
+  if (!last.slice(0, last.length - args.length - 1).every((word) => RUNS_ANOTHER.has(word))) return false;
+  if (commandsOf(script).some(([word]) => CHANGES_THE_SHELL.has(word))) return false;
   const rest = args[0] === "run" ? args.slice(1) : args;
   const isConfig = (arg: string, at: number): boolean => /^(?:--config|-c)(?:=|$)/.test(arg) || /^(?:--config|-c)$/.test(rest[at - 1] ?? "");
   return program === "rstest" && rest.every(isConfig);

@@ -4,7 +4,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { mkdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -256,11 +256,11 @@ test("always names tests that run with any change, and with none", () => {
 });
 
 test("files appended to the test script reach rstest only where nothing else would take them", () => {
-  for (const script of ["rstest", "rstest run", "NODE_ENV=test rstest run -c a.mjs", "tsc --noEmit && pnpm exec rstest run --config=a.mjs"]) {
+  for (const script of ["rstest", "rstest run", "NODE_ENV=test tsc && rstest run -c a.mjs", "tsc --noEmit && pnpm exec rstest run --config=a.mjs"]) {
     assert.ok(takesFiles({ test: script }), script);
   }
   for (const script of ["rstest run && node after.js", "rstest run; true", "rstest run || true", "rstest run | tee log", "rstest run > log",
-    "rstest run & wait", "rstest run # all", "rstest run src", "rstest run --coverage", "rstest run && rstest run", "pnpm run unit"]) {
+    "rstest run & wait", "ALL=1 rstest run", "export ALL=1 && rstest run", "cd web && rstest run", "cross-env ALL=1 rstest run", "env ALL=1 rstest run", "rstest run # all", "rstest run src", "rstest run --coverage", "rstest run && rstest run", "pnpm run unit"]) {
     assert.ok(!takesFiles({ test: script, unit: "rstest run" }), script);
   }
   assert.ok(!takesFiles({}));
@@ -342,4 +342,47 @@ test("a chosen file that rstest does not run leaves the run incomplete", () => {
   change(root, "packages/core/src/shared.ts");
   const ran = checked(root);
   assert.deepEqual([ran.document.status, ran.document.files?.missing], ["incomplete", [{ path: "packages/core/test/shared.test.ts" }]], ran.stderr);
+});
+
+test("a file the config imports, and a package that depends optionally, are not narrowed past", () => {
+  const imported = workspace({ "env.mjs": "export const flag = 1;\n", "rstest.config.mjs": config('import "./env.mjs";') });
+  change(imported, "env.mjs", "export const flag = 2;\n");
+  assert.deepEqual(would(planned(imported)).reasons, ["widens:env.mjs", "selection-in-shadow"]);
+  const optional = workspace({ "packages/app/package.json": FILES["packages/app/package.json"].replace('"dependencies"', '"optionalDependencies"') });
+  change(optional, "packages/core/src/math.ts");
+  assert.equal(would(planned(optional)).files[OTHER], "depends-on:@w/core");
+});
+
+test("with selection on, a choice whose tests are all skipped is skipped, not refused", () => {
+  const root = workspace({ ...ON, "packages/app/test/total.test.ts": 'import { test } from "node:test";\nimport "../src/total.ts";\ntest.skip("later", () => {});\n' });
+  change(root, "packages/app/src/total.ts");
+  const ran = checked(root);
+  assert.deepEqual([ran.code, ran.document.status, ran.document.stages?.[0].reason], [0, "skipped", "every chosen test is skipped"], ran.stderr);
+});
+
+test("a run whose reporter names no failed files claims no misses", () => {
+  const strip = config(`import fs from "node:fs";
+if (process.argv.includes("run")) process.on("exit", () => {
+  const path = process.env.KEPT_RECORD;
+  if (path) fs.writeFileSync(path, fs.readFileSync(path, "utf8").replace(/"failed":\\[[^\\]]*\\],/g, ""));
+});
+process.env.KEPT_RECORD ??= process.env.TOOLCHAIN_RUN_RECORD;`);
+  const root = workspace({ "rstest.config.mjs": strip });
+  change(root, "packages/app/src/total.ts");
+  const ran = checked(root);
+  assert.deepEqual([ran.document.status, ran.document.selection?.missed], ["pass", undefined], ran.stderr);
+});
+
+test("a signal while tests are being chosen ends the run at once, as a cancelled one", async () => {
+  const slow = config('if (process.argv.includes("--related")) { process.stderr.write("ASKING\\n"); await new Promise((done) => setTimeout(done, 60_000)); }');
+  const root = workspace({ "rstest.config.mjs": slow });
+  change(root, "packages/core/src/math.ts");
+  const child = spawn(process.execPath, [BIN, "check", "--changed", "--base", "base", "--json"], { cwd: root, env });
+  let stdout = "";
+  child.stdout.on("data", (chunk: Buffer) => void (stdout += chunk.toString()));
+  child.stderr.on("data", (chunk: Buffer) => { if (chunk.includes("ASKING")) child.kill("SIGTERM"); });
+  const limit = setTimeout(() => child.kill("SIGKILL"), 30_000);
+  const code = await new Promise((done) => child.on("close", done));
+  clearTimeout(limit);
+  assert.deepEqual([code, readVerificationDocument(stdout).status], [143, "cancelled"]);
 });

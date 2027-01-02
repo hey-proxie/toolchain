@@ -37,7 +37,14 @@ export type Selector = {
   related: (check: Check, asked: Asked, path: string) => string[];
   /** The test files the check's runner takes for changed since `base`, by its own rules. */
   changed: (check: Check, asked: Asked, base: string) => string[];
+  /**
+   * The same answers asked ahead, without holding the event loop, so that a signal to a run is acted on; it asks no more after one. `all` is
+   * every test file of the check. Each throws where its question was not answered.
+   */
+  ahead: (check: Check, asked: Asked, asks: { paths: string[]; base?: string }, cancel: Cancel) => Promise<Answers>;
 };
+
+export type Answers = { all: () => string[]; related: (path: string) => string[]; changed: () => string[] };
 
 /** What one run came to, with its paths from the repository's root. */
 export type Ran = {
@@ -48,7 +55,7 @@ export type Ran = {
   files: { planned: FileIdentity[]; started: FileIdentity[]; completed: FileIdentity[]; missing: FileIdentity[] };
   tests?: TestCounts;
   /** The files with a failed test, or that failed themselves. */
-  failed: string[];
+  failed?: string[];
   artifacts: Artifact[];
 };
 

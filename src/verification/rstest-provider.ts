@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, posix, relative, resolve } from "node:path";
+import { runChild, type Cancel } from "./child.ts";
 import type { Check, Problem, Setting, Unmanaged } from "./document.ts";
 import type { Asked, Discovered, Listed, ListRequest, Provider, Scope, Selector } from "./provider.ts";
 import { runRstest, type Suite } from "./rstest-run.ts";
@@ -172,18 +173,33 @@ function doctor(check: Check, { root }: { root: string }): Problem[] {
   });
 }
 
-/** `rstest list` runs the config, so what it and its config print goes to stderr and the list is read from a file. */
-function listedByRstest(check: Check, bin: string, { root, env }: Asked, which: string[] = []): string[] {
+/** How long one listing may take. */
+const LIST_LIMIT_MS = 120_000;
+
+/** One `rstest list`, which runs the config: what it and its config print goes to stderr and the list is read from a file. */
+function listing(check: Check, bin: string, { root, env }: Asked, which: string[]) {
   const directory = mkdtempSync(join(tmpdir(), "toolchain-list-"));
   const out = join(directory, "files.json");
+  const config = check.config === null ? [] : ["--config", relative(check.scope, check.config)];
+  return {
+    command: process.execPath,
+    args: [bin, "list", ...which, "--filesOnly", "--json", out, ...config],
+    options: { cwd: join(root, check.scope), env: { ...env, [INSIDE_CHECK]: "1" }, timeout: LIST_LIMIT_MS },
+    read: (): string[] => {
+      const listed = JSON.parse(readFileSync(out, "utf8")) as { file: string }[];
+      return [...new Set(listed.map(({ file }) => relative(root, resolve(root, check.scope, file))))].sort();
+    },
+    remove: (): void => rmSync(directory, { recursive: true, force: true }),
+  };
+}
+
+function listedByRstest(check: Check, bin: string, asked: Asked, which: string[] = []): string[] {
+  const { command, args, options, read, remove } = listing(check, bin, asked, which);
   try {
-    const config = check.config === null ? [] : ["--config", relative(check.scope, check.config)];
-    execFileSync(process.execPath, [bin, "list", ...which, "--filesOnly", "--json", out, ...config],
-      { cwd: join(root, check.scope), env: { ...env, [INSIDE_CHECK]: "1" }, stdio: ["ignore", 2, 2], timeout: 120_000 });
-    const listed = JSON.parse(readFileSync(out, "utf8")) as { file: string }[];
-    return [...new Set(listed.map(({ file }) => relative(root, resolve(root, check.scope, file))))].sort();
+    execFileSync(command, args, { ...options, stdio: ["ignore", 2, 2] });
+    return read();
   } finally {
-    rmSync(directory, { recursive: true, force: true });
+    remove();
   }
 }
 
@@ -221,20 +237,52 @@ function suiteOf(check: Check, root: string): Suite {
 /** The caller has asked `doctor` first, so rstest is there. */
 const run: Provider["run"] = (check, request) => runRstest(check, suiteOf(check, request.root), request);
 
-/** The repository's own rstest, asked which tests a change reaches; it throws where it cannot say. */
-function askRstest(check: Check, asked: Asked, which: string[]): string[] {
-  const bin = inNodeModules(resolve(asked.root, check.scope), "@rstest/core/bin/rstest.js");
+function rstestOf(check: Check, root: string): string {
+  const bin = inNodeModules(resolve(root, check.scope), "@rstest/core/bin/rstest.js");
   if (bin === null) throw new Error(`@rstest/core is not installed for ${check.scope}`);
-  return listedByRstest(check, bin, asked, which);
+  return bin;
 }
+
+/** The repository's own rstest, asked which tests a change reaches; it throws where it cannot say. */
+const askRstest = (check: Check, asked: Asked, which: string[]): string[] => listedByRstest(check, rstestOf(check, asked.root), asked, which);
+
+async function askedRstest(check: Check, asked: Asked, which: string[], cancel: Cancel): Promise<string[]> {
+  const { command, args, options, read, remove } = listing(check, rstestOf(check, asked.root), asked, which);
+  try {
+    const ended = await runChild({ command, args, ...options, stdout: 2 }, cancel);
+    if (ended.code !== 0) throw new Error(`rstest list ended with ${ended.error ?? ended.signal ?? ended.code}`);
+    return read();
+  } finally {
+    remove();
+  }
+}
+
+const relatedTo = (root: string, path: string): string[] => ["--related", join(root, path)];
+const changedFrom = (base: string): string[] => ["--changed", base];
+
+const ahead: Selector["ahead"] = async (check, asked, { paths, base }, cancel) => {
+  const questions = [[], ...paths.map((path) => relatedTo(asked.root, path)), ...(base === undefined ? [] : [changedFrom(base)])];
+  const answers = new Map<string, string[] | Error>();
+  for (const which of questions) {
+    if (cancel.signal !== null) break;
+    answers.set(which.join("\0"), await askedRstest(check, asked, which, cancel).catch((cause: Error) => cause));
+  }
+  const answer = (which: string[]): string[] => {
+    const found = answers.get(which.join("\0"));
+    if (found === undefined || found instanceof Error) throw found ?? new Error("rstest was not asked");
+    return found;
+  };
+  return { all: () => answer([]), related: (path) => answer(relatedTo(asked.root, path)), changed: () => answer(changedFrom(base as string)) };
+};
 
 const selector: Selector = {
   narrows: (check, root) => {
     const suite = suiteOf(check, root);
     return !("script" in suite) || takesFiles(readScripts(root, check));
   },
-  related: (check, asked, path) => askRstest(check, asked, ["--related", join(asked.root, path)]),
-  changed: (check, asked, base) => askRstest(check, asked, ["--changed", base]),
+  related: (check, asked, path) => askRstest(check, asked, relatedTo(asked.root, path)),
+  changed: (check, asked, base) => askRstest(check, asked, changedFrom(base)),
+  ahead,
 };
 
 export function rstestProvider(ranges: Ranges): Provider {

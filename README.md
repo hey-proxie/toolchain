@@ -278,14 +278,14 @@ What changed is the merge base of `HEAD` and the base (`--base`, else `origin/HE
 | Reason | When |
 | --- | --- |
 | `not-reached:<path>` | no test imports a changed file: a deleted or renamed file, a type-only file, a file loaded by a computed `import()` or read by path, a document |
-| `widens:<path>` | a changed `package.json`, lockfile, `tsconfig*.json`, rstest or Rslib config, `.npmrc`, `toolchain.config.json` or file under `.github/` |
+| `widens:<path>` | a changed `package.json`, lockfile, `tsconfig*.json`, rstest or Rslib config or a file it imports by path, `.npmrc`, `toolchain.config.json` or file under `.github/` |
 | `too-many-files` | more than 20 files changed, not counting ignored ones |
 | `no-base`, `no-merge-base`, `git-failed`, `not-the-repository-root` | what changed cannot be told |
 | `selection-failed` | rstest could not answer |
-| `script-cannot-select:<check>` | that check only: its `test` script is not commands joined by `&&` of which only the last runs rstest, with no argument but its config |
+| `script-cannot-select:<check>` | that check only: its `test` script is not commands joined by `&&` of which only the last runs rstest, with no argument but its config and no variable set |
 | `provider-cannot-select:<check>` | that check only: its kind of check cannot choose |
 
-A test that reads a file by a path it builds is not seen when another test imports that file: shadow mode shows it, and `always` closes it. With `on`, nothing changed, or only ignored files, is `skipped` with the reason `nothing-changed` or `no-test-selected`, and a chosen file with no result is `incomplete`. A plan chooses only with `--trust-config`, since asking rstest runs the config (`config-not-trusted`).
+A test that reads a file, rather than importing it, is seen only where the test file's own text names it: a path it builds, or one written in a helper, is not seen when another test imports the file. Shadow mode shows it, and `always` closes it. A coverage threshold in the config measures only the chosen files, so it can turn a narrowed run red. With `on`, nothing changed, or only ignored files, is `skipped` with the reason `nothing-changed` or `no-test-selected`, and a chosen file with no result is `incomplete`. A plan chooses only with `--trust-config`, since asking rstest runs the config (`config-not-trusted`).
 
 ## Time limits, and a run that ends at its first failure
 

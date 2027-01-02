@@ -25,13 +25,14 @@ type Total = RunRecord & { unfinished: boolean };
 
 /** All the runs of one suite as one. */
 function totalOf({ records, unrecorded, unfinished }: RunRecords): Total {
-  const list = (kind: "planned" | "started" | "completed" | "failed" | "interrupted"): FileIdentity[] => union(records.map((record) => record[kind]));
+  const list = (kind: "planned" | "started" | "completed" | "interrupted"): FileIdentity[] => union(records.map((record) => record[kind]));
   const count = (kind: keyof TestCounts): number => records.reduce((sum, { tests }) => sum + tests[kind], 0);
   return {
     planned: union([list("planned"), unrecorded]),
     started: list("started"),
     completed: list("completed"),
-    failed: list("failed"),
+    // Left out where a run's reporter is one that does not name them, so that no reader takes the list for the whole.
+    failed: records.every(({ failed }) => failed !== undefined) ? union(records.map(({ failed = [] }) => failed)) : undefined,
     interrupted: list("interrupted"),
     missing: union([...records.map(missingOf), unrecorded]),
     tests: { passed: count("passed"), failed: count("failed"), skipped: count("skipped"), todo: count("todo") },
@@ -46,7 +47,9 @@ const unrecorded = (check: Check, how: string): Problem => ({ code: "RUN_LEFT_NO
     "the ones defineToolchainConfig of this version sets (a --reporter option replaces them)" });
 
 /** Worst first, as `STATUSES` is: the first that holds is the suite's. */
-function verdictOf(check: Check, total: Total, { how, code, cancelled }: { how: string; code: number | null; cancelled: boolean }): Verdict {
+type Outcome = { how: string; code: number | null; cancelled: boolean; narrowed: boolean };
+
+function verdictOf(check: Check, total: Total, { how, code, cancelled, narrowed }: Outcome): Verdict {
   const { tests, assertionFailed, interrupted, signal, missing, unfinished } = total;
   // Named beside a failed test too, so that the reader does not take every red file for a wrong assertion.
   const dead: Problem | undefined = interrupted.length === 0 ? undefined : { code: "WORKER_INTERRUPTED", path: check.scope,
@@ -56,7 +59,10 @@ function verdictOf(check: Check, total: Total, { how, code, cancelled }: { how: 
   if (unfinished) return { status: cancelled ? "cancelled" : "infrastructure-error", problem: unrecorded(check, how) };
   if (cancelled || signal !== null) return { status: "cancelled", reason: "the run was ended by a signal" };
   if (missing.length > 0) return { status: "incomplete", reason: `${missing.length} test files have no result` };
-  if (tests.passed + tests.failed === 0) return { status: "refused", reason: "0 tests run" };
+  // A whole suite that runs no test proves nothing; a choice of files that are all skipped is what the whole suite skips too.
+  if (tests.passed + tests.failed === 0) {
+    return narrowed && code === 0 && tests.skipped + tests.todo > 0 ? { status: "skipped", reason: "every chosen test is skipped" } : { status: "refused", reason: "0 tests run" };
+  }
   // Something outside the tests: a coverage threshold, or another step of the script.
   if (code !== 0) return { status: "failed", reason: how };
   return { status: "pass" };
@@ -112,11 +118,11 @@ export async function runRstest(check: Check, suite: Suite, { root, env, stdout,
   const local = (list: FileIdentity[]): FileIdentity[] => list.map((file) => ({ ...file, path: relative(root, file.path) }));
   const missing = local(total.missing);
   return {
-    ...verdictOf(check, total, { how, code: ended.code, cancelled: cancel.signal !== null }),
+    ...verdictOf(check, total, { how, code: ended.code, cancelled: cancel.signal !== null, narrowed: files !== undefined }),
     signal,
     artifacts: readdirSync(directory).sort().map((name) => ({ kind: name.includes(".rstest-") ? "rstest-report" : "run-record", path: relative(root, join(directory, name)) })),
     files: { planned: union([local(total.planned), missing]), started: local(total.started), completed: local(total.completed), missing },
     tests: total.tests,
-    failed: local(total.failed).map(({ path }) => path),
+    failed: total.failed && local(total.failed).map(({ path }) => path),
   };
 }

@@ -16,7 +16,7 @@ export type RunRecord = {
   completed: FileIdentity[];
   missing: FileIdentity[];
   /** Files that failed or have a failed test, a dead worker's included. */
-  failed: FileIdentity[];
+  failed?: FileIdentity[];
   /** Files whose worker died, which is no failure of a test. */
   interrupted: FileIdentity[];
   tests: TestCounts;

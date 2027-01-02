@@ -3,7 +3,8 @@
  * reaches, and whatever is not accounted for runs everything. A doubt only ever widens.
  */
 import { readFileSync } from "node:fs";
-import { basename, extname, join, matchesGlob } from "node:path";
+import { basename, extname, join, matchesGlob, relative } from "node:path";
+import { localImports } from "../lib/local-import-closure.ts";
 import { changesSince, type Changes, type Unknown } from "./changes.ts";
 import type { Check, Exclusion, SelectedFile, Selection, SelectionReport } from "./document.ts";
 import type { Provider, Selector } from "./provider.ts";
@@ -64,7 +65,7 @@ const ownerOf = (path: string, packages: PackageDir[]): PackageDir | undefined =
 /** The packages that depend on `name` through their manifests, at any depth. */
 function dependentsOf(name: string, packages: PackageDir[], found = new Set<string>()): Set<string> {
   for (const { dir, manifest } of packages) {
-    const declared = { ...manifest.dependencies, ...manifest.devDependencies, ...manifest.peerDependencies };
+    const declared = { ...manifest.dependencies, ...manifest.devDependencies, ...manifest.peerDependencies, ...manifest.optionalDependencies };
     if (found.has(dir) || !Object.hasOwn(declared, name)) continue;
     found.add(dir);
     if (manifest.name !== undefined) dependentsOf(manifest.name, packages, found);
@@ -133,19 +134,36 @@ function chosenFor({ listing: { check, files }, selector, reasons }: Asked, root
   return { files: (files ?? []).flatMap((path) => { const reason = reasons.get(path); return reason === undefined ? [] : [{ path, reason }]; }) };
 }
 
-function widening({ changed }: Seen, listings: Listing[]): string[] {
-  const configs = new Set(listings.map(({ check }) => check.config));
-  return changed.filter((path) => WIDENS.test(path) || configs.has(path)).map((path) => `widens:${path}`);
+/** The configs and what they import by path, which rstest's graph of the tests does not hold. */
+function configFiles(root: string, checks: Check[]): Set<string> {
+  const found = new Set(checks.flatMap(({ config }) => (config === null ? [] : [join(root, config)])));
+  // A set yields what is added to it while it is read, so this walks the whole of each config's imports.
+  for (const file of found) localImports(file).forEach((next) => found.add(next));
+  return new Set([...found].map((file) => relative(root, file)));
+}
+
+/** Why everything runs, known without asking rstest; undefined where it has to be asked. */
+function widenedUnasked({ changes, changed, root }: Seen, checks: Check[]): string[] | undefined {
+  if ("unknown" in changes) return [changes.unknown];
+  const configs = configFiles(root, checks);
+  const wide = changed.filter((path) => WIDENS.test(path) || configs.has(path)).map((path) => `widens:${path}`);
+  if (wide.length > 0) return wide;
+  return changed.length > MOST_FILES ? ["too-many-files"] : undefined;
+}
+
+/** What `narrow` is going to ask rstest of each check, besides its test files. */
+export function asksOf(seen: Seen, checks: Check[]): { paths: string[]; base?: string } {
+  const { changes, changed } = seen;
+  if ("unknown" in changes || nothingToRun(seen) !== undefined || widenedUnasked(seen, checks) !== undefined) return { paths: [] };
+  return { paths: changed, base: changes.mergeBase };
 }
 
 /** Which tests of each check the change needs. */
 export function narrow(seen: Seen, listings: Listing[], providers: Provider[], packages: PackageDir[]): Narrowed {
   const { changes } = seen;
   if (nothingToRun(seen) !== undefined) return { checks: listings.map(({ check }) => ({ check: check.id, files: [], narrowed: true })), fallbackReasons: [] };
-  if ("unknown" in changes) return everything(listings, [changes.unknown]);
-  const wide = widening(seen, listings);
-  if (wide.length > 0) return everything(listings, wide);
-  if (seen.changed.length > MOST_FILES) return everything(listings, ["too-many-files"]);
+  const wide = widenedUnasked(seen, listings.map(({ check }) => check));
+  if (wide !== undefined || "unknown" in changes) return everything(listings, wide ?? []);
   let answers: ReturnType<typeof askAll>;
   try {
     answers = askAll({ ...seen, mergeBase: changes.mergeBase }, listings, providers, packages);
