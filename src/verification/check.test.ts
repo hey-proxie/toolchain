@@ -1,0 +1,208 @@
+/**
+ * `toolchain check` over real rstest runs, through the BUILT `toolchain` bin and config, as a repository has them (HEY-683). Each repository is
+ * written to disk with this package's own rstest linked in.
+ */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, symlinkSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+import { Ajv2020 } from "ajv/dist/2020.js";
+import { isVerifiedPass, readVerificationDocument, type VerificationDocument } from "../verification.ts";
+import { writeRepository } from "./test-repository.ts";
+
+const PACKAGE = resolve(import.meta.dirname, "..", "..");
+const BIN = join(PACKAGE, "dist", "toolchain-cli.mjs");
+const CONFIG = pathToFileURL(join(PACKAGE, "dist", "rstest-config.mjs")).href;
+const validate = new Ajv2020({ strict: false }).compile(JSON.parse(readFileSync(join(PACKAGE, "schemas/verification.v1.json"), "utf8")) as object);
+const RUN_LIMIT_MS = 90_000;
+
+const PASSING = `import { test } from "node:test";\ntest("settles", () => { console.log("PRINTED BY A TEST"); });\n`;
+const testing = (body: string): string => `import { test } from "node:test";\n${body}\n`;
+/** rstest stops a test's own `process.kill` of its worker, so another program sends the signal. */
+const DYING = testing('import { execFileSync } from "node:child_process";\ntest("dies", () => { execFileSync("kill", ["-9", String(process.pid)]); });');
+const config = (extra = "", before = ""): string => [
+  `import { defineToolchainConfig } from ${JSON.stringify(CONFIG)};`,
+  before,
+  `const shared = defineToolchainConfig({ root: import.meta.dirname, include: ["*.test.mjs"] });`,
+  `export default { ...shared, ${extra} };`,
+  "",
+].join("\n");
+const manifest = (scripts: Record<string, string> = { test: "rstest run" }): string =>
+  JSON.stringify({ name: "widget", type: "module", scripts, devDependencies: { "@rstest/core": "^0.12.3" } });
+
+function repository(files: Record<string, string>): string {
+  const root = writeRepository({ "package.json": manifest(), "rstest.config.mjs": config(), ...files });
+  mkdirSync(join(root, "node_modules", "@rstest"), { recursive: true });
+  symlinkSync(join(PACKAGE, "node_modules", "@rstest", "core"), join(root, "node_modules", "@rstest", "core"));
+  return root;
+}
+
+type Answer = { code: number | null; document: VerificationDocument; stderr: string };
+
+/** One `check --json`: stdout is exactly one document, which the schema holds. `end` sends a signal once stderr holds `when`. */
+async function check(root: string, { args = ["--full"], env = {}, end }: { args?: string[]; env?: Record<string, string>; end?: { signal: NodeJS.Signals; when: string } } = {}): Promise<Answer> {
+  const clean = { PATH: process.env.PATH ?? "", HOME: process.env.HOME ?? "", ...env };
+  // Its own process group, so that nothing of a run that overran is left behind.
+  const child = spawn(process.execPath, [BIN, "check", ...args, "--json"], { cwd: root, env: clean, detached: true });
+  let stdout = "";
+  let stderr = "";
+  let sent = false;
+  child.stdout.on("data", (chunk: Buffer) => void (stdout += chunk.toString()));
+  child.stderr.on("data", (chunk: Buffer) => {
+    stderr += chunk.toString();
+    if (end && !sent && stderr.includes(end.when)) sent = child.kill(end.signal);
+  });
+  const limit = setTimeout(() => process.kill(-(child.pid as number), "SIGKILL"), RUN_LIMIT_MS);
+  const code = await new Promise<number | null>((done) => child.on("close", (status) => done(status)));
+  clearTimeout(limit);
+  const document = readVerificationDocument(stdout);
+  assert.ok(validate(document), JSON.stringify(validate.errors));
+  return { code, document, stderr };
+}
+
+const paths = (list: { path: string }[] | undefined): string[] => (list ?? []).map(({ path }) => path).sort();
+const codes = ({ problems }: VerificationDocument): string[] => problems.map(({ code }) => code);
+const summary = ({ code, document }: Answer): unknown[] => [code, document.status, codes(document)];
+
+test("a green run: the files and tests, the evidence, and what the run printed on stderr", async () => {
+  const root = repository({ "a.test.mjs": PASSING, "b.test.mjs": PASSING });
+  const answer = await check(root);
+  const { document, stderr } = answer;
+  assert.deepEqual(summary(answer), [0, "pass", []], stderr);
+  assert.equal(document.kind, "result");
+  assert.ok(isVerifiedPass(document));
+  assert.deepEqual(paths(document.files?.planned), ["a.test.mjs", "b.test.mjs"]);
+  assert.deepEqual(paths(document.files?.started), ["a.test.mjs", "b.test.mjs"]);
+  assert.deepEqual(paths(document.files?.completed), ["a.test.mjs", "b.test.mjs"]);
+  assert.deepEqual([document.files?.missing, document.signal], [[], null]);
+  assert.deepEqual(document.tests, { passed: 2, failed: 0, skipped: 0, todo: 0 });
+  assert.deepEqual(document.stages?.map(({ name, status }) => [name, status]), [["rstest", "pass"]]);
+  assert.deepEqual(document.artifacts?.map(({ kind, path }) => [kind, existsSync(join(root, path))]), [["run-record", true], ["rstest-report", true]]);
+  assert.match(stderr, /PRINTED BY A TEST/);
+  assert.match(stderr, /VERDICT pass: 2 tests in 2 files|"status": "pass"|✓/);
+});
+
+test("a failing test is failed, exit 1, and --changed says that it ran everything", async () => {
+  const answer = await check(repository({ "a.test.mjs": testing('test("no", () => { throw new Error("no"); });') }), { args: ["--changed"] });
+  assert.deepEqual(summary(answer), [1, "failed", []], answer.stderr);
+  assert.deepEqual([answer.document.mode, answer.document.fallbackReasons, answer.document.tests?.failed], ["changed", ["selection-not-available"], 1]);
+});
+
+test("a worker that dies is infrastructure-error, exit 2, not a failed test", async () => {
+  const answer = await check(repository({ "a.test.mjs": DYING }));
+  assert.deepEqual(summary(answer), [2, "infrastructure-error", ["WORKER_INTERRUPTED"]], answer.stderr);
+});
+
+test("a failed test beside a dead worker is failed", async () => {
+  const answer = await check(repository({
+    "a.test.mjs": DYING,
+    "b.test.mjs": testing('test("no", () => { throw new Error("no"); });'),
+  }));
+  assert.deepEqual(summary(answer), [1, "failed", ["WORKER_INTERRUPTED"]], answer.stderr);
+});
+
+test("a signal is passed on: cancelled, exit 128 plus its number, and the file with no result is named", async () => {
+  const hanging = testing('test("hangs", () => new Promise(() => { process.stderr.write("HANGING\\n"); setInterval(() => {}, 1000); }));');
+  const answer = await check(repository({ "a.test.mjs": hanging }), { end: { signal: "SIGTERM", when: "HANGING" } });
+  assert.deepEqual([answer.code, answer.document.status, answer.document.signal], [143, "cancelled", "SIGTERM"], answer.stderr);
+  assert.deepEqual(paths(answer.document.files?.missing), ["a.test.mjs"]);
+});
+
+test("a run killed outright leaves no record: infrastructure-error, every file missing, exit 128 plus the signal", async () => {
+  const answer = await check(repository({ "a.test.mjs": testing('test("kills the run", () => { process.kill(process.ppid, "SIGKILL"); });') }));
+  assert.deepEqual(summary(answer), [137, "infrastructure-error", ["RUN_LEFT_NO_RECORD"]], answer.stderr);
+  assert.deepEqual(paths(answer.document.files?.missing), ["a.test.mjs"]);
+  assert.ok(!isVerifiedPass(answer.document));
+});
+
+test("a config that does not take its reporters from defineToolchainConfig is never a pass, though rstest exits 0", async () => {
+  const answer = await check(repository({ "a.test.mjs": PASSING, "rstest.config.mjs": 'export default { include: ["*.test.mjs"], globals: true };\n' }));
+  assert.deepEqual(summary(answer), [2, "infrastructure-error", ["RUN_LEFT_NO_RECORD"]], answer.stderr);
+});
+
+test("a refused lease is red, and the suite is started once", async () => {
+  const lease = [
+    'import { appendFileSync } from "node:fs";',
+    'if (process.argv.includes("run")) { appendFileSync(import.meta.dirname + "/starts", "x"); console.error("LEASE REFUSED"); process.exit(1); }',
+  ].join("\n");
+  const root = repository({ "a.test.mjs": PASSING, "rstest.config.mjs": config("", lease) });
+  const answer = await check(root);
+  assert.deepEqual(summary(answer), [2, "infrastructure-error", ["RUN_LEFT_NO_RECORD"]], answer.stderr);
+  assert.equal(readFileSync(join(root, "starts"), "utf8"), "x");
+});
+
+test("an excluded file is not planned and not missing", async () => {
+  const root = repository({ "a.test.mjs": PASSING, "ignored.test.mjs": testing('test("no", () => { throw new Error("no"); });'),
+    "rstest.config.mjs": config('exclude: ["ignored.test.mjs"]') });
+  const answer = await check(root);
+  assert.deepEqual(summary(answer), [0, "pass", []], answer.stderr);
+  assert.deepEqual(paths(answer.document.files?.planned), ["a.test.mjs"]);
+});
+
+test("the options of the test script's call are the run's too", async () => {
+  const root = repository({ "a.test.mjs": PASSING, "b.test.mjs": testing('test("no", () => { throw new Error("no"); });'),
+    "package.json": manifest({ test: "rstest run --exclude=b.test.mjs 2>&1" }) });
+  const answer = await check(root);
+  assert.deepEqual(summary(answer), [0, "pass", []], answer.stderr);
+  assert.deepEqual(paths(answer.document.files?.planned), ["a.test.mjs"]);
+});
+
+test("a call without the word run is a one-shot run", async () => {
+  const answer = await check(repository({ "a.test.mjs": PASSING, "package.json": manifest({ test: "rstest" }) }));
+  assert.deepEqual(summary(answer), [0, "pass", []], answer.stderr);
+});
+
+test("a test script that watches is refused, and nothing runs", async () => {
+  for (const script of ["rstest watch", "rstest --watch", "rstest run -w"]) {
+    const answer = await check(repository({ "a.test.mjs": PASSING, "package.json": manifest({ test: script }) }));
+    assert.deepEqual(summary(answer), [1, "refused", ["POLICY_VIOLATION"]], script);
+    assert.deepEqual(answer.document.stages, [], script);
+  }
+});
+
+test("no test run is refused: skips only, or no test file", async () => {
+  const skipped = await check(repository({ "a.test.mjs": testing('test.skip("later", () => {});') }));
+  assert.deepEqual([skipped.code, skipped.document.status, skipped.document.tests?.skipped], [1, "refused", 1], skipped.stderr);
+  const none = await check(repository({}));
+  assert.deepEqual(summary(none), [1, "refused", ["NOTHING_TO_CHECK"]], none.stderr);
+});
+
+test("pretest runs before the suite, and a failed one stops it", async () => {
+  const build = `node -e "require('node:fs').writeFileSync('built.test.mjs', 'import { test } from \\"node:test\\"; test(1, () => {});')"`;
+  const built = await check(repository({ "package.json": manifest({ pretest: build, test: "rstest run" }) }));
+  assert.deepEqual(summary(built), [0, "pass", []], built.stderr);
+  assert.deepEqual(built.document.stages?.map(({ name }) => name), ["pretest:.", "rstest"]);
+  const broken = await check(repository({ "a.test.mjs": PASSING, "package.json": manifest({ pretest: "exit 3", test: "rstest run" }) }));
+  assert.deepEqual([broken.code, broken.document.status], [1, "failed"], broken.stderr);
+  assert.deepEqual(broken.document.stages?.map(({ name, status }) => [name, status]), [["pretest:.", "failed"], ["rstest", "incomplete"]]);
+  assert.deepEqual(broken.document.artifacts, []);
+});
+
+test("check started inside its own run is refused", async () => {
+  const answer = await check(repository({ "a.test.mjs": PASSING }), { env: { TOOLCHAIN_INSIDE_CHECK: "1" } });
+  assert.deepEqual(summary(answer), [1, "refused", ["SCRIPT_CALLS_ITSELF"]]);
+  assert.deepEqual(answer.document.stages, []);
+});
+
+test("a missing rstest says what to run, and nothing runs", async () => {
+  const root = writeRepository({ "package.json": manifest(), "rstest.config.mjs": config(), "a.test.mjs": PASSING });
+  const answer = await check(root);
+  assert.deepEqual(summary(answer), [2, "infrastructure-error", ["TOOL_MISSING"]], answer.stderr);
+  assert.equal(answer.document.problems[0].command, "npm install");
+});
+
+test("a root config with projects runs a member's files once", async () => {
+  const root = repository({
+    "package.json": JSON.stringify({ name: "root", workspaces: ["packages/*"], devDependencies: { "@rstest/core": "^0.12.3" } }),
+    "rstest.config.mjs": config('include: undefined, projects: [{ ...shared, root: import.meta.dirname + "/packages/one" }]'),
+    "packages/one/package.json": manifest(),
+    "packages/one/rstest.config.mjs": config(),
+    "packages/one/a.test.mjs": PASSING,
+  });
+  const answer = await check(root);
+  assert.deepEqual(summary(answer), [0, "pass", []], answer.stderr);
+  assert.deepEqual(answer.document.stages?.map(({ name, status }) => [name, status]), [["rstest", "pass"], ["rstest:packages/one", "skipped"]]);
+  assert.deepEqual(answer.document.tests?.passed, 1);
+});

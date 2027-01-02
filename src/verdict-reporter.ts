@@ -24,10 +24,15 @@
  * THE EXIT CODE is changed in one case: a run with a missing file, or one a signal ended, never exits 0. Otherwise it is
  * rstest's: a run with no test file already exits 1, and whether a run of only skips should is not this file's decision.
  * A run killed outright (SIGKILL) calls no reporter, so it prints no line at all: its reader takes that as red.
+ *
+ * THE RECORD (HEY-683). When `TOOLCHAIN_RUN_RECORD` names a file, what this reporter knows of the run is also written there
+ * (`verification/run-record.ts`), for `toolchain check`. The line and the exit code are the same with or without it.
  */
 import { constants } from "node:os";
 import { relative } from "node:path";
 import { DEFAULT_PROJECT, environmentOf, type PlannedFiles } from "./planned-files.ts";
+import type { FileIdentity } from "./verification/document.ts";
+import { takeRunRecord, writeRunRecord, type RunRecord } from "./verification/run-record.ts";
 
 /** The variable that gives an agent session rstest's full markdown report again. Named in the verdict line it trims for. */
 export const FULL_REPORT_FLAG = "A11Y_RSTEST_FULL_REPORT";
@@ -109,13 +114,47 @@ function withoutCutOff(run: RunEnd): { kept: RunEnd; cutOff: [string, string][];
   return { kept: { ...run, results, testResults }, cutOff, workerSignal: ended.map(workerSignalOf)[0] };
 }
 
-/** The files of `expected` with no result, named from `root`; a path two projects run carries its project's name. */
-function missingFiles(expected: [string, string][], results: TestFile[], root: string): string[] {
+/** The files of `expected` with no result, and their names from `root`; a path two projects run carries its project's name. */
+function missingFiles(expected: [string, string][], results: TestFile[], root: string): { names: string[]; files: [string, string][] } {
   const done = new Set(results.map((file) => keyOf(...identityOf(file))));
-  const all = new Map(expected.map(([environment, path]) => [keyOf(environment, path), { environment, path }]));
-  const shared = (path: string): boolean => [...all.values()].filter((file) => file.path === path).length > 1;
-  return [...all].filter(([key]) => !done.has(key))
-    .map(([, { environment, path }]) => `${relative(root, path)}${shared(path) ? ` (${environment})` : ""}`).sort();
+  const all = new Map(expected.map((identity) => [keyOf(...identity), identity]));
+  const shared = (path: string): boolean => [...all.values()].filter(([, other]) => other === path).length > 1;
+  const files = [...all].filter(([key]) => !done.has(key)).map(([, identity]) => identity);
+  const names = files.map(([environment, path]) => `${relative(root, path)}${shared(path) ? ` (${environment})` : ""}`).sort();
+  return { names, files };
+}
+
+/** Each file once, with its project's name where it is not rstest's default one. */
+function identities(files: [string, string][]): FileIdentity[] {
+  const once = new Map(files.map((identity) => [keyOf(...identity), identity]));
+  return [...once.values()].map(([project, path]) => (project === DEFAULT_PROJECT ? { path } : { path, project }));
+}
+
+/** A worker that died of anything, a SIGKILL or an exit included. */
+const DEAD_WORKER = /^Worker (?:exited unexpectedly|exited before start ack|killed by SIG\w+)/;
+
+const diedWith = ({ errors = [] }: Outcome): boolean => errors.length > 0 && errors.every(({ message = "" }) => DEAD_WORKER.test(message));
+
+type Seen = { run: RunEnd; cutOff: [string, string][]; started: [string, string][]; planned: [string, string][]; missing: [string, string][]; signal?: string };
+
+/** The record of a run, from what is left of it once the files an ending signal cut off are taken out. */
+function recordOf({ run, cutOff, started, planned, missing, signal }: Seen): RunRecord {
+  const { results, testResults, unhandledErrors = [] } = run;
+  const count = (status: string): number => testResults.filter((test) => test.status === status).length;
+  const died = [...results, ...testResults].filter(diedWith);
+  const failed = [...results, ...testResults].filter((outcome) => outcome.status === "fail" && !diedWith(outcome));
+  // A file is also marked failed when only a test of it died with its worker.
+  const dead = new Set(died.map((outcome) => keyOf(...identityOf(outcome))));
+  return {
+    planned: identities(planned),
+    started: identities(started),
+    completed: identities(results.map(identityOf)),
+    missing: identities(missing),
+    interrupted: identities([...cutOff, ...died.map(identityOf)]),
+    tests: { passed: count("pass"), failed: count("fail"), skipped: count("skip"), todo: count("todo") },
+    assertionFailed: unhandledErrors.length > 0 || failed.some((outcome) => (outcome.errors?.length ?? 0) > 0 || !dead.has(keyOf(...identityOf(outcome)))),
+    signal: signal ?? null,
+  };
 }
 
 export type VerdictReporterOptions = {
@@ -130,6 +169,8 @@ export type VerdictReporterOptions = {
   quietWhenComplete?: boolean;
   /** Where the exit code is read and set. */
   proc?: { exitCode?: number | string | null };
+  /** The file the run's record goes to; by default the one `TOOLCHAIN_RUN_RECORD` names. */
+  record?: string;
 };
 
 /**
@@ -139,7 +180,7 @@ export type VerdictReporterOptions = {
  */
 export function createVerdictReporter(
   { hint, write = (text) => process.stdout.write(text), planned, root = process.cwd(), quietWhenComplete = false,
-    proc = process }: VerdictReporterOptions = {},
+    proc = process, record = takeRunRecord(process.env) }: VerdictReporterOptions = {},
 ): { onTestFileStart: (file: TestFile) => void; onTestRunEnd: (run: RunEnd) => void } {
   const started: [string, string][] = [];
   return {
@@ -151,8 +192,10 @@ export function createVerdictReporter(
       // The planned files are read for the run's own signal only: a run that finished can have left some of them out.
       const runSignal = signalOf(proc.exitCode);
       const expected = runSignal ? (planned?.list() ?? []) : [];
-      const missing = missingFiles([...expected, ...cutOff, ...started.splice(0)], kept.results, root);
+      const begun = started.splice(0);
+      const { names: missing, files } = missingFiles([...expected, ...cutOff, ...begun], kept.results, root);
       const signal = runSignal ?? workerSignal;
+      if (record) writeRunRecord(record, recordOf({ run: kept, cutOff, started: begun, planned: planned?.list() ?? [], missing: files, signal }));
       const unfinished = missing.length > 0 || signal !== undefined;
       if (unfinished && !proc.exitCode) proc.exitCode = 1;
       if (quietWhenComplete && !unfinished) return;

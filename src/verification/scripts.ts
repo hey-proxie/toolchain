@@ -24,6 +24,48 @@ export function callsOf(script: string, program: string): string[][] {
   return commandsOf(script).map(programOf).filter(([name]) => name === program).map(([, ...args]) => args);
 }
 
+/** One call of rstest as a script writes it: the variables set before it, and the words after its name and verb. */
+export type Invocation = { env: Record<string, string>; args: string[] };
+
+const ASSIGNMENT = /^([A-Za-z_]\w*)=(.*)$/s;
+/** What is left of `2>&1` once the script is split at `&`, and the other redirections. */
+const REDIRECTION = /^(?:\d*(?:>>?|<).*|\d)$/;
+/** Of these the script runs the suite once; `rstest list` and the like run no test. */
+const NOT_A_RUN = new Set(["list", "init", "merge-reports"]);
+
+function withoutRedirections(args: string[]): string[] {
+  const first = args.findIndex((arg) => /^\d*(?:>|<)/.test(arg));
+  return first < 0 ? args : args.filter((arg, at) => at < first || !(REDIRECTION.test(arg) || /^\d*(?:>>?|<)$/.test(args[at - 1] ?? "")));
+}
+
+const watches = (args: string[]): boolean =>
+  args[0] === "watch" || args.some((arg) => /^(?:--watch|-w)(?:=true)?$/.test(arg));
+
+/**
+ * The runs of rstest `script` asks for, each one-shot: a call without a verb is a run. `watches` never ends by itself, and `expands` needs a
+ * shell, which `check` does not use.
+ */
+export function runsOf(script: string): { runs: Invocation[]; watches: boolean; expands: boolean } {
+  const calls = commandsOf(script).flatMap((words) => {
+    const [name, ...rest] = programOf(words);
+    if (name !== "rstest" || NOT_A_RUN.has(rest[0])) return [];
+    const assigned = words.slice(0, words.length - rest.length - 1).flatMap((word) => {
+      const match = ASSIGNMENT.exec(word);
+      return match ? [[match[1], unquoted(match[2])]] : [];
+    });
+    const args = withoutRedirections(rest);
+    return [{ env: Object.fromEntries(assigned) as Record<string, string>, args }];
+  });
+  return {
+    runs: calls.map(({ env, args }) => ({ env, args: args[0] === "run" ? args.slice(1) : args })),
+    watches: calls.some(({ args }) => watches(args)),
+    expands: calls.some(({ env, args }) => [...args, ...Object.values(env)].some((word) => word.includes("$"))),
+  };
+}
+
+/** Whether the script does more than call rstest, which `check` then does not run. */
+export const doesMoreThanRstest = (script: string): boolean => commandsOf(script).some((words) => programOf(words)[0] !== "rstest" && !/^\d+$/.test(words.join("")));
+
 /** The value of `--config` or `-c` in one call. */
 export function configFlagOf(args: string[]): string | undefined {
   const at = args.findIndex((arg) => arg === "--config" || arg === "-c");

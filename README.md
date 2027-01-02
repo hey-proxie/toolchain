@@ -217,7 +217,7 @@ Each runs from the repository root with `pnpm exec <bin>` or `npx --yes --packag
 |---|---|
 | `layout-check [dir]` | fails on a workspace of one, a directory not named for its package, a second README or a leftover `lerna.json`; exit `0` clean, `1` a failure, `2` unreadable |
 | `workflow-check [--root <dir>] [--write]` | fails on a job with no `timeout-minutes` (or one above 60 with no reason), a called workflow whose jobs have none, a newer push that does not end the older run, early ending set up wrong, and a job that holds `actions: write` and runs code; warns of a job that became slower; exit `0` clean, `1` a problem, `2` unreadable |
-| `toolchain capabilities\|doctor\|check --plan` | says what can be verified, whether it can and what would run; see below; exit `0` pass or skipped, `1` refused, `2` unreadable or a wrong command line |
+| `toolchain capabilities\|doctor\|check` | says what can be verified, whether it can and what would run, and runs it; see below; exit `0` pass or skipped, `1` failed, incomplete or refused, `2` infrastructure, unreadable or a wrong command line |
 | `boundary-check --root=.` | lists what the tree reaches into another repository (`cross-repo-import`, `tool-path`, `laid-source`); never fails a build for what it lists; `--baseline=<json>` accepts known crossings |
 | `js-to-ts [dir]` | renames `.js`/`.mjs`/`.cjs` sources to `.ts`, applies TypeScript's JSDoc fix, rewrites the paths and prints the residue; `--dry-run`, `--exclude <path>`, `--json` |
 | `dependabot-config --write\|--check` | writes or checks `.github/dependabot.yml` and `.github/workflows/dependabot-auto.yml`; exit `0` in step, `1` drift, `2` unreadable, or `--write` refused because it would drop a freeze |
@@ -234,13 +234,30 @@ The one line for a consumer's `ci.yml` that checks the layout:
 toolchain capabilities [--json]                                      # the checks, their config, cost and prerequisites
 toolchain doctor [--json]                                            # whether the tools each check needs are there, and the command that fixes what is not
 toolchain check --plan (--full | --changed [--base <ref>]) [--json]  # what a run would do
+toolchain check (--full | --changed [--base <ref>]) [--json]         # run it
 ```
 
-This version plans and does not run: use your test script for the run. With `--json`, stdout holds one document (`schemas/verification.v1.json`, examples in `schemas/examples/` of this repository, types and a reader in `/verification`).
+With `--json`, stdout holds one document (`schemas/verification.v1.json`, examples in `schemas/examples/` of this repository, types and a reader in `/verification`).
 
-These commands run no code of the repository. An rstest config is code, so a plan says `files: null` with the reason `config-not-trusted`; `--trust-config` lets rstest load it and list the files. Until selection exists, `--changed` plans a full run and says `selection-not-available`.
+`capabilities`, `doctor` and `check --plan` run no code of the repository. An rstest config is code, so a plan says `files: null` with the reason `config-not-trusted`; `--trust-config` lets rstest load it and list the files. Until selection exists, `--changed` plans a full run and says `selection-not-available`.
 
-A check is an rstest suite of one package: its config is the one the `--config` of the package's scripts names, else its `rstest.config.*`. Where there are two candidates the answer is `refused`; pick one in `toolchain.config.json`: `{"rstest": {".": "path/to/config.mjs"}}` (the key is the package's directory). `lint` and `typecheck` scripts are listed as `unmanaged`: `check` does not run them.
+A check is an rstest suite of one package: its config is the one the `--config` of the package's scripts names, else its `rstest.config.*`. Where there are two candidates the answer is `refused`; pick one in `toolchain.config.json`: `{"rstest": {".": "path/to/config.mjs"}}` (the key is the package's directory). `lint`, `typecheck`, `posttest` and `test:*` scripts, and a `test` script that does more than call rstest, are listed as `unmanaged`: a `pass` says nothing of them.
+
+#### `check`: run it, and know that it ran
+
+`check` runs a package's `pretest` script, then each rstest call of its `test` script with that call's options and variables, once. Where the `test` script calls no rstest by name, it runs the check's config. The result is read from a record the verdict reporter writes, never from what rstest printed, so the config must take its reporters from `defineToolchainConfig`. The record and rstest's own JSON report are under `node_modules/.cache/toolchain/` (the last 20 runs). With `--json`, what the run prints goes to stderr.
+
+| Status | Means | Exit |
+| --- | --- | --- |
+| `pass` | every file has a result and at least one test ran | 0 |
+| `skipped` | there was no work to do, and `reason` says why | 0 |
+| `failed` | a test, a file, a `pretest` or rstest itself failed | 1 |
+| `incomplete` | a file has no result | 1 |
+| `refused` | no test ran, or the request cannot be met: a watching `test` script, say | 1 |
+| `cancelled` | a signal ended the run | 128 plus its number |
+| `infrastructure-error` | a dead worker, a missing tool, or a run that left no record (killed, or a lease the host refused) | 2, or 128 plus the signal that ended it |
+
+The worst wins, in this order: `failed`, `infrastructure-error`, `cancelled`, `incomplete`, `refused`, `pass`, `skipped`.
 
 ## Time limits, and a run that ends at its first failure
 

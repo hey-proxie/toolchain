@@ -47,6 +47,7 @@ export type Exclusion = { path: string; reason: string };
 export type Stage = { name: string; status: Status; reason?: string; ms?: number };
 export type FileIdentity = { path: string; project?: string };
 export type Artifact = { kind: string; path: string };
+export type TestCounts = { passed: number; failed: number; skipped: number; todo: number };
 
 export type VerificationDocument = {
   schemaVersion: typeof SCHEMA_VERSION;
@@ -69,7 +70,7 @@ export type VerificationDocument = {
   resources?: { wallMs: number; maxRssBytes?: number };
   files?: { planned: FileIdentity[]; started: FileIdentity[]; completed: FileIdentity[]; missing: FileIdentity[] };
   /** Test cases, counted apart from files. */
-  tests?: { passed: number; failed: number; skipped: number; todo: number };
+  tests?: TestCounts;
   signal?: string | null;
   artifacts?: Artifact[];
 };

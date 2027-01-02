@@ -15,7 +15,7 @@ type Tree = Readonly<Record<string, string>>;
 
 /** The first row that matches a path names its area. */
 const AREAS: readonly (readonly [Area, RegExp])[] = [
-  ["contracts", /^verification\/(document|status|reader)\.ts$/],
+  ["contracts", /^verification\/(document|status|reader|run-record)\.ts$/],
   ["analysis", /^lib\/(blank-comments|source-text|local-import-closure|walk-scope-declaration|walk-scope-discovery|fixture-symbols)\.ts$/],
   ["execution", /^(lib\/|(rstest-config|rslib-presets|entries|verdict-reporter|planned-files|node-test-shim|register-node-test-alias|merge-child-coverage)\.ts$)/],
   ["verification", /^(verification\.ts$|verification\/)/],

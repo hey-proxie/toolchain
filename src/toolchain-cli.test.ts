@@ -20,7 +20,8 @@ type Answer = { code: number; document: VerificationDocument; stderr: string; st
 function ask(root: string, args: string[], env: Record<string, string> = {}): Answer {
   const out: string[] = [];
   const err: string[] = [];
-  const code = main([...args, "--json"], { log: (line) => out.push(line), error: (line) => err.push(line) }, { cwd: root, env: { PATH: process.env.PATH ?? "", ...env } });
+  // Only a run of the suites answers later, and these commands run none.
+  const code = main([...args, "--json"], { log: (line) => out.push(line), error: (line) => err.push(line) }, { cwd: root, env: { PATH: process.env.PATH ?? "", ...env } }) as number;
   assert.equal(out.length, 1, "stdout holds one document");
   const document = readVerificationDocument(out[0]);
   assert.ok(validate(document), JSON.stringify(validate.errors));
@@ -181,7 +182,7 @@ test("a secret of the environment never appears in the document", () => {
 
 test("a wrong command line of a known command is a document with code USAGE and exit 2", () => {
   const root = repository("single");
-  for (const args of [["check", "--plan"], ["check", "--plan", "--full", "--changed"], ["check", "--full"], ["check", "--plan", "--full", "--base", "main"],
+  for (const args of [["check", "--plan"], ["check", "--plan", "--full", "--changed"], ["check", "--full", "--changed"], ["check", "--plan", "--full", "--base", "main"],
     ["capabilities", "--full"], ["doctor", "--nope"], ["doctor", "--root"]]) {
     const { code, document, stderr } = ask(root, args);
     assert.deepEqual([code, document.status], [2, "infrastructure-error"], args.join(" "));

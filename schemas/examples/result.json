@@ -17,32 +17,57 @@
     }
   ],
   "status": "pass",
-  "problems": [],
   "mode": "full",
   "base": null,
+  "checks": [
+    {
+      "id": "rstest",
+      "provider": "rstest",
+      "scope": ".",
+      "config": "rstest.config.mjs",
+      "executableConfig": true,
+      "cost": {
+        "testFilesByName": 1
+      },
+      "prerequisites": [
+        {
+          "name": "node",
+          "range": ">=22.15.0",
+          "found": "24.24.0"
+        },
+        {
+          "name": "@rstest/core",
+          "range": "^0.12.3",
+          "found": "0.12.6"
+        }
+      ]
+    }
+  ],
+  "unmanaged": [],
   "selected": [
     {
       "check": "rstest",
-      "reason": "full-run",
       "files": [
         {
           "path": "src/a.test.ts",
           "reason": "full-run"
         }
-      ]
+      ],
+      "reason": "full-run"
     }
   ],
   "exclusions": [],
   "fallbackReasons": [],
+  "problems": [],
   "stages": [
     {
       "name": "rstest",
       "status": "pass",
-      "ms": 812
+      "ms": 316
     }
   ],
   "resources": {
-    "wallMs": 901
+    "wallMs": 481
   },
   "files": {
     "planned": [
@@ -71,8 +96,12 @@
   "signal": null,
   "artifacts": [
     {
-      "kind": "rstest-json",
-      "path": "node_modules/.cache/rstest-run-records/widget.json"
+      "kind": "run-record",
+      "path": "node_modules/.cache/toolchain/2027-01-02T00-00-00-000Z-1000/0/run-record.json"
+    },
+    {
+      "kind": "rstest-report",
+      "path": "node_modules/.cache/toolchain/2027-01-02T00-00-00-000Z-1000/0/run-record.rstest.json"
     }
   ]
 }

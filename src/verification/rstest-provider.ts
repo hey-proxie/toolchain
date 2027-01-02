@@ -5,8 +5,9 @@ import { tmpdir } from "node:os";
 import { dirname, join, posix, relative, resolve } from "node:path";
 import type { Check, Problem, Setting, Unmanaged } from "./document.ts";
 import type { Discovered, Listed, ListRequest, Provider, Scope } from "./provider.ts";
-import { callsOf, configFlagOf, reachesCheck } from "./scripts.ts";
-import { packageManagerOf, type PackageDir } from "./tree.ts";
+import { runRstest, type Launch } from "./rstest-run.ts";
+import { callsOf, configFlagOf, doesMoreThanRstest, reachesCheck, runsOf, type Invocation } from "./scripts.ts";
+import { packageManagerOf, readJson, type Manifest, type PackageDir } from "./tree.ts";
 import { satisfies } from "./versions.ts";
 
 export const ID = "rstest";
@@ -15,7 +16,7 @@ export const INSIDE_CHECK = "TOOLCHAIN_INSIDE_CHECK";
 
 const DEFAULT_CONFIG = /^rstest\.config\.(?:ts|mts|cts|js|mjs|cjs)$/;
 const TEST_FILE = /\.(?:test|spec)\.[cm]?[jt]sx?$/;
-const UNMANAGED_SCRIPT = /^(?:lint|typecheck|test:.+)$/;
+const UNMANAGED_SCRIPT = /^(?:lint|typecheck|posttest|test:.+)$/;
 const OVERRIDE_FILE = "toolchain.config.json";
 
 const inDir = (dir: string, path: string): string => posix.normalize(posix.join(dir, path));
@@ -90,6 +91,14 @@ function selfCall(pack: PackageDir, config: string | null): Problem | undefined 
     message: `the "${loops}" script reaches "toolchain check", which is to run that suite: give the script the test runner alone` };
 }
 
+/** A `test` script that watches, or whose call only a shell can read, is no run `check` can repeat. */
+function unrunnable(pack: PackageDir): Problem | undefined {
+  const { watches, expands } = runsOf(pack.manifest.scripts?.test ?? "");
+  if (!watches && !expands) return undefined;
+  const why = watches ? "watches, so its run never completes" : "takes a value from the shell, which check does not use";
+  return { code: "POLICY_VIOLATION", path: inDir(pack.dir, "package.json"), message: `the "test" script ${why}: write a one-shot rstest call` };
+}
+
 type PackageAnswer = { check?: Check; setting?: Setting; problems: Problem[] };
 
 function checkOf(pack: PackageDir, scope: Scope, ranges: Ranges): PackageAnswer {
@@ -100,7 +109,7 @@ function checkOf(pack: PackageDir, scope: Scope, ranges: Ranges): PackageAnswer 
   if (override === undefined && !ownConfig && !scripted && !(pack.dir === "." && declared(pack, "@rstest/core") !== undefined)) return { problems: [] };
   const chosen = configOf(pack, scope, override);
   if ("problem" in chosen) return { problems: [chosen.problem] };
-  const problem = selfCall(pack, chosen.config);
+  const problem = selfCall(pack, chosen.config) ?? unrunnable(pack);
   const inside = (path: string): boolean => pack.dir === "." || path.startsWith(`${pack.dir}/`);
   const check: Check = {
     id: pack.dir === "." ? ID : `${ID}:${pack.dir}`,
@@ -119,7 +128,9 @@ function checkOf(pack: PackageDir, scope: Scope, ranges: Ranges): PackageAnswer 
 
 /** The `test` script of a package with no check is another runner's suite, so it is named too: a pass must not seem to cover it. */
 const unmanagedOf = ({ dir, manifest }: PackageDir, checked: boolean): Unmanaged[] =>
-  Object.keys(manifest.scripts ?? {}).filter((script) => UNMANAGED_SCRIPT.test(script) || (script === "test" && !checked))
+  Object.entries(manifest.scripts ?? {})
+    .filter(([script, text]) => UNMANAGED_SCRIPT.test(script) || (script === "test" && (!checked || doesMoreThanRstest(text))))
+    .map(([script]) => script)
     .map((script) => ({ scope: dir, script }));
 
 function discover(scope: Scope, ranges: Ranges): Discovered {
@@ -152,14 +163,31 @@ function doctor(check: Check, { root }: { root: string }): Problem[] {
   });
 }
 
+/**
+ * The `test` script's own calls of this check's config, with their options, so that `check` runs what the repository runs. Where the script has
+ * none (a wrapper, or a config the override file picked), one plain call of the config.
+ */
+function invocationsOf(check: Check, root: string): Invocation[] {
+  const { scripts = {} } = readJson(root, join(check.scope, "package.json")) as Manifest;
+  const isOfCheck = ({ args }: Invocation): boolean => {
+    const flag = configFlagOf(args);
+    // A call with no `--config` reads the default file.
+    return flag === undefined ? check.config === null || DEFAULT_CONFIG.test(relative(check.scope, check.config)) : inDir(check.scope, flag) === check.config;
+  };
+  const own = runsOf(scripts.test ?? "").runs.filter(isOfCheck);
+  return own.length > 0 ? own : [{ env: {}, args: check.config === null ? [] : ["--config", relative(check.scope, check.config)] }];
+}
+
+/** The repository's own rstest, so that its version is what lists and runs its files. */
+const rstestBin = (root: string, check: Check): string | null => inNodeModules(resolve(root, check.scope), "@rstest/core/bin/rstest.js");
+
 /** `rstest list` runs the config, so what it and its config print goes to stderr and the list is read from a file. */
-function listedByRstest(check: Check, bin: string, { root, env }: ListRequest): string[] {
+function listedByRstest(check: Check, { bin, args, env: assigned }: Launch, { root, env }: ListRequest): string[] {
   const directory = mkdtempSync(join(tmpdir(), "toolchain-list-"));
   const out = join(directory, "files.json");
   try {
-    const config = check.config === null ? [] : ["--config", relative(check.scope, check.config)];
-    execFileSync(process.execPath, [bin, "list", "--filesOnly", "--json", out, ...config],
-      { cwd: join(root, check.scope), env: { ...env, [INSIDE_CHECK]: "1" }, stdio: ["ignore", 2, 2], timeout: 120_000 });
+    execFileSync(process.execPath, [bin, "list", "--filesOnly", "--json", out, ...args],
+      { cwd: join(root, check.scope), env: { ...env, ...assigned, [INSIDE_CHECK]: "1" }, stdio: ["ignore", 2, 2], timeout: 120_000 });
     const listed = JSON.parse(readFileSync(out, "utf8")) as { file: string }[];
     return [...new Set(listed.map(({ file }) => relative(root, resolve(root, check.scope, file))))].sort();
   } finally {
@@ -169,18 +197,22 @@ function listedByRstest(check: Check, bin: string, { root, env }: ListRequest): 
 
 function plan(check: Check, request: ListRequest): Listed {
   if (!request.trustConfig) return { files: null, reason: "config-not-trusted" };
-  // The repository's own rstest, so that its version is what lists its files.
-  const bin = inNodeModules(resolve(request.root, check.scope), "@rstest/core/bin/rstest.js");
+  const bin = rstestBin(request.root, check);
   const failed = (message: string): Listed =>
     ({ files: null, reason: "list-failed", problem: { code: "LIST_FAILED", path: check.scope, message } });
   if (bin === null) return failed(`@rstest/core is not installed for ${check.scope}`);
   try {
-    return { files: listedByRstest(check, bin, request).map((path) => ({ path, reason: request.reason })), reason: request.reason };
+    const paths = new Set(invocationsOf(check, request.root).flatMap((call) => listedByRstest(check, { ...call, bin }, request)));
+    return { files: [...paths].sort().map((path) => ({ path, reason: request.reason })), reason: request.reason };
   } catch {
     return failed(`rstest could not list the files of ${check.scope}: its output is on stderr`);
   }
 }
 
+/** One run for each call. The caller has asked `doctor` first, so rstest is there. */
+const runs: Provider["runs"] = (check, { root }) =>
+  invocationsOf(check, root).map((call) => (request) => runRstest(check, { ...call, bin: rstestBin(root, check) as string }, request));
+
 export function rstestProvider(ranges: Ranges): Provider {
-  return { id: ID, discover: (scope) => discover(scope, ranges), doctor, plan };
+  return { id: ID, discover: (scope) => discover(scope, ranges), doctor, plan, runs };
 }
