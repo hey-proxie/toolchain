@@ -282,3 +282,8 @@ test("a file failed by a dead worker alone is no assertion failure, and one with
   assert.equal(onFile([]), false);
   assert.equal(onFile([{ message: "teardown" }]), true);
 });
+
+test("the run record of a 1.x run names the files that failed, which later choices of tests read (HEY-709)", () => {
+  const record = recordOfRun({ results: [{ status: "failed", testPath: "/r/a.test.ts" }, { status: "passed", testPath: "/r/b.test.ts" }], testResults: [] });
+  assert.deepEqual(record.failed, [{ path: "/r/a.test.ts" }]);
+});

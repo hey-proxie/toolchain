@@ -180,7 +180,7 @@ function recordOf({ run, cutOff, started, planned, missing, signal }: Seen): Run
     started: identities(started),
     completed: identities(results.map(identityOf)),
     missing: identities(missing),
-    failed: identities([...results, ...testResults].filter((outcome) => outcome.status === "fail").map(identityOf)),
+    failed: identities([...results, ...testResults].filter((outcome) => readStatus(outcome.status) === "fail").map(identityOf)),
     interrupted: identities([...cutOff, ...died.map(identityOf)]),
     tests: { passed: count("pass"), failed: count("fail"), skipped: count("skip"), todo: count("todo") },
     assertionFailed: unhandledErrors.length > 0 || unknownStatuses(run).length > 0 || failedForAnotherReason,
