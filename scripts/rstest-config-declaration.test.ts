@@ -22,8 +22,8 @@ const LINKED = {
 };
 
 const IMPORT_DEFINE = 'import { defineToolchainConfig } from "@hey-proxie/toolchain/rstest-config";\n';
-const SHARED = `const shared = defineToolchainConfig({ root: import.meta.dirname, include: ["src/**/*.test.ts"] });\n`;
 const CALL = 'defineToolchainConfig({ root: import.meta.dirname, include: ["src/**/*.test.ts"] })';
+const SHARED = `const shared = ${CALL};\n`;
 
 const CONFIGS = {
   "the default export": `${IMPORT_DEFINE}export default ${CALL};\n`,
