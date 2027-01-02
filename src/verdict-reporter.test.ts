@@ -274,3 +274,11 @@ test("an unknown status is told beside a missing file, and leaves another exit c
   assert.equal(verdictLine({ ...UNKNOWN_TEST, signal: "SIGTERM" }), "VERDICT fail: the run was ended by SIGTERM");
   assert.equal(report(UNKNOWN_TEST, { exitCode: 2 }).exitCode, 2);
 });
+
+test("a file failed by a dead worker alone is no assertion failure, and one with an error of its own is", () => {
+  const test = { status: "fail", testPath: "/r/c.test.ts", errors: [{ message: "Worker exited unexpectedly (code=1, signal=null)" }] };
+  const onFile = (errors: { message: string }[]) =>
+    recordOfRun({ results: [{ status: "fail", testPath: "/r/c.test.ts", errors }], testResults: [test] }).assertionFailed;
+  assert.equal(onFile([]), false);
+  assert.equal(onFile([{ message: "teardown" }]), true);
+});

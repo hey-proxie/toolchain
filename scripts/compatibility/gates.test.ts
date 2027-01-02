@@ -185,7 +185,8 @@ test("a test run counts only with status 0, a passing VERDICT line and a run rec
 });
 
 test("a failing test counts only with a red status and a failing VERDICT line (HEY-709)", () => {
-  const failing = (ended: string) => judged(`case $PWD in *failing*) ${ended};; *) mkdir records; : > records/one.json; ${PASSED};; esac`, runPassingAndFailingTest);
+  // The fake runs red only where the failing test was written.
+  const failing = (ended: string) => judged(`if [ -f fails.test.mjs ]; then ${ended}; else mkdir records; : > records/one.json; ${PASSED}; fi`, runPassingAndFailingTest);
   const failed = "VERDICT fail: 1 of 1 test failed in 1 file";
   assert.equal(failing(`echo "${failed}"; exit 1`)(), `VERDICT pass: 1 test in 1 file; ${failed}`);
   assert.throws(failing(`echo "${failed}"`), /the failing run exited 0/);
