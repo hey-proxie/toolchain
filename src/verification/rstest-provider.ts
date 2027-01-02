@@ -6,7 +6,7 @@ import { dirname, join, posix, relative, resolve } from "node:path";
 import type { Check, Problem, Setting, Unmanaged } from "./document.ts";
 import type { Discovered, Listed, ListRequest, Provider, Scope } from "./provider.ts";
 import { runRstest, type Suite } from "./rstest-run.ts";
-import { callsOf, configFlagOf, expandedCommands, reachesCheck, rstestCallsOf } from "./scripts.ts";
+import { callsOf, configFlagOf, expandedCommands, reachesCheck, rstestCallsOf, testRunsOf } from "./scripts.ts";
 import { packageManagerOf, readJson, type Manifest, type PackageDir } from "./tree.ts";
 import { satisfies } from "./versions.ts";
 
@@ -23,7 +23,10 @@ const inDir = (dir: string, path: string): string => posix.normalize(posix.join(
 
 /** The configs named by the `--config` of the scripts that call rstest: the `test` script's alone when it calls it. */
 function scriptConfigs({ dir, manifest }: PackageDir): { runsRstest: boolean; bare: boolean; named: Map<string, string> } {
-  const calls = Object.entries(manifest.scripts ?? {}).flatMap(([script, text]) => callsOf(text, "rstest").map((args) => ({ script, args })));
+  const scripts = manifest.scripts ?? {};
+  // The `test` script is read through the scripts it runs, since `check` runs what they run.
+  const calls = Object.entries(scripts).flatMap(([script, text]) =>
+    (script === "test" ? testRunsOf(expandedCommands(script, scripts)) : callsOf(text, "rstest")).map((args) => ({ script, args })));
   const preferred = calls.some(({ script }) => script === "test") ? calls.filter(({ script }) => script === "test") : calls;
   const named = preferred.flatMap(({ script, args }) => {
     const flag = configFlagOf(args);
@@ -204,7 +207,7 @@ function plan(check: Check, request: ListRequest): Listed {
  */
 function suiteOf(check: Check, root: string): Suite {
   const { scripts = {} } = readJson(root, join(check.scope, "package.json")) as Manifest;
-  const configs = expandedCommands("test", scripts).flatMap((words) => configFlagOf(words) ?? []).map((flag) => inDir(check.scope, flag));
+  const configs = testRunsOf(expandedCommands("test", scripts)).flatMap((args) => configFlagOf(args) ?? []).map((flag) => inDir(check.scope, flag));
   const ofCheck = configs.every((config) => config === check.config);
   if (testCalls(scripts).runs && ofCheck) return { script: scripts.test };
   const config = check.config === null ? [] : ["--config", relative(check.scope, check.config)];

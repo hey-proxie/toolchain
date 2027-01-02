@@ -5,7 +5,7 @@ import { delimiter, dirname, join, relative, resolve } from "node:path";
 import { runChild, type Command } from "./child.ts";
 import type { Check, FileIdentity, Problem, TestCounts } from "./document.ts";
 import type { Ran, RunRequest } from "./provider.ts";
-import { RUN_RECORD_VARIABLE, readRunRecords, type RunRecord, type RunRecords } from "./run-record.ts";
+import { RUN_RECORD_VARIABLE, readRunRecords, uniqueFiles, type RunRecord, type RunRecords } from "./run-record.ts";
 import type { Status } from "./status.ts";
 
 /** What starts the check's suite: the package's own `test` script, or a plain call of rstest. */
@@ -13,8 +13,7 @@ export type Suite = { script: string } | { command: string; args: string[] };
 
 type Verdict = { status: Status; reason?: string; problem?: Problem };
 
-const identity = ({ path, project = "" }: FileIdentity): string => `${project}\0${path}`;
-const union = (lists: FileIdentity[][]): FileIdentity[] => [...new Map(lists.flat().map((file) => [identity(file), file])).values()];
+const union = (lists: FileIdentity[][]): FileIdentity[] => uniqueFiles(lists.flat());
 
 /** The files one run had or was to do, and has no result for. */
 function missingOf({ planned, completed, missing }: RunRecord): FileIdentity[] {

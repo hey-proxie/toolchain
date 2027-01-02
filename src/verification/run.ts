@@ -9,6 +9,7 @@ import { doctor, plan, type PlanRequest } from "./commands.ts";
 import type { Check, FileIdentity, Problem, Selection, Stage, TestCounts, VerificationDocument } from "./document.ts";
 import type { Provider, Ran } from "./provider.ts";
 import { redact } from "./redact.ts";
+import { uniqueFiles } from "./run-record.ts";
 import { INSIDE_CHECK } from "./rstest-provider.ts";
 import { combineStatus, type Status } from "./status.ts";
 import { packageManagerOf, readJson, type Manifest } from "./tree.ts";
@@ -90,8 +91,7 @@ const sum = (ran: Ran[]): TestCounts => ran.reduce((total, { tests = NO_TESTS })
 }), NO_TESTS);
 
 function filesOf(ran: Ran[]): NonNullable<VerificationDocument["files"]> {
-  const all = (kind: keyof Ran["files"]): FileIdentity[] =>
-    [...new Map(ran.flatMap(({ files }) => files[kind]).map((file) => [`${file.project ?? ""}\0${file.path}`, file])).values()];
+  const all = (kind: keyof Ran["files"]): FileIdentity[] => uniqueFiles(ran.flatMap(({ files }) => files[kind]));
   return { planned: all("planned"), started: all("started"), completed: all("completed"), missing: all("missing") };
 }
 
@@ -124,6 +124,11 @@ export async function check(request: CheckRequest): Promise<Checked> {
       const root = realpathSync(resolve(request.root));
       await runChecks(answer.checks ?? [], { request, root, directory: evidenceDirectory(root), cancel, results });
     }
+  } catch (cause) {
+    // A cache that cannot be written, say: still one document, and never a pass.
+    const message = cause instanceof Error ? cause.message : String(cause);
+    results.problems.push({ code: "UNREADABLE_REPOSITORY", message });
+    results.stages.push({ name: "check", status: "infrastructure-error", reason: message });
   } finally {
     stop();
   }

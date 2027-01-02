@@ -202,6 +202,21 @@ test("pretest runs before the suite, and a failed one stops it", async () => {
   assert.deepEqual(broken.document.artifacts, []);
 });
 
+test("another program's -c is not rstest's config, and a config a sub-script names is the one run", async () => {
+  const other = await check(repository({ "a.test.mjs": PASSING, "package.json": manifest({ test: "sh -c 'echo OTHER STEP' && rstest run" }) }));
+  assert.deepEqual(summary(other), [0, "pass", []], other.stderr);
+  assert.match(other.stderr, /OTHER STEP/);
+  const named = await check(repository({ "a.test.mjs": PASSING, "other.config.mjs": config('include: ["b.test.mjs"]'),
+    "b.test.mjs": testing('test("no", () => { throw new Error("no"); });'), "package.json": manifest({ test: "npm run unit", unit: "rstest run -c other.config.mjs" }) }));
+  assert.deepEqual(summary(named), [1, "failed", []], named.stderr);
+});
+
+test("evidence that cannot be written is still one document, and no pass", async () => {
+  const root = repository({ "a.test.mjs": PASSING, "node_modules/.cache": "a file, not a folder" });
+  const answer = await check(root);
+  assert.deepEqual(summary(answer), [2, "infrastructure-error", ["UNREADABLE_REPOSITORY"]], answer.stderr);
+});
+
 test("check started inside its own run is refused", async () => {
   const answer = await check(repository({ "a.test.mjs": PASSING }), { env: { TOOLCHAIN_INSIDE_CHECK: "1" } });
   assert.deepEqual(summary(answer), [1, "refused", ["SCRIPT_CALLS_ITSELF"]]);

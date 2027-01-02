@@ -57,9 +57,13 @@ export function expandedCommands(name: string, scripts: Record<string, string>, 
 const NARROWS = /^(?:--changed|--related|--findRelatedTests|--onlyFailures|-f|--shard|-t|--testNamePattern)(?:=|$)/;
 const WATCHES = /^(?:watch|(?:--watch|-w)(?:=true)?)$/;
 
-/** What the calls of rstest among `commands` ask for. `rstest list` and the like run no test. */
+/** The calls of rstest among `commands` that run tests, each as the words after its name: `rstest list` and the like run none. */
+export const testRunsOf = (commands: string[][]): string[][] =>
+  commands.map(programOf).filter(([name, verb]) => name === "rstest" && !["list", "init", "merge-reports"].includes(verb)).map(([, ...args]) => args);
+
+/** What the calls of rstest among `commands` ask for. */
 export function rstestCallsOf(commands: string[][]): { runs: boolean; watches: boolean; narrows: string | undefined } {
-  const calls = commands.map(programOf).filter(([name, verb]) => name === "rstest" && !["list", "init", "merge-reports"].includes(verb)).map(([, ...args]) => args);
+  const calls = testRunsOf(commands);
   return {
     runs: calls.length > 0,
     watches: calls.some((args) => args.some((arg) => WATCHES.test(arg))),

@@ -23,6 +23,10 @@ export type RunRecord = {
   signal: string | null;
 };
 
+/** Each file once: one file that two projects run is two. */
+export const uniqueFiles = (files: FileIdentity[]): FileIdentity[] =>
+  [...new Map(files.map((file) => [`${file.project ?? ""}\0${file.path}`, file])).values()];
+
 const taken = new WeakMap<object, string>();
 
 /**
