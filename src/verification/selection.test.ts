@@ -11,6 +11,7 @@ import { pathToFileURL } from "node:url";
 import { readVerificationDocument, type VerificationDocument } from "../verification.ts";
 import { sandboxGitEnv } from "../lib/git-env.ts";
 import { plan } from "./commands.ts";
+import { describeDocument } from "./human.ts";
 import { providersFor } from "./providers.ts";
 import { takesFiles } from "./scripts.ts";
 import { writeRepository } from "./test-repository.ts";
@@ -385,4 +386,31 @@ test("a signal while tests are being chosen ends the run at once, as a cancelled
   const code = await new Promise((done) => child.on("close", done));
   clearTimeout(limit);
   assert.deepEqual([code, readVerificationDocument(stdout).status], [143, "cancelled"]);
+});
+
+test("the lines for a person say what would have been selected and what that misses", () => {
+  const root = workspace();
+  change(root, "packages/app/src/total.ts");
+  const document = planned(root);
+  const lines = describeDocument({ ...document, selection: { ...document.selection!, missed: [HIDDEN] } });
+  assert.match(lines, /would select \(shadow\) rstest: 1 files \(changed-selection\)/);
+  assert.match(lines, new RegExp(`missed by selection: ${HIDDEN}`));
+});
+
+test("a package's own rstest is asked where the root has none", () => {
+  const root = writeRepository({
+    "package.json": json({ name: "outer" }),
+    ".gitignore": "node_modules/\n",
+    "tool/package.json": json({ name: "tool", type: "module", scripts: { test: "rstest run" } }),
+    "tool/rstest.config.mjs": 'export default { include: ["*.test.mjs"] };\n',
+    "tool/a.mjs": "export const a = 1;\n",
+    "tool/a.test.mjs": 'import "./a.mjs";\n',
+  });
+  mkdirSync(join(root, "tool/node_modules/@rstest"), { recursive: true });
+  symlinkSync(join(PACKAGE, "node_modules", "@rstest", "core"), join(root, "tool/node_modules/@rstest/core"));
+  git(root, "init", "-q", "-b", "main");
+  commit(root);
+  git(root, "branch", "base");
+  change(root, "tool/a.mjs", "export const a = 2;\n");
+  assert.deepEqual(would(planned(root)), { files: { "tool/a.test.mjs": "reaches:tool/a.mjs" }, reasons: ["selection-in-shadow"] });
 });

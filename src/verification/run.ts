@@ -128,7 +128,7 @@ function nothingChosen(checks: Check[], { request, root }: Run): Choice | undefi
   const found = discover({ ...request, root });
   if (found.settings.mode !== "on") return undefined;
   const seen = seenBy({ root, env: request.env, base: request.base, settings: found.settings, files: found.files });
-  if (nothingToRun(seen) === undefined) return undefined;
+  if (!nothingToRun(seen)) return undefined;
   const unasked = checks.map((check) => ({ of: check, check: check.id, files: [], reason: "changed-selection" }));
   return choose(seen, unasked, request.providers, found.packages);
 }

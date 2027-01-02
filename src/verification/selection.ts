@@ -37,10 +37,9 @@ export function seenBy(examined: Examined): Seen {
   return { ...examined, changes, ignored, changed: all.filter((path) => !ignored.some((one) => one.path === path)) };
 }
 
-/** Why no test is to run, or undefined when one may be: known without asking rstest. */
-export function nothingToRun({ changes, changed, files, settings }: Seen): "nothing-changed" | "no-test-selected" | undefined {
-  if ("unknown" in changes || changed.length > 0 || files.some((path) => globOf(settings.always, path) !== undefined)) return undefined;
-  return changes.files.length === 0 ? "nothing-changed" : "no-test-selected";
+/** Whether no test can be needed, which is known without asking rstest. */
+export function nothingToRun({ changes, changed, files, settings }: Seen): boolean {
+  return !("unknown" in changes) && changed.length === 0 && !files.some((path) => globOf(settings.always, path) !== undefined);
 }
 
 /** A check and every test file it has, `null` where they could not be listed. */
@@ -154,14 +153,14 @@ function widenedUnasked({ changes, changed, root }: Seen, checks: Check[]): stri
 /** What `narrow` is going to ask rstest of each check, besides its test files. */
 export function asksOf(seen: Seen, checks: Check[]): { paths: string[]; base?: string } {
   const { changes, changed } = seen;
-  if ("unknown" in changes || nothingToRun(seen) !== undefined || widenedUnasked(seen, checks) !== undefined) return { paths: [] };
+  if ("unknown" in changes || nothingToRun(seen) || widenedUnasked(seen, checks) !== undefined) return { paths: [] };
   return { paths: changed, base: changes.mergeBase };
 }
 
 /** Which tests of each check the change needs. */
 function narrow(seen: Seen, listings: Listing[], providers: Provider[], packages: PackageDir[]): Narrowed {
   const { changes } = seen;
-  if (nothingToRun(seen) !== undefined) return { checks: listings.map(({ check }) => ({ check: check.id, files: [], narrowed: true })), fallbackReasons: [] };
+  if (nothingToRun(seen)) return { checks: listings.map(({ check }) => ({ check: check.id, files: [], narrowed: true })), fallbackReasons: [] };
   const wide = widenedUnasked(seen, listings.map(({ check }) => check));
   if (wide !== undefined || "unknown" in changes) return everything(listings, wide ?? []);
   let answers: ReturnType<typeof askAll>;
