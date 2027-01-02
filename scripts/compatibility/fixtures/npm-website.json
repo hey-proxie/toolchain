@@ -1,0 +1,47 @@
+{
+  "about": "A site installed with npm: npm writes its package-lock.json and no other lockfile, its workflow named ci is left alone, and it gets the generated dependency policy and no test stack.",
+  "manifests": [
+    "."
+  ],
+  "files": {
+    "package.json": "{\n  \"name\": \"site\",\n  \"private\": true,\n  \"devDependencies\": {\n    \"@hey-proxie/toolchain\": \"0.21.1\"\n  }\n}\n",
+    ".github/workflows/checks.yml": "name: ci\non:\n  pull_request:\nconcurrency:\n  group: ci-${{ github.ref }}\n  cancel-in-progress: true\njobs:\n  check:\n    runs-on: ubuntu-latest\n    timeout-minutes: 5\n    steps:\n      - run: \"true\"\n",
+    ".github/workflows/auto-arm.yml": "name: auto-arm\non: { workflow_dispatch: {} }\njobs:\n  arm-approved:\n    runs-on: ubuntu-latest\n    timeout-minutes: 5\n    steps: [{ run: \"true\" }]\n",
+    ".github/chainguard/dependabot-approve.sts.yaml": "issuer: https://token.actions.githubusercontent.com\nsubject: repo:example-org@100000001/site@200000002:ref:refs/heads/main\nclaim_pattern:\n  job_workflow_ref: example-org/site/\\.github/workflows/dependabot-auto\\.yml@refs/heads/main\n  event_name: workflow_run\n  actor_id: \"49699333\"\n  actor: dependabot\\[bot\\]\npermissions:\n  pull_requests: write\n",
+    ".github/chainguard/dependabot-guard.sts.yaml": "issuer: https://token.actions.githubusercontent.com\nsubject_pattern: repo:example-org@100000001/site@200000002:ref:refs/heads/main\nclaim_pattern:\n  job_workflow_ref: example-org/site/\\.github/workflows/dependabot-auto\\.yml@refs/heads/main\n  event_name: workflow_run\npermissions:\n  pull_requests: write\n  actions: write\n"
+  },
+  "steps": [
+    {
+      "run": [
+        "dependabot-config",
+        "--write"
+      ],
+      "says": "dependabot-config: wrote "
+    },
+    {
+      "run": [
+        "dependabot-config",
+        "--check"
+      ],
+      "says": "dependabot-config: ok"
+    },
+    {
+      "run": [
+        "workflow-check"
+      ],
+      "says": "workflow-check: ok"
+    }
+  ],
+  "unchanged": [
+    ".github/workflows/checks.yml"
+  ],
+  "present": [
+    "package-lock.json",
+    ".github/dependabot.yml"
+  ],
+  "absent": [
+    "pnpm-lock.yaml",
+    "rstest.config.mjs",
+    "rstest.config.ts"
+  ]
+}

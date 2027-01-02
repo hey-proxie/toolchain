@@ -1,0 +1,722 @@
+{
+  "consumers": {
+    "a11ign/documents": {
+      "install": "pnpm",
+      "imports": "@a11ign/toolchain",
+      "checks": [
+        {
+          "id": "build preset",
+          "run": [
+            "pnpm",
+            "run",
+            "build"
+          ]
+        },
+        {
+          "id": "typecheck",
+          "run": [
+            "pnpm",
+            "run",
+            "typecheck"
+          ]
+        },
+        {
+          "id": "tests",
+          "run": [
+            "pnpm",
+            "exec",
+            "rstest",
+            "run"
+          ],
+          "records": "node_modules/.cache/rstest-run-records",
+          "minutes": 8,
+          "difference": {
+            "kind": "migration-difference",
+            "says": "drifted from the template",
+            "reason": "the same template change as \"generated dependency policy\": the consumer runs dependabot-config --write once",
+            "only": [
+              "scripts/dependabot-config.test.ts"
+            ]
+          }
+        },
+        {
+          "id": "layout check",
+          "run": [
+            "pnpm",
+            "run",
+            "layout-check"
+          ]
+        },
+        {
+          "id": "changeset config",
+          "run": [
+            "pnpm",
+            "exec",
+            "changeset",
+            "version"
+          ]
+        },
+        {
+          "id": "generated dependency policy",
+          "run": [
+            "pnpm",
+            "exec",
+            "dependabot-config",
+            "--check"
+          ],
+          "difference": {
+            "kind": "migration-difference",
+            "says": "drifted from the template[\\s\\S]*and commit \\.github/\\S+\\s*$",
+            "reason": "the template and header of the generated files changed since this version: run dependabot-config --write once; MIGRATION.md also moves owner and npm.frozen into .github/dependabot-extra.json"
+          }
+        }
+      ],
+      "history": true
+    },
+    "a11ign/a11ign": {
+      "install": "pnpm",
+      "imports": "@a11ign/toolchain",
+      "checks": [
+        {
+          "id": "build preset",
+          "run": [
+            "pnpm",
+            "run",
+            "build"
+          ],
+          "minutes": 10
+        },
+        {
+          "id": "one version in root, cli, judge and scorer",
+          "run": [
+            "pnpm",
+            "exec",
+            "rstest",
+            "run",
+            "--config",
+            "scripts/rstest/rstest.config.ts",
+            "packages/guards/src/toolchain-package.test.ts"
+          ],
+          "records": "node_modules/.cache/rstest-run-records",
+          "minutes": 8,
+          "difference": {
+            "kind": "harness-difference",
+            "says": "does not pin an exact version",
+            "reason": "the test requires an exact registry version, so any local tarball fails it",
+            "only": [
+              "packages/guards/src/toolchain-package.test.ts"
+            ]
+          }
+        },
+        {
+          "id": "test config: the evidence tests",
+          "run": [
+            "pnpm",
+            "exec",
+            "rstest",
+            "run",
+            "--config",
+            "scripts/rstest/rstest.config.ts",
+            "packages/evidence/src"
+          ],
+          "records": "node_modules/.cache/rstest-run-records",
+          "minutes": 8
+        },
+        {
+          "id": "scope discovery, scope and names given",
+          "run": [
+            "node",
+            "--input-type=module",
+            "-e",
+            "import { packageIndex } from \"@a11ign/toolchain/lib/walk-scope-discovery\"; import { readdirSync } from \"node:fs\"; const dirs = readdirSync(\"packages\", { withFileTypes: true }).filter((one) => one.isDirectory()).map((one) => one.name); console.log([...packageIndex(process.cwd(), dirs, { scope: \"@a11ign\", names: [\"a11ign\"] }).keys()].sort().join(\" \"));"
+          ],
+          "same": true
+        },
+        {
+          "id": "product home from packages/cli/package.json",
+          "run": [
+            "node",
+            "--input-type=module",
+            "-e",
+            "import { productHome } from \"@a11ign/toolchain/lib/product-home\"; console.log(productHome(process.cwd(), { manifest: \"packages/cli/package.json\" }));"
+          ],
+          "same": true
+        },
+        {
+          "id": "product home with no option",
+          "run": [
+            "node",
+            "--input-type=module",
+            "-e",
+            "import { productHome } from \"@a11ign/toolchain/lib/product-home\"; console.log(productHome(process.cwd()));"
+          ],
+          "same": true,
+          "difference": {
+            "kind": "migration-difference",
+            "says": "^null",
+            "reason": "MIGRATION.md: the default manifest is package.json; pass manifest: \"packages/cli/package.json\""
+          }
+        },
+        {
+          "id": "boundary report, advisory",
+          "run": [
+            "pnpm",
+            "exec",
+            "boundary-check",
+            "--root=."
+          ],
+          "same": true
+        },
+        {
+          "id": "generated dependency policy",
+          "run": [
+            "pnpm",
+            "exec",
+            "dependabot-config",
+            "--check"
+          ],
+          "difference": {
+            "kind": "migration-difference",
+            "says": "drifted from the template[\\s\\S]*and commit \\.github/\\S+\\s*$",
+            "reason": "the template and header of the generated files changed since this version: run dependabot-config --write once; MIGRATION.md also moves owner and npm.frozen into .github/dependabot-extra.json"
+          }
+        }
+      ],
+      "notRun": [
+        {
+          "id": "the whole suite",
+          "result": "not run",
+          "reason": "pnpm run test:all; the run is bounded to the tests that read the toolchain and one package"
+        },
+        {
+          "id": "its three package gates",
+          "result": "not run",
+          "reason": "they stay its own: consumer-gate.yml, gate:isolation and registry-consumer-gate.yml are held as constraints by the inventory scan"
+        }
+      ]
+    },
+    "a11ign/announcement-emulator": {
+      "install": "pnpm",
+      "imports": "@a11ign/toolchain",
+      "checks": [
+        {
+          "id": "Foresay build preset",
+          "run": [
+            "pnpm",
+            "run",
+            "build"
+          ],
+          "cwd": "middleware"
+        },
+        {
+          "id": "typecheck",
+          "run": [
+            "pnpm",
+            "run",
+            "typecheck"
+          ],
+          "cwd": "middleware"
+        },
+        {
+          "id": "Foresay tests with its own config",
+          "run": [
+            "pnpm",
+            "exec",
+            "rstest",
+            "run"
+          ],
+          "records": "middleware/node_modules/.cache/rstest-run-records",
+          "minutes": 8,
+          "cwd": "middleware"
+        },
+        {
+          "id": "Foresay exports",
+          "run": [
+            "node",
+            "--input-type=module",
+            "-e",
+            "for (const path of [\"\", \"/core\"]) console.log(path, Object.keys(await import(\"@a11ign/foresay\" + path)).sort().join(\" \"));"
+          ],
+          "cwd": "middleware",
+          "same": true
+        },
+        {
+          "id": "Python runtime tests",
+          "run": [
+            "python3",
+            "-m",
+            "unittest",
+            "discover",
+            "-s",
+            "middleware/runtime",
+            "-t",
+            "middleware/runtime",
+            "-p",
+            "test_*.py"
+          ]
+        },
+        {
+          "id": "generated dependency policy",
+          "run": [
+            "pnpm",
+            "exec",
+            "dependabot-config",
+            "--check",
+            "--root",
+            ".."
+          ],
+          "difference": {
+            "kind": "migration-difference",
+            "says": "drifted from the template[\\s\\S]*and commit \\.github/\\S+\\s*$",
+            "reason": "the template and header of the generated files changed since this version: run dependabot-config --write once; MIGRATION.md also moves owner and npm.frozen into .github/dependabot-extra.json"
+          },
+          "cwd": "middleware"
+        }
+      ],
+      "notRun": [
+        {
+          "id": "the sample suite",
+          "result": "skipped",
+          "reason": "pnpm run test:sample-suite needs Chromium; no browser is added"
+        },
+        {
+          "id": "the other Python and agreement jobs",
+          "result": "not run",
+          "reason": "they need the NVDA bundle that ci.yml builds"
+        }
+      ]
+    },
+    "a11ign/lab": {
+      "install": "npm-temporary",
+      "imports": "@a11ign/toolchain",
+      "checks": [
+        {
+          "id": "dist/layout-check.mjs by path",
+          "run": [
+            "node",
+            "{prefix}/node_modules/@a11ign/toolchain/dist/layout-check.mjs",
+            "."
+          ]
+        },
+        {
+          "id": "generated dependency policy",
+          "run": [
+            "node",
+            "{prefix}/node_modules/@a11ign/toolchain/dist/dependabot-config.mjs",
+            "--check",
+            "--root",
+            "."
+          ],
+          "difference": {
+            "kind": "migration-difference",
+            "says": "drifted from the template[\\s\\S]*and commit \\.github/\\S+\\s*$",
+            "reason": "the template and header of the generated files changed since this version: run dependabot-config --write once; MIGRATION.md also moves owner and npm.frozen into .github/dependabot-extra.json"
+          }
+        },
+        {
+          "id": "still no lockfile",
+          "run": [
+            "bash",
+            "-c",
+            "test ! -e pnpm-lock.yaml && test ! -e package-lock.json"
+          ]
+        }
+      ],
+      "notRun": [
+        {
+          "id": "the lab tests",
+          "result": "not run",
+          "reason": "its ci.yml lays the lab into a checkout of the core under packages/lab and installs that; only the names it imports are checked here"
+        }
+      ]
+    },
+    "a11ign/screenreader-worker": {
+      "install": "pnpm",
+      "imports": "@a11ign/toolchain",
+      "checks": [
+        {
+          "id": "build preset",
+          "run": [
+            "pnpm",
+            "run",
+            "build"
+          ]
+        },
+        {
+          "id": "typecheck",
+          "run": [
+            "pnpm",
+            "run",
+            "typecheck"
+          ]
+        },
+        {
+          "id": "tests",
+          "run": [
+            "pnpm",
+            "exec",
+            "rstest",
+            "run"
+          ],
+          "records": "node_modules/.cache/rstest-run-records",
+          "minutes": 8,
+          "difference": {
+            "kind": "migration-difference",
+            "says": "drifted from the template",
+            "reason": "the same template change as \"generated dependency policy\": the consumer runs dependabot-config --write once",
+            "only": [
+              "scripts/dependabot-config.test.ts"
+            ]
+          }
+        },
+        {
+          "id": "layout check",
+          "run": [
+            "pnpm",
+            "exec",
+            "layout-check"
+          ]
+        },
+        {
+          "id": "package check: npm pack",
+          "run": [
+            "pnpm",
+            "pack",
+            "--dry-run",
+            "--config.ignore-scripts=true"
+          ]
+        },
+        {
+          "id": "generated dependency policy",
+          "run": [
+            "pnpm",
+            "exec",
+            "dependabot-config",
+            "--check"
+          ],
+          "difference": {
+            "kind": "migration-difference",
+            "says": "drifted from the template[\\s\\S]*and commit \\.github/\\S+\\s*$",
+            "reason": "the template and header of the generated files changed since this version: run dependabot-config --write once; MIGRATION.md also moves owner and npm.frozen into .github/dependabot-extra.json"
+          }
+        }
+      ],
+      "notRun": [
+        {
+          "id": "a real screen reader",
+          "result": "platform-dependent",
+          "reason": "shared infrastructure is only what the tests mock"
+        },
+        {
+          "id": "Windows smoke test and Windows jobs",
+          "result": "platform-dependent",
+          "reason": "this host is Linux; a Linux run cannot certify Windows behaviour"
+        },
+        {
+          "id": "release and SBOM workflow pins",
+          "result": "not run",
+          "reason": "read, not run: the pins are in docs/consumers/inventory.md, \"Calls of reusable workflows\""
+        }
+      ]
+    },
+    "a11ign/screenreader-fleet": {
+      "install": "pnpm",
+      "imports": "@a11ign/toolchain",
+      "checks": [
+        {
+          "id": "build preset",
+          "run": [
+            "pnpm",
+            "run",
+            "build"
+          ]
+        },
+        {
+          "id": "typecheck",
+          "run": [
+            "pnpm",
+            "run",
+            "typecheck"
+          ]
+        },
+        {
+          "id": "tests",
+          "run": [
+            "pnpm",
+            "exec",
+            "rstest",
+            "run"
+          ],
+          "records": "node_modules/.cache/rstest-run-records",
+          "minutes": 8,
+          "difference": {
+            "kind": "migration-difference",
+            "says": "drifted from the template",
+            "reason": "the same template change as \"generated dependency policy\": the consumer runs dependabot-config --write once",
+            "only": [
+              "scripts/dependabot-config.test.ts"
+            ]
+          }
+        },
+        {
+          "id": "layout check",
+          "run": [
+            "pnpm",
+            "exec",
+            "layout-check"
+          ]
+        },
+        {
+          "id": "package check: npm pack",
+          "run": [
+            "pnpm",
+            "pack",
+            "--dry-run",
+            "--config.ignore-scripts=true"
+          ]
+        },
+        {
+          "id": "generated dependency policy",
+          "run": [
+            "pnpm",
+            "exec",
+            "dependabot-config",
+            "--check"
+          ],
+          "difference": {
+            "kind": "migration-difference",
+            "says": "drifted from the template[\\s\\S]*and commit \\.github/\\S+\\s*$",
+            "reason": "the template and header of the generated files changed since this version: run dependabot-config --write once; MIGRATION.md also moves owner and npm.frozen into .github/dependabot-extra.json"
+          }
+        }
+      ],
+      "notRun": [
+        {
+          "id": "a real screen reader",
+          "result": "platform-dependent",
+          "reason": "shared infrastructure is only what the tests mock"
+        },
+        {
+          "id": "Windows smoke test and Windows jobs",
+          "result": "platform-dependent",
+          "reason": "this host is Linux; a Linux run cannot certify Windows behaviour"
+        },
+        {
+          "id": "release and SBOM workflow pins",
+          "result": "not run",
+          "reason": "read, not run: the pins are in docs/consumers/inventory.md, \"Calls of reusable workflows\""
+        }
+      ]
+    },
+    "a11ign/control": {
+      "install": "pnpm",
+      "imports": "@a11ign/toolchain",
+      "checks": [
+        {
+          "id": "typecheck",
+          "run": [
+            "pnpm",
+            "run",
+            "typecheck"
+          ]
+        },
+        {
+          "id": "tests",
+          "run": [
+            "pnpm",
+            "exec",
+            "rstest",
+            "run",
+            "--config",
+            "scripts/rstest/rstest.config.ts"
+          ],
+          "records": "node_modules/.cache/rstest-run-records",
+          "minutes": 8,
+          "difference": {
+            "kind": "migration-difference",
+            "says": "not in FROZEN|drifted from the template",
+            "reason": "MIGRATION.md: FROZEN is empty; the entries move into .github/dependabot-extra.json",
+            "only": [
+              "scripts/dependabot-config.test.ts"
+            ]
+          }
+        },
+        {
+          "id": "layout check",
+          "run": [
+            "pnpm",
+            "run",
+            "layout-check"
+          ]
+        },
+        {
+          "id": "declared range and resolved version",
+          "run": [
+            "node",
+            "-p",
+            "const d = require(\"./package.json\").devDependencies[\"@a11ign/toolchain\"]; \"declares \" + d + \", resolves \" + require(\"./node_modules/@a11ign/toolchain/package.json\").version"
+          ]
+        },
+        {
+          "id": "generated dependency policy",
+          "run": [
+            "pnpm",
+            "exec",
+            "dependabot-config",
+            "--check"
+          ],
+          "difference": {
+            "kind": "migration-difference",
+            "says": "drifted from the template[\\s\\S]*and commit \\.github/\\S+\\s*$",
+            "reason": "the template and header of the generated files changed since this version: run dependabot-config --write once; MIGRATION.md also moves owner and npm.frozen into .github/dependabot-extra.json"
+          }
+        }
+      ],
+      "notRun": [
+        {
+          "id": "ansible --syntax-check",
+          "result": "not run",
+          "reason": "ansible-playbook is not on this host: ansible-playbook -i ansible/inventory.example.yml --syntax-check <playbook>; the toolchain has no part in it. Nothing was operated"
+        }
+      ]
+    },
+    "a11ign/a11ign.github.io": {
+      "install": "npm",
+      "imports": "@a11ign/toolchain",
+      "checks": [
+        {
+          "id": "generated dependency policy",
+          "run": [
+            "npx",
+            "--no",
+            "--",
+            "dependabot-config",
+            "--check"
+          ],
+          "difference": {
+            "kind": "migration-difference",
+            "says": "drifted from the template[\\s\\S]*and commit \\.github/\\S+\\s*$",
+            "reason": "the template and header of the generated files changed since this version: run dependabot-config --write once; MIGRATION.md also moves owner and npm.frozen into .github/dependabot-extra.json"
+          }
+        },
+        {
+          "id": "package-lock.json kept and the workflow still named ci",
+          "run": [
+            "bash",
+            "-c",
+            "grep -qx \"name: ci\" .github/workflows/checks.yml && test -f package-lock.json && test ! -e pnpm-lock.yaml"
+          ]
+        },
+        {
+          "id": "typecheck",
+          "run": [
+            "pnpm",
+            "run",
+            "typecheck"
+          ]
+        }
+      ],
+      "notRun": [
+        {
+          "id": "the site build and deploy",
+          "result": "not run",
+          "reason": "npm run check needs Chromium, and nothing is deployed"
+        }
+      ]
+    },
+    "a11ign/nvda-speech-stream": {
+      "install": "pnpm",
+      "imports": "@a11ign/toolchain",
+      "checks": [
+        {
+          "id": "typecheck",
+          "run": [
+            "pnpm",
+            "run",
+            "typecheck"
+          ]
+        },
+        {
+          "id": "tests",
+          "run": [
+            "pnpm",
+            "exec",
+            "rstest",
+            "run"
+          ],
+          "records": "node_modules/.cache/rstest-run-records",
+          "minutes": 8
+        },
+        {
+          "id": "Python checks",
+          "run": [
+            "pnpm",
+            "run",
+            "test:python"
+          ]
+        },
+        {
+          "id": "generated dependency policy",
+          "run": [
+            "pnpm",
+            "exec",
+            "dependabot-config",
+            "--check"
+          ],
+          "difference": {
+            "kind": "migration-difference",
+            "says": "drifted from the template[\\s\\S]*and commit \\.github/\\S+\\s*$",
+            "reason": "the template and header of the generated files changed since this version: run dependabot-config --write once; MIGRATION.md also moves owner and npm.frozen into .github/dependabot-extra.json"
+          }
+        }
+      ],
+      "notRun": [
+        {
+          "id": "Windows smoke test and Windows jobs",
+          "result": "platform-dependent",
+          "reason": "this host is Linux; a Linux run cannot certify Windows behaviour"
+        }
+      ]
+    },
+    "hey-proxie/atomaut": {
+      "install": "pnpm",
+      "imports": "@hey-proxie/toolchain",
+      "checks": [
+        {
+          "id": "its rstest config and the tests that read the VERDICT line",
+          "run": [
+            "pnpm",
+            "exec",
+            "rstest",
+            "run",
+            "--config",
+            "scripts/rstest/rstest.config.ts",
+            "plugins/atomic-reviewer/whole-check-rule.test.ts",
+            "src/packaging/check-changed/check-changed-unfinished.test.ts",
+            "src/packaging/suite-slots/suite-slot-idle-verdict.e2e.test.ts",
+            "src/ticket-mode/check-failures/read-failures.test.ts",
+            "src/lib/tree-wide-guard.test.ts"
+          ],
+          "records": "node_modules/.cache/rstest-run-records",
+          "minutes": 8
+        },
+        {
+          "id": "generated dependency policy",
+          "run": [
+            "pnpm",
+            "exec",
+            "dependabot-config",
+            "--check"
+          ]
+        }
+      ],
+      "notRun": [
+        {
+          "id": "the whole suite and check:changed",
+          "result": "not run",
+          "reason": "the scheduler is not copied or imported; see \"atomaut as the newer-scope reference\""
+        }
+      ]
+    }
+  }
+}

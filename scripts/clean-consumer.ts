@@ -2,9 +2,9 @@
  * THE CLEAN-CONSUMER CHECK (ADR 0043, Decision 4; a11ign/a11ign#3578; HEY-682): what a repository that installs this package actually gets. The
  * parts are in `scripts/compatibility/`.
  *
- * `tsx scripts/clean-consumer.ts` packs THIS tree from a copy with no `dist` and runs two gates on the tarball, each in new folders outside this
- * repository: the README's quick start, and the candidate gate (every export, declaration, bin and file, and the failures that must be red). Both
- * run even when the first is red.
+ * `tsx scripts/clean-consumer.ts` packs THIS tree from a copy with no `dist` and runs three gates on the tarball, each in new folders outside this
+ * repository: the README's quick start, the candidate gate (every export, declaration, bin and file, and the failures that must be red) and the
+ * fixture repositories. Each runs even when an earlier one is red. `scripts/compatibility/downstream.ts` is the opt-in run on real consumers.
  * `tsx scripts/clean-consumer.ts @hey-proxie/toolchain@<exact version or latest>` smoke-tests a PUBLISHED version instead. It says nothing about a
  * candidate that is not published.
  * Imports of the package are by NAME on purpose: a relative import would resolve inside this repository and prove nothing.
@@ -13,6 +13,7 @@ import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import { runCandidateGate } from "./compatibility/candidate.ts";
 import { resultLine, runChecks, type Failure } from "./compatibility/checks.ts";
+import { runFixtureGate } from "./compatibility/fixtures.ts";
 import { runPublishedGate } from "./compatibility/published.ts";
 import { runQuickStart } from "./compatibility/quickstart.ts";
 import { createSandbox, type Sandbox } from "./compatibility/sandbox.ts";
@@ -31,7 +32,9 @@ function runLocalGates(sandbox: Sandbox): Failure[] {
     assert.deepEqual(failures.map(({ name }) => name), [], `red: ${failures.map(({ name }) => name).join(", ")}`);
     return resultLine("candidate", failures);
   } }]);
-  return [...quickStart, ...candidateGate];
+  const fixtures = runFixtureGate(candidate);
+  console.log(resultLine("fixtures", fixtures));
+  return [...quickStart, ...candidateGate, ...fixtures];
 }
 
 function main(spec: string | undefined): number {
