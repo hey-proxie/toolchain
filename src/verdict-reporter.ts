@@ -174,7 +174,7 @@ function recordOf({ run, cutOff, started, planned, missing, signal }: Seen): Run
   const failed = [...results, ...testResults].filter((outcome) => readStatus(outcome.status) === "fail" && !diedWith(outcome));
   // A file is also marked failed when only a test of it died with its worker.
   const dead = new Set(died.map((outcome) => keyOf(...identityOf(outcome))));
-  const failedAlive = failed.some((outcome) => (outcome.errors?.length ?? 0) > 0 || !dead.has(keyOf(...identityOf(outcome))));
+  const failedForAnotherReason = failed.some((outcome) => (outcome.errors?.length ?? 0) > 0 || !dead.has(keyOf(...identityOf(outcome))));
   return {
     planned: identities(planned),
     started: identities(started),
@@ -182,7 +182,7 @@ function recordOf({ run, cutOff, started, planned, missing, signal }: Seen): Run
     missing: identities(missing),
     interrupted: identities([...cutOff, ...died.map(identityOf)]),
     tests: { passed: count("pass"), failed: count("fail"), skipped: count("skip"), todo: count("todo") },
-    assertionFailed: unhandledErrors.length > 0 || unknownStatuses(run).length > 0 || failedAlive,
+    assertionFailed: unhandledErrors.length > 0 || unknownStatuses(run).length > 0 || failedForAnotherReason,
     signal: signal ?? null,
   };
 }
