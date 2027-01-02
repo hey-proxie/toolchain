@@ -20,7 +20,7 @@ const MOST_FILES = 20;
 /** Files no import graph accounts for, though a test may import one: what installs, builds, configures or runs the tests. */
 const WIDENS = /(?:^|\/)(?:package\.json|package-lock\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|yarn\.lock|bun\.lockb?|\.npmrc|toolchain\.config\.json|tsconfig[^/]*\.json|(?:rstest|rslib)\.config\.[cm]?[jt]s)$|^\.github\//;
 
-export type Examined = { root: string; env: Env; base?: string; settings: SelectionSettings; files: string[] };
+type Examined = { root: string; env: Env; base?: string; settings: SelectionSettings; files: string[] };
 
 /** What is known before the repository's code is run: what changed, and what its policy takes out. */
 export type Seen = Examined & { changes: Changes | Unknown; ignored: Exclusion[]; changed: string[] };
@@ -44,9 +44,9 @@ export function nothingToRun({ changes, changed, files, settings }: Seen): "noth
 }
 
 /** A check and every test file it has, `null` where they could not be listed. */
-export type Listing = { check: Check; files: string[] | null };
+type Listing = { check: Check; files: string[] | null };
 
-export type Narrowed = {
+type Narrowed = {
   /** What each check is to run when selection is on. */
   checks: { check: string; files: SelectedFile[] | null; narrowed: boolean }[];
   fallbackReasons: string[];
@@ -159,7 +159,7 @@ export function asksOf(seen: Seen, checks: Check[]): { paths: string[]; base?: s
 }
 
 /** Which tests of each check the change needs. */
-export function narrow(seen: Seen, listings: Listing[], providers: Provider[], packages: PackageDir[]): Narrowed {
+function narrow(seen: Seen, listings: Listing[], providers: Provider[], packages: PackageDir[]): Narrowed {
   const { changes } = seen;
   if (nothingToRun(seen) !== undefined) return { checks: listings.map(({ check }) => ({ check: check.id, files: [], narrowed: true })), fallbackReasons: [] };
   const wide = widenedUnasked(seen, listings.map(({ check }) => check));

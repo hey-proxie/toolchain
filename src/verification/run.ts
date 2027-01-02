@@ -180,7 +180,8 @@ function reportOf(planned: VerificationDocument, { results, choice = unchosen([]
     exclusions: [...planned.exclusions ?? [], ...choice.ignored],
     fallbackReasons: choice.fallbackReasons,
     selection: selection.mode === "shadow" ? { ...selection, missed } : selection,
-    ...(choice.skip === undefined ? {} : { reason: choice.skip }),
+    // Only where nothing ran at all: beside a `pretest` that ran, the result is no `skipped` one and has no reason to give.
+    ...(choice.skip !== undefined && results.stages.every(({ status }) => status === "skipped") ? { reason: choice.skip } : {}),
   };
 }
 

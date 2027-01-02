@@ -123,19 +123,12 @@ export function listedFor(checks: Check[], { providers, env }: Request, root: st
   });
 }
 
-type Chooser = Pick<Found, "files" | "packages" | "settings">;
-
-/** What `--changed` makes of the listed checks. */
-export function chosenBy(request: PlanRequest, listed: Listed[], { files, packages, settings }: Chooser): Choice {
-  const seen = seenBy({ root: resolve(request.root), env: request.env, base: request.base, settings, files });
-  return choose(seen, listed, request.providers, packages);
-}
-
-/** A plan chooses only when it may ask rstest, which runs the config. */
-function planned(request: PlanRequest, listed: Listed[], { trusted, found }: { trusted: boolean; found: Found }): Choice {
+/** What a plan chooses. It asks rstest, which runs the config, only where the config is trusted. */
+function choiceOfPlan(request: PlanRequest, listed: Listed[], { trusted, found }: { trusted: boolean; found: Found }): Choice {
   if (request.mode === "full") return unchosen(listed);
-  if (trusted) return chosenBy(request, listed, found);
-  return unchosen(listed, request.trustConfig ? [] : ["config-not-trusted"]);
+  if (!trusted) return unchosen(listed, request.trustConfig ? [] : ["config-not-trusted"]);
+  const seen = seenBy({ root: resolve(request.root), env: request.env, base: request.base, settings: found.settings, files: found.files });
+  return choose(seen, listed, request.providers, found.packages);
 }
 
 export const plan = (request: PlanRequest): VerificationDocument =>
@@ -147,7 +140,7 @@ export const plan = (request: PlanRequest): VerificationDocument =>
     // A repository the problems already refuse is not listed: its config is not run for an answer that is red anyway.
     const trusted = trustConfig && problems.length === 0 && !missingBase;
     const listed = listedFor(checks, request, root, { trusted, reason: mode === "full" ? "full-run" : "fallback-full-run" });
-    const choice = planned(request, listed, { trusted, found });
+    const choice = choiceOfPlan(request, listed, { trusted, found });
     const { selected, repeated } = listedOnce(choice.selected);
     const empty = checks.length === 0 || listed.every(({ files }) => files?.length === 0);
     const all = [
