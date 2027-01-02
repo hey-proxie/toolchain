@@ -176,45 +176,7 @@
     "selected": {
       "type": "array",
       "items": {
-        "type": "object",
-        "required": [
-          "check",
-          "files",
-          "reason"
-        ],
-        "properties": {
-          "check": {
-            "type": "string"
-          },
-          "files": {
-            "anyOf": [
-              {
-                "type": "array",
-                "items": {
-                  "type": "object",
-                  "required": [
-                    "path",
-                    "reason"
-                  ],
-                  "properties": {
-                    "path": {
-                      "type": "string"
-                    },
-                    "reason": {
-                      "type": "string"
-                    }
-                  }
-                }
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "reason": {
-            "type": "string"
-          }
-        }
+        "$ref": "#/$defs/selection"
       }
     },
     "exclusions": {
@@ -239,6 +201,40 @@
       "type": "array",
       "items": {
         "type": "string"
+      }
+    },
+    "selection": {
+      "type": "object",
+      "required": [
+        "mode",
+        "mergeBase",
+        "wouldSelect"
+      ],
+      "properties": {
+        "mode": {
+          "enum": [
+            "shadow",
+            "on"
+          ]
+        },
+        "mergeBase": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "wouldSelect": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/selection"
+          }
+        },
+        "missed": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
       }
     },
     "stages": {
@@ -565,6 +561,47 @@
               }
             }
           }
+        }
+      }
+    },
+    "selection": {
+      "type": "object",
+      "required": [
+        "check",
+        "files",
+        "reason"
+      ],
+      "properties": {
+        "check": {
+          "type": "string"
+        },
+        "files": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "path",
+                  "reason"
+                ],
+                "properties": {
+                  "path": {
+                    "type": "string"
+                  },
+                  "reason": {
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "reason": {
+          "type": "string"
         }
       }
     }

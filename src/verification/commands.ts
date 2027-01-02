@@ -1,13 +1,14 @@
 /** The three commands that only read (HEY-683): each returns one document, and what it cannot read is in it, never thrown. */
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { SCHEMA_VERSION, type Exclusion, type Kind, type Problem, type ProblemCode, type Selection, type VerificationDocument } from "./document.ts";
+import { SCHEMA_VERSION, type Exclusion, type Kind, type Problem, type ProblemCode, type Selection, type VerificationDocument, type Check } from "./document.ts";
 import type { Discovered, Provider, Scope } from "./provider.ts";
 import { redact, type Env } from "./redact.ts";
 import { hasRevision, repositoryOf } from "./repository.ts";
-import { selectionFor, type Mode } from "./selection.ts";
+import { choose, seenBy, unchosen, type Choice, type Listed, type Mode } from "./selection.ts";
+import { selectionSettings, type SelectionSettings } from "./settings.ts";
 import { combineStatus, type Status } from "./status.ts";
-import { listFiles, packageDirs, readJson } from "./tree.ts";
+import { listFiles, packageDirs, readJson, type PackageDir } from "./tree.ts";
 
 export type Request = { root: string; version: string; providers: Provider[]; env: Env };
 export type PlanRequest = Request & { mode: Mode; base?: string; trustConfig: boolean };
@@ -24,22 +25,26 @@ const STATUS_OF: Partial<Record<ProblemCode, Status>> = {
 const statusOfProblems = (problems: Problem[]): Status =>
   combineStatus([{ status: "pass" }, ...problems.map(({ code }) => ({ status: STATUS_OF[code] ?? "refused" }))]);
 
-type Found = Discovered & { name?: string; exclusions: Exclusion[] };
+type Found = Discovered & { name?: string; exclusions: Exclusion[]; files: string[]; packages: PackageDir[]; settings: SelectionSettings };
 
 function overridesOf(root: string): Record<string, unknown> {
   return existsSync(join(root, "toolchain.config.json")) ? readJson(root, "toolchain.config.json") as Record<string, unknown> : {};
 }
 
-function discover({ root, providers }: Request): Found {
+export function discover({ root, providers }: Request): Found {
   const files = listFiles(root);
   const { packages, unreadable } = packageDirs(root, files);
   const scope: Scope = { root, files, packages, overrides: overridesOf(root) };
   const found = providers.map((provider) => provider.discover(scope));
+  const { settings, problems } = selectionSettings(scope.overrides);
   return {
+    files,
+    packages: scope.packages,
+    settings,
     name: scope.packages.find(({ dir }) => dir === ".")?.manifest.name,
     checks: found.flatMap(({ checks }) => checks),
     configuration: found.flatMap(({ configuration }) => configuration),
-    problems: found.flatMap(({ problems }) => problems),
+    problems: [...problems, ...found.flatMap((one) => one.problems)],
     unmanaged: found.flatMap(({ unmanaged = [] }) => unmanaged),
     exclusions: unreadable.map((path) => ({ path, reason: "unreadable-manifest" })),
   };
@@ -108,33 +113,52 @@ function listedOnce(selected: Selection[]): { selected: Selection[]; repeated: E
 
 const NOTHING_TO_CHECK: Problem = { code: "NOTHING_TO_CHECK", message: "no check was found, so nothing would be verified" };
 
+const providerOf = (providers: Provider[], id: string): Provider => providers.find((provider) => provider.id === id) as Provider;
+
+/** Every file each check would run whole. */
+export function listedFor(checks: Check[], { providers, env }: Request, root: string, { trusted, reason }: { trusted: boolean; reason: string }): (Listed & { problem?: Problem })[] {
+  return checks.map((check) => {
+    const { files, reason: why, problem } = providerOf(providers, check.provider).plan(check, { root, env, trustConfig: trusted, reason });
+    return { of: check, check: check.id, files, reason: why, problem };
+  });
+}
+
+/** What a plan chooses. It asks rstest, which runs the config, only where the config is trusted. */
+function choiceOfPlan(request: PlanRequest, listed: Listed[], { trusted, found }: { trusted: boolean; found: Found }): Choice {
+  if (request.mode === "full") return unchosen(listed);
+  if (!trusted) return unchosen(listed, request.trustConfig ? [] : ["config-not-trusted"]);
+  const seen = seenBy({ root: resolve(request.root), env: request.env, base: request.base, settings: found.settings, files: found.files });
+  return choose(seen, listed, request.providers, found.packages);
+}
+
 export const plan = (request: PlanRequest): VerificationDocument =>
-  answer("plan", request, ({ checks, unmanaged, problems, exclusions }) => {
-    const { mode, base, trustConfig, env } = request;
+  answer("plan", request, (found) => {
+    const { checks, unmanaged, problems, exclusions } = found;
+    const { mode, base, trustConfig } = request;
     const root = resolve(request.root);
-    const { reason, fallbackReasons } = selectionFor(mode);
     const missingBase = base !== undefined && !hasRevision(root, base);
     // A repository the problems already refuse is not listed: its config is not run for an answer that is red anyway.
     const trusted = trustConfig && problems.length === 0 && !missingBase;
-    const listed = checks.map((check) => {
-      const provider = request.providers.find(({ id }) => id === check.provider) as Provider;
-      return { check: check.id, ...provider.plan(check, { root, env, trustConfig: trusted, reason }) };
-    });
-    const { selected, repeated } = listedOnce(listed.map(({ check, files, reason: why }) => ({ check, files, reason: why })));
-    const empty = checks.length === 0 || selected.every(({ files }) => files?.length === 0);
+    const listed = listedFor(checks, request, root, { trusted, reason: mode === "full" ? "full-run" : "fallback-full-run" });
+    const choice = choiceOfPlan(request, listed, { trusted, found });
+    const { selected, repeated } = listedOnce(choice.selected);
+    const empty = checks.length === 0 || listed.every(({ files }) => files?.length === 0);
+    const all = [
+      ...problems,
+      ...(missingBase ? [{ code: "BASE_NOT_FOUND" as const, message: `${base} is not a commit here`, command: "git fetch origin" }] : []),
+      ...listed.flatMap(({ problem }) => problem ?? []),
+      ...(empty && problems.length === 0 ? [NOTHING_TO_CHECK] : []),
+    ];
     return {
       mode,
       base: base ?? null,
       checks,
       unmanaged,
       selected,
-      exclusions: [...exclusions, ...repeated],
-      fallbackReasons,
-      problems: [
-        ...problems,
-        ...(missingBase ? [{ code: "BASE_NOT_FOUND" as const, message: `${base} is not a commit here`, command: "git fetch origin" }] : []),
-        ...listed.flatMap(({ problem }) => problem ?? []),
-        ...(empty && problems.length === 0 ? [NOTHING_TO_CHECK] : []),
-      ],
+      exclusions: [...exclusions, ...repeated, ...choice.ignored],
+      fallbackReasons: choice.fallbackReasons,
+      selection: choice.selection,
+      problems: all,
+      ...(choice.skip !== undefined && all.length === 0 ? { status: "skipped" as const, reason: choice.skip } : {}),
     };
   });

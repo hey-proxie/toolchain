@@ -89,7 +89,7 @@ test("a green run: the files and tests, the evidence, and what the run printed o
 test("a failing test is failed, exit 1, and --changed says that it ran everything", async () => {
   const answer = await check(repository({ "a.test.mjs": testing('test("no", () => { throw new Error("no"); });') }), { args: ["--changed"] });
   assert.deepEqual(summary(answer), [1, "failed", []], answer.stderr);
-  assert.deepEqual([answer.document.mode, answer.document.fallbackReasons, answer.document.tests?.failed], ["changed", ["selection-not-available"], 1]);
+  assert.deepEqual([answer.document.mode, answer.document.fallbackReasons, answer.document.tests?.failed], ["changed", ["git-failed", "selection-in-shadow"], 1]);
 });
 
 test("a worker that dies is infrastructure-error, exit 2, not a failed test", async () => {

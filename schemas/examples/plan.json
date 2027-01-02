@@ -62,7 +62,7 @@
   ],
   "exclusions": [],
   "fallbackReasons": [
-    "selection-not-available"
+    "config-not-trusted"
   ],
   "problems": []
 }
