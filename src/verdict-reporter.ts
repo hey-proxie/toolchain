@@ -171,16 +171,17 @@ function recordOf({ run, cutOff, started, planned, missing, signal }: Seen): Run
   const { results, testResults, unhandledErrors = [] } = run;
   const count = countOf(testResults);
   const died = [...results, ...testResults].filter(diedWith);
-  const failed = [...results, ...testResults].filter((outcome) => readStatus(outcome.status) === "fail" && !diedWith(outcome));
+  const failed = [...results, ...testResults].filter((outcome) => readStatus(outcome.status) === "fail");
   // A file is also marked failed when only a test of it died with its worker.
   const dead = new Set(died.map((outcome) => keyOf(...identityOf(outcome))));
-  const failedForAnotherReason = failed.some((outcome) => (outcome.errors?.length ?? 0) > 0 || !dead.has(keyOf(...identityOf(outcome))));
+  const failedForAnotherReason = failed.some((outcome) =>
+    !diedWith(outcome) && ((outcome.errors?.length ?? 0) > 0 || !dead.has(keyOf(...identityOf(outcome)))));
   return {
     planned: identities(planned),
     started: identities(started),
     completed: identities(results.map(identityOf)),
     missing: identities(missing),
-    failed: identities([...results, ...testResults].filter((outcome) => readStatus(outcome.status) === "fail").map(identityOf)),
+    failed: identities(failed.map(identityOf)),
     interrupted: identities([...cutOff, ...died.map(identityOf)]),
     tests: { passed: count("pass"), failed: count("fail"), skipped: count("skip"), todo: count("todo") },
     assertionFailed: unhandledErrors.length > 0 || unknownStatuses(run).length > 0 || failedForAnotherReason,
