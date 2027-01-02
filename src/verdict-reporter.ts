@@ -22,8 +22,8 @@
  * named as missing, and that error is not counted as a test's failure. SIGKILL and an exit with a code stay failures.
  *
  * THE EXIT CODE is changed in two cases: a run with a missing file, or one a signal ended, never exits 0, and nor does a run with a
- * result whose status this file does not know. Otherwise it is
- * rstest's: a run with no test file already exits 1, and whether a run of only skips should is not this file's decision.
+ * result whose status this file does not know. Otherwise it is rstest's: a run with no test file already exits 1, and whether a run
+ * of only skips should is not this file's decision.
  * A run killed outright (SIGKILL) calls no reporter, so it prints no line at all: its reader takes that as red.
  *
  * BOTH VOCABULARIES ARE READ (HEY-709). rstest 1.x renamed `pass`, `fail` and `skip` to `passed`, `failed` and `skipped`, and a
@@ -61,12 +61,18 @@ const STATUS_WORDS = new Map([
 /** A status in this package's words; one that is not known stays as rstest gave it. */
 export const readStatus = (status: string): string => STATUS_WORDS.get(status) ?? status;
 
-/** The part of the line that names the statuses this file does not know; false when it knows them all. */
-function unknownPart(outcomes: Outcome[]): string | false {
-  const unknown = outcomes.map(({ status }) => status).filter((status) => !STATUS_WORDS.has(status));
+/** The status of each file and test of a run that is in neither vocabulary. */
+const unknownStatuses = ({ results, testResults }: RunEnd): string[] =>
+  [...results, ...testResults].map(({ status }) => status).filter((status) => !STATUS_WORDS.has(status));
+
+/** The part of the line that names them; false when there is none. */
+function unknownPart(unknown: string[]): string | false {
   const named = [...new Set(unknown)].sort().join(", ");
   return unknown.length > 0 && `${plural(unknown.length, "result")} with a status this reporter does not know: ${named}`;
 }
+
+/** How many tests have a status, named in this package's words. */
+const countOf = (tests: Outcome[]) => (status: string): number => tests.filter((test) => readStatus(test.status) === status).length;
 
 /** The most missing files one line names; a whole suite ended early could otherwise print hundreds of paths. */
 const NAMED_FILES_CAP = 20;
@@ -88,11 +94,11 @@ function missingLine(missing: string[], finished: number,
 
 /** One line, starting `VERDICT`, without the hint. */
 export function verdictLine({ results, testResults, unhandledErrors = [], missing = [], signal }: RunEnd & Unfinished): string {
-  const count = (status: string): number => testResults.filter((test) => readStatus(test.status) === status).length;
+  const count = countOf(testResults);
   const failed = count("fail");
   const ran = failed + count("pass");
   const failedFiles = results.filter((file) => readStatus(file.status) === "fail").length;
-  const unknown = unknownPart([...results, ...testResults]);
+  const unknown = unknownPart(unknownStatuses({ results, testResults }));
   const skipped = count("skip") + count("todo");
   const files = plural(results.length, "file");
   const errors = unhandledErrors.length > 0 && plural(unhandledErrors.length, "unhandled error");
@@ -163,11 +169,12 @@ type Seen = { run: RunEnd; cutOff: [string, string][]; started: [string, string]
 /** The record of a run, from what is left of it once the files an ending signal cut off are taken out. */
 function recordOf({ run, cutOff, started, planned, missing, signal }: Seen): RunRecord {
   const { results, testResults, unhandledErrors = [] } = run;
-  const count = (status: string): number => testResults.filter((test) => readStatus(test.status) === status).length;
+  const count = countOf(testResults);
   const died = [...results, ...testResults].filter(diedWith);
   const failed = [...results, ...testResults].filter((outcome) => readStatus(outcome.status) === "fail" && !diedWith(outcome));
   // A file is also marked failed when only a test of it died with its worker.
   const dead = new Set(died.map((outcome) => keyOf(...identityOf(outcome))));
+  const failedAlive = failed.some((outcome) => (outcome.errors?.length ?? 0) > 0 || !dead.has(keyOf(...identityOf(outcome))));
   return {
     planned: identities(planned),
     started: identities(started),
@@ -175,7 +182,7 @@ function recordOf({ run, cutOff, started, planned, missing, signal }: Seen): Run
     missing: identities(missing),
     interrupted: identities([...cutOff, ...died.map(identityOf)]),
     tests: { passed: count("pass"), failed: count("fail"), skipped: count("skip"), todo: count("todo") },
-    assertionFailed: unhandledErrors.length > 0 || unknownPart([...results, ...testResults]) !== false || failed.some((outcome) => (outcome.errors?.length ?? 0) > 0 || !dead.has(keyOf(...identityOf(outcome)))),
+    assertionFailed: unhandledErrors.length > 0 || unknownStatuses(run).length > 0 || failedAlive,
     signal: signal ?? null,
   };
 }
@@ -225,7 +232,7 @@ export function createVerdictReporter(
       const signal = runSignal ?? workerSignal;
       if (record) appendRunRecord(record, runId, recordOf({ run: kept, cutOff, started: ran, planned: planned?.list() ?? [], missing: files, signal }));
       const unfinished = missing.length > 0 || signal !== undefined;
-      const red = unfinished || unknownPart([...kept.results, ...kept.testResults]) !== false;
+      const red = unfinished || unknownStatuses(kept).length > 0;
       if (red && !proc.exitCode) proc.exitCode = 1;
       if (quietWhenComplete && !red) return;
       write(`${verdictLine({ ...kept, missing, signal })}${hint ? ` -- ${hint}` : ""}\n`);
