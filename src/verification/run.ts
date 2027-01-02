@@ -5,10 +5,11 @@
 import { existsSync, mkdirSync, readdirSync, realpathSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { forwardSignals, runChild, type Cancel } from "./child.ts";
-import { doctor, plan, type PlanRequest } from "./commands.ts";
+import { chosenBy, discover, doctor, listedFor, plan, type PlanRequest } from "./commands.ts";
 import type { Check, FileIdentity, Problem, Selection, Stage, TestCounts, VerificationDocument } from "./document.ts";
 import type { Provider, Ran } from "./provider.ts";
 import { redact } from "./redact.ts";
+import { choose, nothingToRun, seenBy, unchosen, type Choice } from "./selection.ts";
 import { uniqueFiles } from "./run-record.ts";
 import { INSIDE_CHECK } from "./rstest-provider.ts";
 import { combineStatus, type Status } from "./status.ts";
@@ -37,7 +38,7 @@ type Results = {
   signal: NodeJS.Signals | null;
 };
 
-type Run = { request: CheckRequest; root: string; directory: string; cancel: Cancel; results: Results };
+type Run = { request: CheckRequest; root: string; directory: string; cancel: Cancel; results: Results; choice?: Choice };
 
 /** The `pretest` of one package, a build as a rule, which its suite needs. False when the suite must not run. */
 async function pretest(scope: string, { request, root, cancel, results }: Run): Promise<boolean> {
@@ -60,27 +61,55 @@ async function pretest(scope: string, { request, root, cancel, results }: Run): 
 }
 
 /** The suite of one check, once. A suite not started has no result, and its stage says why. */
-async function suite(check: Check, ready: boolean, { request, root, directory, cancel, results }: Run): Promise<void> {
+async function suite(check: Check, ready: boolean, { request, root, directory, cancel, results, choice }: Run): Promise<void> {
   if (!ready || cancel.signal !== null) {
     results.stages.push(cancel.signal === null ? { name: check.id, status: "incomplete", reason: "not run: a pretest did not pass" }
       : { name: check.id, status: "cancelled", reason: "not run: the run was ended by a signal" });
+    return;
+  }
+  const files = choice?.only.get(check.id);
+  if (files?.length === 0) {
+    results.stages.push({ name: check.id, status: "skipped", reason: "no-test-selected" });
     return;
   }
   const evidence = join(directory, `${results.ran.length}`);
   mkdirSync(evidence);
   const provider = request.providers.find(({ id }) => id === check.provider) as Provider;
   const started = Date.now();
-  const ran = await provider.run(check, { root, env: { ...request.env, [INSIDE_CHECK]: "1" }, stdout: request.stdout, cancel, directory: evidence });
+  const ran = await provider.run(check, { root, env: { ...request.env, [INSIDE_CHECK]: "1" }, stdout: request.stdout, cancel, directory: evidence, files });
   results.ran.push({ check: check.id, ran });
   results.signal ??= ran.signal;
   results.stages.push({ name: check.id, status: ran.status, reason: ran.reason, ms: Date.now() - started });
   if (ran.problem) results.problems.push(ran.problem);
 }
 
+/** What `--changed` chooses, from the repository as it is once its `pretest` scripts have built what they build. */
+function choiceFor(checks: Check[], { request, root }: Run): Choice {
+  const listed = listedFor(checks, request, root, { trusted: true, reason: "fallback-full-run" });
+  return chosenBy({ ...request, root, trustConfig: true }, listed, discover({ ...request, root }));
+}
+
+/** The choice that runs nothing, where that is known before any code of the repository has run. */
+function nothingChosen(checks: Check[], { request, root }: Run): Choice | undefined {
+  if (request.mode !== "changed") return undefined;
+  const found = discover({ ...request, root });
+  if (found.settings.mode !== "on") return undefined;
+  const seen = seenBy({ root, env: request.env, base: request.base, settings: found.settings, files: found.files });
+  if (nothingToRun(seen) === undefined) return undefined;
+  const unasked = checks.map((check) => ({ of: check, check: check.id, files: [], reason: "changed-selection" }));
+  return choose(seen, unasked, request.providers, found.packages);
+}
+
 /** Each `pretest`, the root's first even where the root has no check of its own, and then each check's suite. */
 async function runChecks(checks: Check[], run: Run): Promise<void> {
+  run.choice = nothingChosen(checks, run);
+  if (run.choice?.skip !== undefined) {
+    run.results.stages.push(...checks.map(({ id }): Stage => ({ name: id, status: "skipped", reason: run.choice?.skip })));
+    return;
+  }
   const passed = new Map<string, boolean>();
   for (const scope of new Set([".", ...checks.map((check) => check.scope)])) passed.set(scope, run.cancel.signal === null && await pretest(scope, run));
+  if (run.request.mode === "changed" && run.cancel.signal === null) run.choice = choiceFor(checks, run);
   for (const check of checks) await suite(check, passed.get(".") === true && passed.get(check.scope) === true, run);
 }
 
@@ -98,8 +127,28 @@ function filesOf(ran: Ran[]): NonNullable<VerificationDocument["files"]> {
 /** What each check was to run, as its own run recorded it; a check that did not run keeps the plan's answer. */
 const selectedBy = (ran: Results["ran"], planned: Selection[] = []): Selection[] => planned.map((selection) => {
   const of = ran.find(({ check }) => check === selection.check);
-  return of === undefined ? selection : { ...selection, files: of.ran.files.planned.map(({ path }) => ({ path, reason: selection.reason })) };
+  if (of === undefined) return selection;
+  const why = new Map(selection.files?.map(({ path, reason }) => [path, reason]));
+  return { ...selection, files: of.ran.files.planned.map(({ path }) => ({ path, reason: why.get(path) ?? selection.reason })) };
 });
+
+/** The choice's part of the result: what was chosen, and in shadow mode the failed files it would have left out. */
+function reportOf(planned: VerificationDocument, { results, choice = unchosen([]) }: Pick<Run, "results" | "choice">): Partial<VerificationDocument> {
+  if (choice.selection === undefined) return { selected: selectedBy(results.ran, planned.selected) };
+  const { selection } = choice;
+  const leftOut = results.ran.flatMap(({ check, ran }) => {
+    const would = selection.wouldSelect.find((one) => one.check === check)?.files;
+    return would ? ran.failed.filter((path) => !would.some((file) => file.path === path)) : [];
+  });
+  const missed = [...new Set(leftOut)].sort();
+  return {
+    selected: selectedBy(results.ran, choice.selected),
+    exclusions: [...planned.exclusions ?? [], ...choice.ignored],
+    fallbackReasons: choice.fallbackReasons,
+    selection: selection.mode === "shadow" ? { ...selection, missed } : selection,
+    ...(choice.skip === undefined ? {} : { reason: choice.skip }),
+  };
+}
 
 /** The static plan and the tools first: what is refused there runs nothing of the repository. */
 function examine(request: CheckRequest): VerificationDocument {
@@ -119,10 +168,12 @@ export async function check(request: CheckRequest): Promise<Checked> {
   const cancel: Cancel = { signal: null };
   const stop = forwardSignals(cancel);
   const answer = examine(request);
+  let run: Run | undefined;
   try {
     if (answer.status === "pass") {
       const root = realpathSync(resolve(request.root));
-      await runChecks(answer.checks ?? [], { request, root, directory: evidenceDirectory(root), cancel, results });
+      run = { request, root, directory: evidenceDirectory(root), cancel, results };
+      await runChecks(answer.checks ?? [], run);
     }
   } catch (cause) {
     // A cache that cannot be written, say: still one document, and never a pass.
@@ -140,7 +191,7 @@ export async function check(request: CheckRequest): Promise<Checked> {
     ...answer,
     kind: "result",
     status: combineStatus(held),
-    selected: selectedBy(results.ran, answer.selected),
+    ...reportOf(answer, { results, choice: run?.choice }),
     problems: [...answer.problems, ...results.problems],
     stages: results.stages,
     resources: { wallMs: Date.now() - started },

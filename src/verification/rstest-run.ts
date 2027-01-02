@@ -25,12 +25,13 @@ type Total = RunRecord & { unfinished: boolean };
 
 /** All the runs of one suite as one. */
 function totalOf({ records, unrecorded, unfinished }: RunRecords): Total {
-  const list = (kind: "planned" | "started" | "completed" | "interrupted"): FileIdentity[] => union(records.map((record) => record[kind]));
+  const list = (kind: "planned" | "started" | "completed" | "failed" | "interrupted"): FileIdentity[] => union(records.map((record) => record[kind]));
   const count = (kind: keyof TestCounts): number => records.reduce((sum, { tests }) => sum + tests[kind], 0);
   return {
     planned: union([list("planned"), unrecorded]),
     started: list("started"),
     completed: list("completed"),
+    failed: list("failed"),
     interrupted: list("interrupted"),
     missing: union([...records.map(missingOf), unrecorded]),
     tests: { passed: count("passed"), failed: count("failed"), skipped: count("skipped"), todo: count("todo") },
@@ -74,17 +75,38 @@ function scriptPath(from: string, path = ""): string {
 const signalNamed = (code: number | null): NodeJS.Signals | null =>
   (Object.entries(constants.signals).find(([, number]) => code === 128 + number)?.[0] as NodeJS.Signals | undefined) ?? null;
 
+const quoted = (word: string): string => `'${word.replaceAll("'", "'\\''")}'`;
+
+/** The suite given only `files`, each from the package it runs in; rstest takes them as filters of its own list. */
+function narrowedTo(suite: Suite, files: string[]): Suite {
+  return "script" in suite ? { script: [suite.script, ...files.map(quoted)].join(" ") } : { ...suite, args: [...suite.args, ...files] };
+}
+
+/** A file that was asked for and has no result is missing, whatever the run had planned. */
+function withAsked(total: Total, asked: FileIdentity[]): Total {
+  const done = new Set(total.completed.map(({ path }) => path));
+  const known = new Set(total.planned.map(({ path }) => path));
+  return {
+    ...total,
+    planned: union([total.planned, asked.filter(({ path }) => !known.has(path))]),
+    missing: union([total.missing, asked.filter(({ path }) => !done.has(path))]),
+  };
+}
+
 /** Start the suite once, and say what came of it. */
-export async function runRstest(check: Check, suite: Suite, { root, env, stdout, cancel, directory }: RunRequest): Promise<Ran> {
+export async function runRstest(check: Check, suite: Suite, { root, env, stdout, cancel, directory, files }: RunRequest): Promise<Ran> {
   const recordPath = join(directory, "run-record.jsonl");
   const cwd = join(root, check.scope);
   const childEnv: Record<string, string | undefined> = { ...env, PATH: scriptPath(cwd, env.PATH), [RUN_RECORD_VARIABLE]: recordPath };
   // Set when `check` itself runs inside a test: the run it starts is a run of its own.
   delete childEnv.RSTEST_WORKER_ID;
-  const command: Command = { ...suite, cwd, env: childEnv, stdout };
+  const chosen = files === undefined ? suite : narrowedTo(suite, files.map((path) => relative(cwd, join(root, path))));
+  const command: Command = { ...chosen, cwd, env: childEnv, stdout };
   const ended = await runChild(command, cancel);
   const records = readRunRecords(recordPath);
-  const total = totalOf({ ...records, unfinished: records.unfinished || records.records.length === 0 });
+  const recorded = totalOf({ ...records, unfinished: records.unfinished || records.records.length === 0 });
+  // The paths a record holds are absolute.
+  const total = withAsked(recorded, (files ?? []).map((path) => ({ path: join(root, path) })));
   const signal = cancel.signal ?? ended.signal ?? signalNamed(ended.code) ?? (total.signal as NodeJS.Signals | null);
   const how = ended.error ? `the suite could not be started (${ended.error})` : `the suite ended with ${ended.signal ?? `exit ${ended.code}`}`;
   const local = (list: FileIdentity[]): FileIdentity[] => list.map((file) => ({ ...file, path: relative(root, file.path) }));
@@ -95,5 +117,6 @@ export async function runRstest(check: Check, suite: Suite, { root, env, stdout,
     artifacts: readdirSync(directory).sort().map((name) => ({ kind: name.includes(".rstest-") ? "rstest-report" : "run-record", path: relative(root, join(directory, name)) })),
     files: { planned: union([local(total.planned), missing]), started: local(total.started), completed: local(total.completed), missing },
     tests: total.tests,
+    failed: local(total.failed).map(({ path }) => path),
   };
 }

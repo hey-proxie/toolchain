@@ -43,6 +43,11 @@ export type SelectedFile = { path: string; reason: string };
 /** What one check is to run. `files: null` is "not known", never "none", and `reason` then says why. */
 export type Selection = { check: string; files: SelectedFile[] | null; reason: string };
 export type Exclusion = { path: string; reason: string };
+/**
+ * What `--changed` chose (HEY-684). In `shadow` mode everything still runs, `wouldSelect` is what `on` would have run, and `missed` names the
+ * test files that failed and are not in it.
+ */
+export type SelectionReport = { mode: "shadow" | "on"; mergeBase: string | null; wouldSelect: Selection[]; missed?: string[] };
 
 export type Stage = { name: string; status: Status; reason?: string; ms?: number };
 export type FileIdentity = { path: string; project?: string };
@@ -66,6 +71,7 @@ export type VerificationDocument = {
   selected?: Selection[];
   exclusions?: Exclusion[];
   fallbackReasons?: string[];
+  selection?: SelectionReport;
   stages?: Stage[];
   resources?: { wallMs: number; maxRssBytes?: number };
   files?: { planned: FileIdentity[]; started: FileIdentity[]; completed: FileIdentity[]; missing: FileIdentity[] };

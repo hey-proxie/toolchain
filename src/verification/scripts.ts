@@ -71,6 +71,21 @@ export function rstestCallsOf(commands: string[][]): { runs: boolean; watches: b
   };
 }
 
+/**
+ * Whether test files appended to the `test` script reach its one run of rstest and nothing else: its commands are joined by `&&` alone, the
+ * last one calls rstest itself, and that call has no argument but its config.
+ */
+export function takesFiles(scripts: Record<string, string>): boolean {
+  const script = scripts.test ?? "";
+  if (/[|;<>#()`\n\\]|(?<!&)&(?!&)/.test(script)) return false;
+  const last = commandsOf(script).at(-1);
+  if (last === undefined || testRunsOf(expandedCommands("test", scripts)).length !== 1) return false;
+  const [program, ...args] = programOf(last);
+  const rest = args[0] === "run" ? args.slice(1) : args;
+  const isConfig = (arg: string, at: number): boolean => /^(?:--config|-c)(?:=|$)/.test(arg) || /^(?:--config|-c)$/.test(rest[at - 1] ?? "");
+  return program === "rstest" && rest.every(isConfig);
+}
+
 /** Whether running the script `name` reaches `toolchain check`, through any number of scripts it runs. */
 export function reachesCheck(name: string, scripts: Record<string, string>, seen = new Set<string>()): boolean {
   if (seen.has(name) || !Object.hasOwn(scripts, name)) return false;

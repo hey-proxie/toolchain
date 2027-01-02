@@ -4,9 +4,9 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, posix, relative, resolve } from "node:path";
 import type { Check, Problem, Setting, Unmanaged } from "./document.ts";
-import type { Discovered, Listed, ListRequest, Provider, Scope } from "./provider.ts";
+import type { Asked, Discovered, Listed, ListRequest, Provider, Scope, Selector } from "./provider.ts";
 import { runRstest, type Suite } from "./rstest-run.ts";
-import { callsOf, configFlagOf, expandedCommands, reachesCheck, rstestCallsOf, testRunsOf } from "./scripts.ts";
+import { callsOf, configFlagOf, expandedCommands, reachesCheck, rstestCallsOf, testRunsOf, takesFiles } from "./scripts.ts";
 import { packageManagerOf, readJson, type Manifest, type PackageDir } from "./tree.ts";
 import { satisfies } from "./versions.ts";
 
@@ -173,12 +173,12 @@ function doctor(check: Check, { root }: { root: string }): Problem[] {
 }
 
 /** `rstest list` runs the config, so what it and its config print goes to stderr and the list is read from a file. */
-function listedByRstest(check: Check, bin: string, { root, env }: ListRequest): string[] {
+function listedByRstest(check: Check, bin: string, { root, env }: Asked, which: string[] = []): string[] {
   const directory = mkdtempSync(join(tmpdir(), "toolchain-list-"));
   const out = join(directory, "files.json");
   try {
     const config = check.config === null ? [] : ["--config", relative(check.scope, check.config)];
-    execFileSync(process.execPath, [bin, "list", "--filesOnly", "--json", out, ...config],
+    execFileSync(process.execPath, [bin, "list", ...which, "--filesOnly", "--json", out, ...config],
       { cwd: join(root, check.scope), env: { ...env, [INSIDE_CHECK]: "1" }, stdio: ["ignore", 2, 2], timeout: 120_000 });
     const listed = JSON.parse(readFileSync(out, "utf8")) as { file: string }[];
     return [...new Set(listed.map(({ file }) => relative(root, resolve(root, check.scope, file))))].sort();
@@ -201,12 +201,15 @@ function plan(check: Check, request: ListRequest): Listed {
   }
 }
 
+const readScripts = (root: string, check: Check): Record<string, string> =>
+  (readJson(root, join(check.scope, "package.json")) as Manifest).scripts ?? {};
+
 /**
  * The package's own `test` script where it runs rstest on this check's config, so that `check` runs what the repository runs: its other
  * steps, variables and options. Where it does not (no script, a wrapper, a config the override file picked), one plain call of the config.
  */
 function suiteOf(check: Check, root: string): Suite {
-  const { scripts = {} } = readJson(root, join(check.scope, "package.json")) as Manifest;
+  const scripts = readScripts(root, check);
   const configs = testRunsOf(expandedCommands("test", scripts)).flatMap((args) => configFlagOf(args) ?? []).map((flag) => inDir(check.scope, flag));
   const ofCheck = configs.every((config) => config === check.config);
   if (testCalls(scripts).runs && ofCheck) return { script: scripts.test };
@@ -218,6 +221,22 @@ function suiteOf(check: Check, root: string): Suite {
 /** The caller has asked `doctor` first, so rstest is there. */
 const run: Provider["run"] = (check, request) => runRstest(check, suiteOf(check, request.root), request);
 
+/** The repository's own rstest, asked which tests a change reaches; it throws where it cannot say. */
+function askRstest(check: Check, asked: Asked, which: string[]): string[] {
+  const bin = inNodeModules(resolve(asked.root, check.scope), "@rstest/core/bin/rstest.js");
+  if (bin === null) throw new Error(`@rstest/core is not installed for ${check.scope}`);
+  return listedByRstest(check, bin, asked, which);
+}
+
+const selector: Selector = {
+  narrows: (check, root) => {
+    const suite = suiteOf(check, root);
+    return !("script" in suite) || takesFiles(readScripts(root, check));
+  },
+  related: (check, asked, path) => askRstest(check, asked, ["--related", join(asked.root, path)]),
+  changed: (check, asked, base) => askRstest(check, asked, ["--changed", base]),
+};
+
 export function rstestProvider(ranges: Ranges): Provider {
-  return { id: ID, discover: (scope) => discover(scope, ranges), doctor, plan, run };
+  return { id: ID, discover: (scope) => discover(scope, ranges), doctor, plan, run, selector };
 }

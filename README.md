@@ -239,7 +239,7 @@ toolchain check (--full | --changed [--base <ref>]) [--json]         # run it
 
 With `--json`, stdout holds one document (`schemas/verification.v1.json`, examples in `schemas/examples/` of this repository, types and a reader in `/verification`).
 
-`capabilities`, `doctor` and `check --plan` run no code of the repository. An rstest config is code, so a plan says `files: null` with the reason `config-not-trusted`; `--trust-config` lets rstest load it and list the files. Until selection exists, `--changed` plans a full run and says `selection-not-available`.
+`capabilities`, `doctor` and `check --plan` run no code of the repository. An rstest config is code, so a plan says `files: null` with the reason `config-not-trusted`; `--trust-config` lets rstest load it and list the files. What `--changed` chooses is in the next section but one.
 
 A check is an rstest suite of one package: its config is the one the `--config` of the package's scripts names, else its `rstest.config.*`. Where there are two candidates the answer is `refused`; pick one in `toolchain.config.json`: `{"rstest": {".": "path/to/config.mjs"}}` (the key is the package's directory). `lint`, `typecheck`, `posttest` and `test:*` scripts, and a `test` script that runs no rstest, are listed as `unmanaged`: `check` does not run them as such, and a `pass` says nothing of them.
 
@@ -260,6 +260,32 @@ The result is read from a record the verdict reporter writes, never from what rs
 | `infrastructure-error` | a dead worker, a missing tool, or a run that left no record (killed, or a lease the host refused) | 2, or 128 plus the signal that ended it |
 
 The worst wins, in this order: `failed`, `infrastructure-error`, `cancelled`, `incomplete`, `refused`, `pass`, `skipped`.
+
+#### `--changed`: only the tests a change needs
+
+Selection starts in **shadow** mode: everything still runs, `fallbackReasons` holds `selection-in-shadow`, `selection.wouldSelect` says what would have run and why, and `selection.missed` names each failed test file that is not in it. **Stay in shadow until every miss is explained by `always`, and keep `--full` in CI**: selection is for the loop before it.
+
+```json
+{ "selection": { "mode": "on", "always": ["tests/contract/**"], "ignore": ["**/*.md"] } }
+```
+
+All of it is optional, in `toolchain.config.json`. `mode` is `shadow` (the default) or `on`; `always` names test files that run whatever changed; `ignore` names changed files that ask for no test. Both are globs from the repository's root, and the toolchain has no default for either.
+
+What changed is the merge base of `HEAD` and the base (`--base`, else `origin/HEAD`, else `origin/main`) compared with the working tree, plus untracked files. A test is chosen when the repository's own `rstest list` says it reaches a changed file through its imports (`reaches:`) or takes it for changed by `forceRerunTriggers` (`rstest-changed`), when its text names the file (`names:`), when its package depends on the file's package (`depends-on:`), or when `always` names it.
+
+**Everything runs**, and `fallbackReasons` says why, when:
+
+| Reason | When |
+| --- | --- |
+| `not-reached:<path>` | no test imports a changed file: a deleted or renamed file, a type-only file, a file loaded by a computed `import()` or read by path, a document |
+| `widens:<path>` | a changed `package.json`, lockfile, `tsconfig*.json`, rstest or Rslib config, `.npmrc`, `toolchain.config.json` or file under `.github/` |
+| `too-many-files` | more than 20 files changed, not counting ignored ones |
+| `no-base`, `no-merge-base`, `git-failed`, `not-the-repository-root` | what changed cannot be told |
+| `selection-failed` | rstest could not answer |
+| `script-cannot-select:<check>` | that check only: its `test` script is not commands joined by `&&` of which only the last runs rstest, with no argument but its config |
+| `provider-cannot-select:<check>` | that check only: its kind of check cannot choose |
+
+A test that reads a file by a path it builds is not seen when another test imports that file: shadow mode shows it, and `always` closes it. With `on`, nothing changed, or only ignored files, is `skipped` with the reason `nothing-changed` or `no-test-selected`, and a chosen file with no result is `incomplete`. A plan chooses only with `--trust-config`, since asking rstest runs the config (`config-not-trusted`).
 
 ## Time limits, and a run that ends at its first failure
 

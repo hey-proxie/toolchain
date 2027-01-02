@@ -23,6 +23,20 @@ export type RunRequest = {
   cancel: Cancel;
   /** An empty directory for the evidence of this one run. */
   directory: string;
+  /** The only test files to run, from the repository's root; the whole suite where there are none. */
+  files?: string[];
+};
+
+export type Asked = { root: string; env: Env };
+
+/** How a provider helps choose tests by what changed (HEY-684). Runs the check's config, and throws where it cannot answer. */
+export type Selector = {
+  /** Whether the check's suite can be given only some of its files. */
+  narrows: (check: Check, root: string) => boolean;
+  /** The test files that reach `path` through the imports of the check. */
+  related: (check: Check, asked: Asked, path: string) => string[];
+  /** The test files the check's runner takes for changed since `base`, by its own rules. */
+  changed: (check: Check, asked: Asked, base: string) => string[];
 };
 
 /** What one run came to, with its paths from the repository's root. */
@@ -33,6 +47,8 @@ export type Ran = {
   signal: NodeJS.Signals | null;
   files: { planned: FileIdentity[]; started: FileIdentity[]; completed: FileIdentity[]; missing: FileIdentity[] };
   tests?: TestCounts;
+  /** The files with a failed test, or that failed themselves. */
+  failed: string[];
   artifacts: Artifact[];
 };
 
@@ -46,4 +62,6 @@ export type Provider = {
   plan: (check: Check, request: ListRequest) => Listed;
   /** Runs the check's suite, started once. */
   run: (check: Check, request: RunRequest) => Promise<Ran>;
+  /** Absent where the provider cannot choose tests: its checks then run whole. */
+  selector?: Selector;
 };
