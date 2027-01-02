@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { sandboxGitEnv } from "../../src/lib/git-env.ts";
-import { fetchSource } from "./copies.ts";
+import { copyAt, fetchSource } from "./copies.ts";
 import { chosen, runConsumer, type Consumer, type Downstream } from "./downstream.ts";
 import { writeFiles } from "./files.ts";
 import { withSpecs } from "./manifests.ts";
@@ -224,6 +224,17 @@ test("a green command that should have left a run record and left none is not a 
     const checks = [{ id: "tests", run: ["node", "-e", ""], records: "records" }];
     const report = runConsumer({ sandbox, tarball: today, supplied }, { name: "example-org/widget", commit }, { ...CONSUMER, checks });
     assert.equal(results(report.rows).tests, "baseline-failure");
+  } finally {
+    sandbox.remove();
+  }
+});
+
+test("a repository whose manifests do not declare the package has no copy to compare", () => {
+  const sandbox = createSandbox();
+  try {
+    const { supplied, commit } = checkout(sandbox, { path: "/absent.tgz", unpacked: "" });
+    const source = join(supplied, "widget");
+    assert.throws(() => copyAt(sandbox, source, { name: "example-org/widget", commit, side: "today", imports: "@example-org/other" }), /no manifest of example-org\/widget declares/);
   } finally {
     sandbox.remove();
   }
