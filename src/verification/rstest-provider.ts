@@ -5,8 +5,9 @@ import { tmpdir } from "node:os";
 import { dirname, join, posix, relative, resolve } from "node:path";
 import type { Check, Problem, Setting, Unmanaged } from "./document.ts";
 import type { Discovered, Listed, ListRequest, Provider, Scope } from "./provider.ts";
-import { callsOf, configFlagOf, reachesCheck } from "./scripts.ts";
-import { packageManagerOf, type PackageDir } from "./tree.ts";
+import { runRstest, type Suite } from "./rstest-run.ts";
+import { callsOf, configFlagOf, expandedCommands, reachesCheck, rstestCallsOf, testRunsOf } from "./scripts.ts";
+import { packageManagerOf, readJson, type Manifest, type PackageDir } from "./tree.ts";
 import { satisfies } from "./versions.ts";
 
 export const ID = "rstest";
@@ -15,14 +16,17 @@ export const INSIDE_CHECK = "TOOLCHAIN_INSIDE_CHECK";
 
 const DEFAULT_CONFIG = /^rstest\.config\.(?:ts|mts|cts|js|mjs|cjs)$/;
 const TEST_FILE = /\.(?:test|spec)\.[cm]?[jt]sx?$/;
-const UNMANAGED_SCRIPT = /^(?:lint|typecheck|test:.+)$/;
+const UNMANAGED_SCRIPT = /^(?:lint|typecheck|posttest|test:.+)$/;
 const OVERRIDE_FILE = "toolchain.config.json";
 
 const inDir = (dir: string, path: string): string => posix.normalize(posix.join(dir, path));
 
 /** The configs named by the `--config` of the scripts that call rstest: the `test` script's alone when it calls it. */
 function scriptConfigs({ dir, manifest }: PackageDir): { runsRstest: boolean; bare: boolean; named: Map<string, string> } {
-  const calls = Object.entries(manifest.scripts ?? {}).flatMap(([script, text]) => callsOf(text, "rstest").map((args) => ({ script, args })));
+  const scripts = manifest.scripts ?? {};
+  // The `test` script is read through the scripts it runs, since `check` runs what they run.
+  const calls = Object.entries(scripts).flatMap(([script, text]) =>
+    (script === "test" ? testRunsOf(expandedCommands(script, scripts)) : callsOf(text, "rstest")).map((args) => ({ script, args })));
   const preferred = calls.some(({ script }) => script === "test") ? calls.filter(({ script }) => script === "test") : calls;
   const named = preferred.flatMap(({ script, args }) => {
     const flag = configFlagOf(args);
@@ -90,6 +94,16 @@ function selfCall(pack: PackageDir, config: string | null): Problem | undefined 
     message: `the "${loops}" script reaches "toolchain check", which is to run that suite: give the script the test runner alone` };
 }
 
+const testCalls = (scripts: Record<string, string> = {}): ReturnType<typeof rstestCallsOf> => rstestCallsOf(expandedCommands("test", scripts));
+
+/** A `test` script that never ends, or runs part of the suite, is no run that can verify it. */
+function unrunnable(pack: PackageDir): Problem | undefined {
+  const { watches, narrows } = testCalls(pack.manifest.scripts);
+  if (!watches && narrows === undefined) return undefined;
+  const why = watches ? "watches, so its run never completes" : `runs part of the suite (${narrows})`;
+  return { code: "POLICY_VIOLATION", path: inDir(pack.dir, "package.json"), message: `the "test" script ${why}: give it a one-shot run of the whole suite` };
+}
+
 type PackageAnswer = { check?: Check; setting?: Setting; problems: Problem[] };
 
 function checkOf(pack: PackageDir, scope: Scope, ranges: Ranges): PackageAnswer {
@@ -100,7 +114,7 @@ function checkOf(pack: PackageDir, scope: Scope, ranges: Ranges): PackageAnswer 
   if (override === undefined && !ownConfig && !scripted && !(pack.dir === "." && declared(pack, "@rstest/core") !== undefined)) return { problems: [] };
   const chosen = configOf(pack, scope, override);
   if ("problem" in chosen) return { problems: [chosen.problem] };
-  const problem = selfCall(pack, chosen.config);
+  const problem = selfCall(pack, chosen.config) ?? unrunnable(pack);
   const inside = (path: string): boolean => pack.dir === "." || path.startsWith(`${pack.dir}/`);
   const check: Check = {
     id: pack.dir === "." ? ID : `${ID}:${pack.dir}`,
@@ -119,13 +133,19 @@ function checkOf(pack: PackageDir, scope: Scope, ranges: Ranges): PackageAnswer 
 
 /** The `test` script of a package with no check is another runner's suite, so it is named too: a pass must not seem to cover it. */
 const unmanagedOf = ({ dir, manifest }: PackageDir, checked: boolean): Unmanaged[] =>
-  Object.keys(manifest.scripts ?? {}).filter((script) => UNMANAGED_SCRIPT.test(script) || (script === "test" && !checked))
+  Object.keys(manifest.scripts ?? {})
+    .filter((script) => UNMANAGED_SCRIPT.test(script) || (script === "test" && !(checked && testCalls(manifest.scripts).runs)))
     .map((script) => ({ scope: dir, script }));
 
 function discover(scope: Scope, ranges: Ranges): Discovered {
   const override = scope.overrides[ID] as Record<string, string> | undefined;
   const strangers = Object.keys(override ?? {}).filter((dir) => !scope.packages.some((pack) => pack.dir === dir));
-  const answers = scope.packages.map((pack) => checkOf(pack, scope, ranges));
+  const found = scope.packages.map((pack) => ({ pack, ...checkOf(pack, scope, ranges) }));
+  // A root that only depends on rstest, beside packages with checks of their own, has no suite: a bare run there would take their files.
+  const members = found.some(({ pack, check }) => pack.dir !== "." && check !== undefined);
+  const dependsOnly = ({ pack, check }: (typeof found)[number]): boolean =>
+    pack.dir === "." && check?.config === null && !scriptConfigs(pack).runsRstest;
+  const answers = found.filter((answer) => !(members && dependsOnly(answer)));
   return {
     checks: answers.flatMap(({ check }) => check ?? []),
     configuration: answers.flatMap(({ setting }) => setting ?? []),
@@ -181,6 +201,23 @@ function plan(check: Check, request: ListRequest): Listed {
   }
 }
 
+/**
+ * The package's own `test` script where it runs rstest on this check's config, so that `check` runs what the repository runs: its other
+ * steps, variables and options. Where it does not (no script, a wrapper, a config the override file picked), one plain call of the config.
+ */
+function suiteOf(check: Check, root: string): Suite {
+  const { scripts = {} } = readJson(root, join(check.scope, "package.json")) as Manifest;
+  const configs = testRunsOf(expandedCommands("test", scripts)).flatMap((args) => configFlagOf(args) ?? []).map((flag) => inDir(check.scope, flag));
+  const ofCheck = configs.every((config) => config === check.config);
+  if (testCalls(scripts).runs && ofCheck) return { script: scripts.test };
+  const config = check.config === null ? [] : ["--config", relative(check.scope, check.config)];
+  const bin = inNodeModules(resolve(root, check.scope), "@rstest/core/bin/rstest.js") as string;
+  return { command: process.execPath, args: [bin, "run", ...config] };
+}
+
+/** The caller has asked `doctor` first, so rstest is there. */
+const run: Provider["run"] = (check, request) => runRstest(check, suiteOf(check, request.root), request);
+
 export function rstestProvider(ranges: Ranges): Provider {
-  return { id: ID, discover: (scope) => discover(scope, ranges), doctor, plan };
+  return { id: ID, discover: (scope) => discover(scope, ranges), doctor, plan, run };
 }

@@ -40,6 +40,37 @@ function ranScript(words: string[], scripts: Record<string, string>): string | u
   return name !== undefined && Object.hasOwn(scripts, name) ? name : undefined;
 }
 
+/**
+ * The commands running the script `name` comes to, those of the scripts it runs by name in place of the call, each as its words. What a
+ * shell makes of the text is the shell's: this is read only to say what a script asks for.
+ */
+export function expandedCommands(name: string, scripts: Record<string, string>, seen = new Set<string>()): string[][] {
+  if (seen.has(name) || !Object.hasOwn(scripts, name)) return [];
+  const below = new Set([...seen, name]);
+  return commandsOf(scripts[name]).flatMap((words) => {
+    const next = ranScript(words, scripts);
+    return next === undefined ? [words] : expandedCommands(next, scripts, below);
+  });
+}
+
+/** Of these rstest runs part of a suite, by what changed, by a shard or by a test's name, so its pass says nothing of the rest. */
+const NARROWS = /^(?:--changed|--related|--findRelatedTests|--onlyFailures|-f|--shard|-t|--testNamePattern)(?:=|$)/;
+const WATCHES = /^(?:watch|(?:--watch|-w)(?:=true)?)$/;
+
+/** The calls of rstest among `commands` that run tests, each as the words after its name: `rstest list` and the like run none. */
+export const testRunsOf = (commands: string[][]): string[][] =>
+  commands.map(programOf).filter(([name, verb]) => name === "rstest" && !["list", "init", "merge-reports"].includes(verb)).map(([, ...args]) => args);
+
+/** What the calls of rstest among `commands` ask for. */
+export function rstestCallsOf(commands: string[][]): { runs: boolean; watches: boolean; narrows: string | undefined } {
+  const calls = testRunsOf(commands);
+  return {
+    runs: calls.length > 0,
+    watches: calls.some((args) => args.some((arg) => WATCHES.test(arg))),
+    narrows: calls.flat().find((arg) => NARROWS.test(arg)),
+  };
+}
+
 /** Whether running the script `name` reaches `toolchain check`, through any number of scripts it runs. */
 export function reachesCheck(name: string, scripts: Record<string, string>, seen = new Set<string>()): boolean {
   if (seen.has(name) || !Object.hasOwn(scripts, name)) return false;

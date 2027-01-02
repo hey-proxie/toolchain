@@ -63,6 +63,7 @@ import { basename, dirname, join } from "node:path";
 import type { RstestConfig } from "@rstest/core";
 import { createPlannedFiles, type PlannedFiles } from "./planned-files.ts";
 import { FULL_REPORT_FLAG, createVerdictReporter } from "./verdict-reporter.ts";
+import { takeRunRecord } from "./verification/run-record.ts";
 
 type Env = Record<string, string | undefined>;
 type RunIdentity = { root: string; env: Env; now: Date; pid: number };
@@ -152,9 +153,12 @@ function reportersFor(run: RunIdentity, planned: PlannedFiles): Reporters {
   // `A11Y_RSTEST_RECORD_DIR`: that variable is the switch that makes a run inside a worker record, and a test that spawns rstest
   // (the suite has dozens) inherited it and left fourteen records beside the one `verify` meant to read.
   const summary = run.env.A11Y_RSTEST_SUMMARY_FILE && !run.env.RSTEST_WORKER_ID ? [["json", { outputPath: run.env.A11Y_RSTEST_SUMMARY_FILE }]] : [];
-  const verdict = createVerdictReporter({ planned, root: run.root, quietWhenComplete: !agent,
+  // HEY-683: under `toolchain check`, rstest's own report goes beside the run's record, unchanged.
+  const checked = takeRunRecord(run.env);
+  const evidence = checked ? [["json", { outputPath: checked.replace(/\.jsonl$/, `.rstest-${run.pid}.json`) }]] : [];
+  const verdict = createVerdictReporter({ planned, root: run.root, quietWhenComplete: !agent, record: checked,
     hint: trimmed ? `full report: ${FULL_REPORT_FLAG}=1` : undefined });
-  return [...console, ...record, ...summary, verdict] as Reporters;
+  return [...console, ...record, ...summary, ...evidence, verdict] as Reporters;
 }
 
 /**
