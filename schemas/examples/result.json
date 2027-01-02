@@ -50,10 +50,10 @@
       "files": [
         {
           "path": "src/a.test.ts",
-          "reason": "full-run"
+          "reason": "config-not-trusted"
         }
       ],
-      "reason": "full-run"
+      "reason": "config-not-trusted"
     }
   ],
   "exclusions": [],
@@ -63,11 +63,11 @@
     {
       "name": "rstest",
       "status": "pass",
-      "ms": 316
+      "ms": 278
     }
   ],
   "resources": {
-    "wallMs": 481
+    "wallMs": 298
   },
   "files": {
     "planned": [
@@ -97,11 +97,11 @@
   "artifacts": [
     {
       "kind": "run-record",
-      "path": "node_modules/.cache/toolchain/2027-01-02T00-00-00-000Z-1000/0/run-record.json"
+      "path": "node_modules/.cache/toolchain/2027-01-02T00-00-00-000Z-1000/0/run-record.jsonl"
     },
     {
       "kind": "rstest-report",
-      "path": "node_modules/.cache/toolchain/2027-01-02T00-00-00-000Z-1000/0/run-record.rstest.json"
+      "path": "node_modules/.cache/toolchain/2027-01-02T00-00-00-000Z-1000/0/run-record.rstest-1000.json"
     }
   ]
 }

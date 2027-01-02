@@ -155,7 +155,7 @@ function reportersFor(run: RunIdentity, planned: PlannedFiles): Reporters {
   const summary = run.env.A11Y_RSTEST_SUMMARY_FILE && !run.env.RSTEST_WORKER_ID ? [["json", { outputPath: run.env.A11Y_RSTEST_SUMMARY_FILE }]] : [];
   // HEY-683: under `toolchain check`, rstest's own report goes beside the run's record, unchanged.
   const checked = takeRunRecord(run.env);
-  const evidence = checked ? [["json", { outputPath: checked.replace(/\.json$/, ".rstest.json") }]] : [];
+  const evidence = checked ? [["json", { outputPath: checked.replace(/\.jsonl$/, `.rstest-${run.pid}.json`) }]] : [];
   const verdict = createVerdictReporter({ planned, root: run.root, quietWhenComplete: !agent, record: checked,
     hint: trimmed ? `full report: ${FULL_REPORT_FLAG}=1` : undefined });
   return [...console, ...record, ...summary, ...evidence, verdict] as Reporters;

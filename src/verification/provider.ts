@@ -23,8 +23,6 @@ export type RunRequest = {
   cancel: Cancel;
   /** An empty directory for the evidence of this one run. */
   directory: string;
-  /** The files the plan listed for this check. */
-  files: FileIdentity[];
 };
 
 /** What one run came to, with its paths from the repository's root. */
@@ -46,6 +44,6 @@ export type Provider = {
   doctor: (check: Check, context: { root: string }) => Problem[];
   /** The files `check` would run. Runs the check's config only when `trustConfig` says so. */
   plan: (check: Check, request: ListRequest) => Listed;
-  /** The runs that make up the check, each to be started once. */
-  runs: (check: Check, context: { root: string }) => ((request: RunRequest) => Promise<Ran>)[];
+  /** Runs the check's suite, started once. */
+  run: (check: Check, request: RunRequest) => Promise<Ran>;
 };

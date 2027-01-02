@@ -2,12 +2,12 @@
  * `toolchain check` (HEY-683): refuse what cannot be verified, run each check's `pretest` and then its suite ONCE, and answer with one result.
  * NEVER GREEN BY ACCIDENT: the status is the worst of the stages', and a stage that did not run has none.
  */
-import { mkdirSync, readdirSync, realpathSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, realpathSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { forwardSignals, runChild, type Cancel } from "./child.ts";
 import { doctor, plan, type PlanRequest } from "./commands.ts";
-import type { Check, FileIdentity, Problem, Stage, TestCounts, VerificationDocument } from "./document.ts";
-import type { Ran } from "./provider.ts";
+import type { Check, FileIdentity, Problem, Selection, Stage, TestCounts, VerificationDocument } from "./document.ts";
+import type { Provider, Ran } from "./provider.ts";
 import { redact } from "./redact.ts";
 import { INSIDE_CHECK } from "./rstest-provider.ts";
 import { combineStatus, type Status } from "./status.ts";
@@ -32,54 +32,55 @@ function evidenceDirectory(root: string): string {
 type Results = {
   stages: Stage[];
   problems: Problem[];
-  ran: Ran[];
+  ran: { check: string; ran: Ran }[];
   signal: NodeJS.Signals | null;
 };
 
 type Run = { request: CheckRequest; root: string; directory: string; cancel: Cancel; results: Results };
 
-const nameOf = (check: Check, at: number, count: number): string => (count > 1 ? `${check.id}#${at + 1}` : check.id);
-
-/** The package's `pretest`, a build as a rule, which its suite needs. False when the suite must not run. */
-async function pretest(check: Check, { request, root, cancel, results }: Run): Promise<boolean> {
-  const { scripts = {} } = readJson(root, join(check.scope, "package.json")) as Manifest;
+/** The `pretest` of one package, a build as a rule, which its suite needs. False when the suite must not run. */
+async function pretest(scope: string, { request, root, cancel, results }: Run): Promise<boolean> {
+  const manifest = join(scope, "package.json");
+  const { scripts = {} } = existsSync(join(root, manifest)) ? readJson(root, manifest) as Manifest : {};
   if (!Object.hasOwn(scripts, "pretest")) return true;
-  const name = `pretest:${check.scope}`;
+  const name = `pretest:${scope}`;
   const manager = packageManagerOf(root);
   const started = Date.now();
-  const ended = await runChild({ command: manager, args: ["run", "pretest"], cwd: join(root, check.scope), env: { ...request.env, [INSIDE_CHECK]: "1" }, stdout: request.stdout }, cancel);
+  const ended = await runChild({ command: manager, args: ["run", "pretest"], cwd: join(root, scope), env: { ...request.env, [INSIDE_CHECK]: "1" }, stdout: request.stdout }, cancel);
   const ms = Date.now() - started;
   results.signal ??= ended.signal;
   if (cancel.signal !== null) results.stages.push({ name, status: "cancelled", reason: "the run was ended by a signal", ms });
   else if (ended.error !== undefined) {
-    results.problems.push({ code: "TOOL_MISSING", path: check.scope, message: `${manager} could not be started: ${ended.error}` });
+    results.problems.push({ code: "TOOL_MISSING", path: scope, message: `${manager} could not be started: ${ended.error}` });
     results.stages.push({ name, status: "infrastructure-error", reason: ended.error, ms });
   } else if (ended.code !== 0) results.stages.push({ name, status: "failed", reason: `${manager} run pretest ended with ${ended.signal ?? ended.code}`, ms });
   else results.stages.push({ name, status: "pass", ms });
   return ended.code === 0 && cancel.signal === null;
 }
 
-/** Every run of one check, each once. A run not started has no result, and the stage says why. */
-async function suite(check: Check, files: FileIdentity[], ready: boolean, { request, root, directory, cancel, results }: Run): Promise<void> {
-  const provider = request.providers.find(({ id }) => id === check.provider);
-  const runs = provider?.runs(check, { root }) ?? [];
-  for (const [at, start] of runs.entries()) {
-    const name = nameOf(check, at, runs.length);
-    if (!ready || cancel.signal !== null) {
-      results.stages.push(cancel.signal === null ? { name, status: "incomplete", reason: "not run: its pretest did not pass" }
-        : { name, status: "cancelled", reason: "not run: the run was ended by a signal" });
-      results.ran.push({ status: "incomplete", signal: null, artifacts: [], files: { planned: files, started: [], completed: [], missing: files } });
-      continue;
-    }
-    const evidence = join(directory, `${results.ran.length}`);
-    mkdirSync(evidence);
-    const started = Date.now();
-    const ran = await start({ root, env: { ...request.env, [INSIDE_CHECK]: "1" }, stdout: request.stdout, cancel, directory: evidence, files });
-    results.ran.push(ran);
-    results.signal ??= ran.signal;
-    results.stages.push({ name, status: ran.status, reason: ran.reason, ms: Date.now() - started });
-    if (ran.problem) results.problems.push(ran.problem);
+/** The suite of one check, once. A suite not started has no result, and its stage says why. */
+async function suite(check: Check, ready: boolean, { request, root, directory, cancel, results }: Run): Promise<void> {
+  if (!ready || cancel.signal !== null) {
+    results.stages.push(cancel.signal === null ? { name: check.id, status: "incomplete", reason: "not run: a pretest did not pass" }
+      : { name: check.id, status: "cancelled", reason: "not run: the run was ended by a signal" });
+    return;
   }
+  const evidence = join(directory, `${results.ran.length}`);
+  mkdirSync(evidence);
+  const provider = request.providers.find(({ id }) => id === check.provider) as Provider;
+  const started = Date.now();
+  const ran = await provider.run(check, { root, env: { ...request.env, [INSIDE_CHECK]: "1" }, stdout: request.stdout, cancel, directory: evidence });
+  results.ran.push({ check: check.id, ran });
+  results.signal ??= ran.signal;
+  results.stages.push({ name: check.id, status: ran.status, reason: ran.reason, ms: Date.now() - started });
+  if (ran.problem) results.problems.push(ran.problem);
+}
+
+/** Each `pretest`, the root's first even where the root has no check of its own, and then each check's suite. */
+async function runChecks(checks: Check[], run: Run): Promise<void> {
+  const passed = new Map<string, boolean>();
+  for (const scope of new Set([".", ...checks.map((check) => check.scope)])) passed.set(scope, run.cancel.signal === null && await pretest(scope, run));
+  for (const check of checks) await suite(check, passed.get(".") === true && passed.get(check.scope) === true, run);
 }
 
 const NO_TESTS: TestCounts = { passed: 0, failed: 0, skipped: 0, todo: 0 };
@@ -94,35 +95,22 @@ function filesOf(ran: Ran[]): NonNullable<VerificationDocument["files"]> {
   return { planned: all("planned"), started: all("started"), completed: all("completed"), missing: all("missing") };
 }
 
-/** A check with no file of its own because an earlier check lists them all is not run twice. */
-const coveredElsewhere = (check: Check, files: FileIdentity[], { exclusions = [] }: VerificationDocument): boolean =>
-  files.length === 0 && exclusions.some(({ path, reason }) => reason.startsWith("listed-by:") && path.startsWith(`${check.scope}/`));
-
-/** The plan with the repository's config trusted, after each `pretest`; the suites it names are then run. */
-async function runChecks(checks: Check[], run: Run): Promise<VerificationDocument> {
-  const ready = new Map<Check, boolean>();
-  for (const check of checks) ready.set(check, run.cancel.signal === null && await pretest(check, run));
-  const planned = plan({ ...run.request, trustConfig: [...ready.values()].every(Boolean) });
-  if (planned.status !== "pass") return planned;
-  for (const check of checks) {
-    const files = planned.selected?.find(({ check: id }) => id === check.id)?.files?.map(({ path }) => ({ path })) ?? [];
-    if (coveredElsewhere(check, files, planned)) run.results.stages.push({ name: check.id, status: "skipped", reason: "another check runs its files" });
-    else await suite(check, files, ready.get(check) === true, run);
-  }
-  return planned;
-}
+/** What each check was to run, as its own run recorded it; a check that did not run keeps the plan's answer. */
+const selectedBy = (ran: Results["ran"], planned: Selection[] = []): Selection[] => planned.map((selection) => {
+  const of = ran.find(({ check }) => check === selection.check);
+  return of === undefined ? selection : { ...selection, files: of.ran.files.planned.map(({ path }) => ({ path, reason: selection.reason })) };
+});
 
 /** The static plan and the tools first: what is refused there runs nothing of the repository. */
-function refusal(request: CheckRequest): VerificationDocument | undefined {
-  if (request.env[INSIDE_CHECK]) {
-    const answer = plan({ ...request, trustConfig: false });
-    const problem: Problem = { code: "SCRIPT_CALLS_ITSELF", message: "\"toolchain check\" was started inside its own run: give the script the test runner alone" };
-    return { ...answer, status: "refused", problems: [...answer.problems, problem] };
-  }
+function examine(request: CheckRequest): VerificationDocument {
   const planned = plan({ ...request, trustConfig: false });
+  if (request.env[INSIDE_CHECK]) {
+    const problem: Problem = { code: "SCRIPT_CALLS_ITSELF", message: "\"toolchain check\" was started inside its own run: give the script the test runner alone" };
+    return { ...planned, status: "refused", problems: [...planned.problems, problem] };
+  }
   if (planned.status !== "pass") return planned;
   const examined = doctor(request);
-  return examined.status === "pass" ? undefined : { ...planned, status: examined.status, problems: examined.problems };
+  return examined.status === "pass" ? planned : { ...planned, status: examined.status, problems: examined.problems };
 }
 
 export async function check(request: CheckRequest): Promise<Checked> {
@@ -130,30 +118,31 @@ export async function check(request: CheckRequest): Promise<Checked> {
   const results: Results = { stages: [], problems: [], ran: [], signal: null };
   const cancel: Cancel = { signal: null };
   const stop = forwardSignals(cancel);
-  let answer = refusal(request);
+  const answer = examine(request);
   try {
-    if (answer === undefined) {
+    if (answer.status === "pass") {
       const root = realpathSync(resolve(request.root));
-      const run: Run = { request: { ...request, root }, root, directory: evidenceDirectory(root), cancel, results };
-      answer = await runChecks(plan({ ...run.request, trustConfig: false }).checks ?? [], run);
+      await runChecks(answer.checks ?? [], { request, root, directory: evidenceDirectory(root), cancel, results });
     }
   } finally {
     stop();
   }
   const signal = cancel.signal ?? results.signal;
-  // An answer that is not `pass` is why nothing, or not all, ran: it stands beside whatever stages there were.
-  const held: { status: Status; reason?: string }[] = answer.status === "pass" ? results.stages : [...results.stages, { status: answer.status }];
+  // An answer that is not `pass` is why nothing ran.
+  const held: { status: Status; reason?: string }[] = answer.status === "pass" ? results.stages : [{ status: answer.status }];
+  const ran = results.ran.map((one) => one.ran);
   const document: VerificationDocument = {
     ...answer,
     kind: "result",
     status: signal && answer.status === "pass" ? combineStatus([...held, { status: "cancelled" }]) : combineStatus(held),
+    selected: selectedBy(results.ran, answer.selected),
     problems: [...answer.problems, ...results.problems],
     stages: results.stages,
     resources: { wallMs: Date.now() - started },
-    files: filesOf(results.ran),
-    tests: sum(results.ran),
+    files: filesOf(ran),
+    tests: sum(ran),
     signal,
-    artifacts: results.ran.flatMap(({ artifacts }) => artifacts),
+    artifacts: ran.flatMap(({ artifacts }) => artifacts),
   };
   return { document: redact(document, request.env), signal };
 }

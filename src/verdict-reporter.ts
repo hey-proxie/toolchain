@@ -32,7 +32,7 @@ import { constants } from "node:os";
 import { relative } from "node:path";
 import { DEFAULT_PROJECT, environmentOf, type PlannedFiles } from "./planned-files.ts";
 import type { FileIdentity } from "./verification/document.ts";
-import { takeRunRecord, writeRunRecord, type RunRecord } from "./verification/run-record.ts";
+import { appendRunRecord, takeRunRecord, type RunRecord } from "./verification/run-record.ts";
 
 /** The variable that gives an agent session rstest's full markdown report again. Named in the verdict line it trims for. */
 export const FULL_REPORT_FLAG = "A11Y_RSTEST_FULL_REPORT";
@@ -183,19 +183,24 @@ export function createVerdictReporter(
     proc = process, record = takeRunRecord(process.env) }: VerdictReporterOptions = {},
 ): { onTestFileStart: (file: TestFile) => void; onTestRunEnd: (run: RunEnd) => void } {
   const started: [string, string][] = [];
+  const runId = String(process.pid);
+  let begun = false;
   return {
     onTestFileStart({ project = DEFAULT_PROJECT, testPath }) {
       if (testPath) started.push([environmentOf(project), testPath]);
+      // A run killed from here on leaves a beginning with no end, which another run of the same script cannot cover.
+      if (record && !begun) appendRunRecord(record, runId, { planned: identities(planned?.list() ?? []) });
+      begun = true;
     },
     onTestRunEnd(run) {
       const { kept, cutOff, workerSignal } = withoutCutOff(run);
       // The planned files are read for the run's own signal only: a run that finished can have left some of them out.
       const runSignal = signalOf(proc.exitCode);
       const expected = runSignal ? (planned?.list() ?? []) : [];
-      const begun = started.splice(0);
-      const { names: missing, files } = missingFiles([...expected, ...cutOff, ...begun], kept.results, root);
+      const ran = started.splice(0);
+      const { names: missing, files } = missingFiles([...expected, ...cutOff, ...ran], kept.results, root);
       const signal = runSignal ?? workerSignal;
-      if (record) writeRunRecord(record, recordOf({ run: kept, cutOff, started: begun, planned: planned?.list() ?? [], missing: files, signal }));
+      if (record) appendRunRecord(record, runId, recordOf({ run: kept, cutOff, started: ran, planned: planned?.list() ?? [], missing: files, signal }));
       const unfinished = missing.length > 0 || signal !== undefined;
       if (unfinished && !proc.exitCode) proc.exitCode = 1;
       if (quietWhenComplete && !unfinished) return;

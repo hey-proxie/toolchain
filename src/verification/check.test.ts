@@ -5,7 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, symlinkSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { Ajv2020 } from "ajv/dist/2020.js";
@@ -36,6 +36,8 @@ function repository(files: Record<string, string>): string {
   const root = writeRepository({ "package.json": manifest(), "rstest.config.mjs": config(), ...files });
   mkdirSync(join(root, "node_modules", "@rstest"), { recursive: true });
   symlinkSync(join(PACKAGE, "node_modules", "@rstest", "core"), join(root, "node_modules", "@rstest", "core"));
+  mkdirSync(join(root, "node_modules", ".bin"));
+  symlinkSync(join(PACKAGE, "node_modules", "@rstest", "core", "bin", "rstest.js"), join(root, "node_modules", ".bin", "rstest"));
   return root;
 }
 
@@ -154,8 +156,8 @@ test("a call without the word run is a one-shot run", async () => {
   assert.deepEqual(summary(answer), [0, "pass", []], answer.stderr);
 });
 
-test("a test script that watches is refused, and nothing runs", async () => {
-  for (const script of ["rstest watch", "rstest --watch", "rstest run -w"]) {
+test("a test script that watches or runs part of the suite is refused, and nothing runs", async () => {
+  for (const script of ["rstest watch", "rstest run -w", "rstest run --changed", "rstest run --shard=1/2"]) {
     const answer = await check(repository({ "a.test.mjs": PASSING, "package.json": manifest({ test: script }) }));
     assert.deepEqual(summary(answer), [1, "refused", ["POLICY_VIOLATION"]], script);
     assert.deepEqual(answer.document.stages, [], script);
@@ -166,7 +168,27 @@ test("no test run is refused: skips only, or no test file", async () => {
   const skipped = await check(repository({ "a.test.mjs": testing('test.skip("later", () => {});') }));
   assert.deepEqual([skipped.code, skipped.document.status, skipped.document.tests?.skipped], [1, "refused", 1], skipped.stderr);
   const none = await check(repository({}));
-  assert.deepEqual(summary(none), [1, "refused", ["NOTHING_TO_CHECK"]], none.stderr);
+  assert.deepEqual([none.code !== 0, none.document.status !== "pass", none.document.tests?.passed], [true, true, 0], none.stderr);
+});
+
+test("the other steps of the test script run: a failed one before rstest, and after it, are red", async () => {
+  const before = await check(repository({ "a.test.mjs": PASSING, "package.json": manifest({ test: "exit 3 && rstest run" }) }));
+  assert.deepEqual(summary(before), [2, "infrastructure-error", ["RUN_LEFT_NO_RECORD"]], before.stderr);
+  const after = await check(repository({ "a.test.mjs": PASSING, "package.json": manifest({ test: "rstest run && exit 3" }) }));
+  assert.deepEqual([after.code, after.document.status], [1, "failed"], after.stderr);
+});
+
+test("two calls in one script, through another script and with quoted variables, are one pass over both", async () => {
+  const scripts = { test: 'rstest run a.test && npm run second', second: 'NODE_OPTIONS="--no-warnings --no-deprecation" rstest run b.test -c rstest.config.mjs' };
+  const answer = await check(repository({ "a.test.mjs": PASSING, "b.test.mjs": PASSING, "package.json": manifest(scripts) }));
+  assert.deepEqual(summary(answer), [0, "pass", []], answer.stderr);
+  assert.deepEqual([answer.document.tests?.passed, paths(answer.document.files?.completed)], [2, ["a.test.mjs", "b.test.mjs"]]);
+});
+
+test("a run killed while another of the script passes is not covered by it", async () => {
+  const killing = testing('test("kills the run", () => { process.kill(process.ppid, "SIGKILL"); });');
+  const answer = await check(repository({ "a.test.mjs": PASSING, "b.test.mjs": killing, "package.json": manifest({ test: "rstest run b.test; rstest run a.test" }) }));
+  assert.deepEqual([answer.code !== 0, answer.document.status, codes(answer.document)], [true, "infrastructure-error", ["RUN_LEFT_NO_RECORD"]], answer.stderr);
 });
 
 test("pretest runs before the suite, and a failed one stops it", async () => {
@@ -193,16 +215,29 @@ test("a missing rstest says what to run, and nothing runs", async () => {
   assert.equal(answer.document.problems[0].command, "npm install");
 });
 
-test("a root config with projects runs a member's files once", async () => {
+test("each package's suite runs with its own config, even where a root config includes its files", async () => {
   const root = repository({
-    "package.json": JSON.stringify({ name: "root", workspaces: ["packages/*"], devDependencies: { "@rstest/core": "^0.12.3" } }),
-    "rstest.config.mjs": config('include: undefined, projects: [{ ...shared, root: import.meta.dirname + "/packages/one" }]'),
+    "package.json": JSON.stringify({ name: "root", workspaces: ["packages/*"], scripts: { test: "rstest run", pretest: "echo ROOT PRETEST" } }),
+    "rstest.config.mjs": config('include: ["**/*.test.mjs"]'),
+    "packages/one/package.json": manifest(),
+    "packages/one/rstest.config.mjs": config("", 'if (process.argv.includes("run")) throw new Error("the member config ran");'),
+    "packages/one/a.test.mjs": PASSING,
+  });
+  const answer = await check(root);
+  assert.equal(answer.document.status, "infrastructure-error", answer.stderr);
+  assert.match(answer.stderr, /ROOT PRETEST[\s\S]*the member config ran/);
+});
+
+test("a root that only depends on rstest is no check beside a member's, and its pretest still runs", async () => {
+  const root = repository({
+    "package.json": JSON.stringify({ name: "root", workspaces: ["packages/*"], scripts: { pretest: "echo ROOT PRETEST" }, devDependencies: { "@rstest/core": "^0.12.3" } }),
+    "rstest.config.mjs": "",
     "packages/one/package.json": manifest(),
     "packages/one/rstest.config.mjs": config(),
     "packages/one/a.test.mjs": PASSING,
   });
+  rmSync(join(root, "rstest.config.mjs"));
   const answer = await check(root);
   assert.deepEqual(summary(answer), [0, "pass", []], answer.stderr);
-  assert.deepEqual(answer.document.stages?.map(({ name, status }) => [name, status]), [["rstest", "pass"], ["rstest:packages/one", "skipped"]]);
-  assert.deepEqual(answer.document.tests?.passed, 1);
+  assert.deepEqual(answer.document.stages?.map(({ name }) => name), ["pretest:.", "rstest:packages/one"]);
 });

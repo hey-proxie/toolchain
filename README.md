@@ -241,11 +241,13 @@ With `--json`, stdout holds one document (`schemas/verification.v1.json`, exampl
 
 `capabilities`, `doctor` and `check --plan` run no code of the repository. An rstest config is code, so a plan says `files: null` with the reason `config-not-trusted`; `--trust-config` lets rstest load it and list the files. Until selection exists, `--changed` plans a full run and says `selection-not-available`.
 
-A check is an rstest suite of one package: its config is the one the `--config` of the package's scripts names, else its `rstest.config.*`. Where there are two candidates the answer is `refused`; pick one in `toolchain.config.json`: `{"rstest": {".": "path/to/config.mjs"}}` (the key is the package's directory). `lint`, `typecheck`, `posttest` and `test:*` scripts, and a `test` script that does more than call rstest, are listed as `unmanaged`: a `pass` says nothing of them.
+A check is an rstest suite of one package: its config is the one the `--config` of the package's scripts names, else its `rstest.config.*`. Where there are two candidates the answer is `refused`; pick one in `toolchain.config.json`: `{"rstest": {".": "path/to/config.mjs"}}` (the key is the package's directory). `lint`, `typecheck`, `posttest` and `test:*` scripts, and a `test` script that runs no rstest, are listed as `unmanaged`: `check` does not run them as such, and a `pass` says nothing of them.
 
 #### `check`: run it, and know that it ran
 
-`check` runs a package's `pretest` script, then each rstest call of its `test` script with that call's options and variables, once. Where the `test` script calls no rstest by name, it runs the check's config. The result is read from a record the verdict reporter writes, never from what rstest printed, so the config must take its reporters from `defineToolchainConfig`. The record and rstest's own JSON report are under `node_modules/.cache/toolchain/` (the last 20 runs). With `--json`, what the run prints goes to stderr.
+`check` runs each package's `pretest` script (the root's too), then each check's suite once. The suite is the package's own `test` script where that runs rstest, through any scripts it runs by name, with its other steps, variables and options. Otherwise it is `rstest run` of the check's config. A `test` script that watches, or that runs part of the suite (`--changed`, `--related`, `--onlyFailures`, `--shard`, `-t`), is `refused`.
+
+The result is read from a record the verdict reporter writes, never from what rstest printed, so the config must take its reporters from `defineToolchainConfig`, and a `--reporter` option in the script leaves no record. The record and rstest's own JSON report are under `node_modules/.cache/toolchain/` (the last 20 runs). With `--json`, what the run prints goes to stderr.
 
 | Status | Means | Exit |
 | --- | --- | --- |

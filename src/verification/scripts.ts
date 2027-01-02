@@ -24,48 +24,6 @@ export function callsOf(script: string, program: string): string[][] {
   return commandsOf(script).map(programOf).filter(([name]) => name === program).map(([, ...args]) => args);
 }
 
-/** One call of rstest as a script writes it: the variables set before it, and the words after its name and verb. */
-export type Invocation = { env: Record<string, string>; args: string[] };
-
-const ASSIGNMENT = /^([A-Za-z_]\w*)=(.*)$/s;
-/** What is left of `2>&1` once the script is split at `&`, and the other redirections. */
-const REDIRECTION = /^(?:\d*(?:>>?|<).*|\d)$/;
-/** Of these the script runs the suite once; `rstest list` and the like run no test. */
-const NOT_A_RUN = new Set(["list", "init", "merge-reports"]);
-
-function withoutRedirections(args: string[]): string[] {
-  const first = args.findIndex((arg) => /^\d*(?:>|<)/.test(arg));
-  return first < 0 ? args : args.filter((arg, at) => at < first || !(REDIRECTION.test(arg) || /^\d*(?:>>?|<)$/.test(args[at - 1] ?? "")));
-}
-
-const watches = (args: string[]): boolean =>
-  args[0] === "watch" || args.some((arg) => /^(?:--watch|-w)(?:=true)?$/.test(arg));
-
-/**
- * The runs of rstest `script` asks for, each one-shot: a call without a verb is a run. `watches` never ends by itself, and `expands` needs a
- * shell, which `check` does not use.
- */
-export function runsOf(script: string): { runs: Invocation[]; watches: boolean; expands: boolean } {
-  const calls = commandsOf(script).flatMap((words) => {
-    const [name, ...rest] = programOf(words);
-    if (name !== "rstest" || NOT_A_RUN.has(rest[0])) return [];
-    const assigned = words.slice(0, words.length - rest.length - 1).flatMap((word) => {
-      const match = ASSIGNMENT.exec(word);
-      return match ? [[match[1], unquoted(match[2])]] : [];
-    });
-    const args = withoutRedirections(rest);
-    return [{ env: Object.fromEntries(assigned) as Record<string, string>, args }];
-  });
-  return {
-    runs: calls.map(({ env, args }) => ({ env, args: args[0] === "run" ? args.slice(1) : args })),
-    watches: calls.some(({ args }) => watches(args)),
-    expands: calls.some(({ env, args }) => [...args, ...Object.values(env)].some((word) => word.includes("$"))),
-  };
-}
-
-/** Whether the script does more than call rstest, which `check` then does not run. */
-export const doesMoreThanRstest = (script: string): boolean => commandsOf(script).some((words) => programOf(words)[0] !== "rstest" && !/^\d+$/.test(words.join("")));
-
 /** The value of `--config` or `-c` in one call. */
 export function configFlagOf(args: string[]): string | undefined {
   const at = args.findIndex((arg) => arg === "--config" || arg === "-c");
@@ -80,6 +38,33 @@ function ranScript(words: string[], scripts: Record<string, string>): string | u
   const args = rest.filter((word) => !word.startsWith("-"));
   const name = args[0] === "run" || args[0] === "run-script" ? args[1] : args[0];
   return name !== undefined && Object.hasOwn(scripts, name) ? name : undefined;
+}
+
+/**
+ * The commands running the script `name` comes to, those of the scripts it runs by name in place of the call, each as its words. What a
+ * shell makes of the text is the shell's: this is read only to say what a script asks for.
+ */
+export function expandedCommands(name: string, scripts: Record<string, string>, seen = new Set<string>()): string[][] {
+  if (seen.has(name) || !Object.hasOwn(scripts, name)) return [];
+  const below = new Set([...seen, name]);
+  return commandsOf(scripts[name]).flatMap((words) => {
+    const next = ranScript(words, scripts);
+    return next === undefined ? [words] : expandedCommands(next, scripts, below);
+  });
+}
+
+/** Of these rstest runs part of a suite, by what changed, by a shard or by a test's name, so its pass says nothing of the rest. */
+const NARROWS = /^(?:--changed|--related|--findRelatedTests|--onlyFailures|-f|--shard|-t|--testNamePattern)(?:=|$)/;
+const WATCHES = /^(?:watch|(?:--watch|-w)(?:=true)?)$/;
+
+/** What the calls of rstest among `commands` ask for. `rstest list` and the like run no test. */
+export function rstestCallsOf(commands: string[][]): { runs: boolean; watches: boolean; narrows: string | undefined } {
+  const calls = commands.map(programOf).filter(([name, verb]) => name === "rstest" && !["list", "init", "merge-reports"].includes(verb)).map(([, ...args]) => args);
+  return {
+    runs: calls.length > 0,
+    watches: calls.some((args) => args.some((arg) => WATCHES.test(arg))),
+    narrows: calls.flat().find((arg) => NARROWS.test(arg)),
+  };
 }
 
 /** Whether running the script `name` reaches `toolchain check`, through any number of scripts it runs. */
