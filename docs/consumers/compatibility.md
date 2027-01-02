@@ -18,6 +18,9 @@ full path: run it only on repositories you trust. One run of all ten took about 
 
 What each consumer runs, and the differences expected of it, are in `downstream.json`.
 
+`main` then moved to HEY-687, which changes what `dependabot-config --write` does with freezes. `control`, the consumer with freezes, was run again
+on that tree and gave the same results. The other nine were not run again.
+
 ## Results
 
 | Result | Rows | Meaning |
