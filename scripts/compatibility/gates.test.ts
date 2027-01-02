@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { sandboxGitEnv } from "../../src/lib/git-env.ts";
 import { BROKEN, misjudged } from "./candidate.ts";
 import { resultLine, runChecks } from "./checks.ts";
-import { PACKAGE_NAME, importEverySpecifier, installedDir, newConsumer, npmInstall, runOneTest, type Manifest } from "./consumer.ts";
+import { PACKAGE_NAME, importEverySpecifier, installedDir, newConsumer, npmInstall, runOneTest, runPassingAndFailingTest, type Manifest } from "./consumer.ts";
 import { requestedVersion } from "./published.ts";
 import { assertNoAncestorNodeModules, cleanEnv, createSandbox, type Sandbox } from "./sandbox.ts";
 import { checkFiles, differences, listFiles, packCandidate } from "./tarball.ts";
@@ -163,13 +163,13 @@ test("the import check is red for a package that exports nothing", () => {
 });
 
 /** An `rstest` that only prints and exits, so each judgment of the test run can be shown red. */
-function judged(script: string): () => string {
+function judged(script: string, judge = runOneTest): () => string {
   return () => {
     let verdict = "";
     withConsumer((sandbox, consumer) => {
       mkdirSync(join(consumer, "node_modules/.bin"), { recursive: true });
       writeFileSync(join(consumer, "node_modules/.bin/rstest"), `#!/bin/sh\n${script}\n`, { mode: 0o755 });
-      verdict = runOneTest(sandbox, consumer);
+      verdict = judge(sandbox, consumer);
     });
     return verdict;
   };
@@ -182,6 +182,14 @@ test("a test run counts only with status 0, a passing VERDICT line and a run rec
   assert.throws(judged(`mkdir records; ${PASSED}`), /the run record was written/);
   assert.throws(judged(`${PASSED}; exit 1`), /rstest exited 1/);
   assert.throws(judged('echo "VERDICT REFUSED: 0 tests run"'), /no passing VERDICT line/);
+});
+
+test("a failing test counts only with a red status and a failing VERDICT line (HEY-709)", () => {
+  const failing = (ended: string) => judged(`case $PWD in *failing*) ${ended};; *) mkdir records; : > records/one.json; ${PASSED};; esac`, runPassingAndFailingTest);
+  const failed = "VERDICT fail: 1 of 1 test failed in 1 file";
+  assert.equal(failing(`echo "${failed}"; exit 1`)(), `VERDICT pass: 1 test in 1 file; ${failed}`);
+  assert.throws(failing(`echo "${failed}"`), /the failing run exited 0/);
+  assert.throws(failing('echo "VERDICT REFUSED: 0 tests run"; exit 1'), /no failing VERDICT line/);
 });
 
 test("the candidate is built by prepack from the tracked and new files, never from an ignored or a deleted one", () => {

@@ -133,3 +133,26 @@ export function runOneTest(sandbox: Sandbox, consumer: string): string {
   assert.ok(readdirSync(run.records).length > 0, "the run record was written");
   return run.verdict;
 }
+
+const FAILING_TEST = `import { test } from "node:test";\nimport assert from "node:assert/strict";\ntest("a consumer's test fails", () => { assert.equal(1, 2); });\n`;
+
+/** One passing and one failing test: the verdict line must say which it was. */
+export function runPassingAndFailingTest(sandbox: Sandbox, consumer: string): string {
+  const passed = runOneTest(sandbox, consumer);
+  const failed = runRstest(sandbox, consumer, { name: "one-failing-test", files: { "fails.test.mjs": FAILING_TEST } });
+  assert.notEqual(failed.status, 0, `the failing run exited 0:\n${failed.output}`);
+  assert.match(failed.verdict, /^VERDICT fail: 1 of 1 test failed in 1 file/, `no failing VERDICT line:\n${failed.output}`);
+  return `${passed}; ${failed.verdict}`;
+}
+
+/** The 1.x that HEY-709 was filed on. Exact, so that a new release of rstest cannot turn CI red by itself. */
+const RSTEST_1 = "1.0.2";
+
+/** The packed package beside an rstest 1.x, which renamed the statuses a reporter is given. */
+export function runOnRstest1(sandbox: Sandbox, tarball: string): string {
+  const consumer = newConsumer(sandbox, "consumer-rstest-1x");
+  // 1.x is outside the declared peer range, where npm stops with ERESOLVE and pnpm only warns.
+  npmInstall(sandbox, consumer, ["--legacy-peer-deps", tarball, `@rstest/core@${RSTEST_1}`]);
+  assert.equal(readManifest(join(consumer, "node_modules/@rstest/core")).version, RSTEST_1, "the run would not be on rstest 1.x");
+  return `@rstest/core@${RSTEST_1}: ${runPassingAndFailingTest(sandbox, consumer)}`;
+}

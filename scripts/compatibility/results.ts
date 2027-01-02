@@ -3,6 +3,8 @@
  * A red copy of today does not end the comparison for a test run: its failing tests are named in the run record, and one that fails only with the
  * candidate is the candidate's. Where nothing names what failed, a red copy of today can change no result, so the candidate is not run.
  */
+import { readStatus } from "../../src/verdict-reporter.ts";
+
 export type Difference = {
   kind: "migration-difference" | "harness-difference";
   /** A pattern each failed test's message must match, or for a command with no records its output: it explains that failure and no other. */
@@ -44,8 +46,8 @@ const said = ({ errors = [] }: Failing): string => errors.map((error) => error.m
 /** Each failed test as `<file> > <name>`, a file that failed with no failed test of its own (it did not load) as its path, and each unhandled error. */
 function failures(record: RunRecord): [name: string, message: string][] {
   const files = (record.files ?? []).flatMap((file): [string, string][] => {
-    const own = (file.results ?? []).filter((result) => result.status === "fail").map((result): [string, string] => [`${file.testPath} > ${result.fullName}`, said(result)]);
-    const whole = file.status === "fail" && (own.length === 0 || (file.errors ?? []).length > 0);
+    const own = (file.results ?? []).filter((result) => readStatus(result.status) === "fail").map((result): [string, string] => [`${file.testPath} > ${result.fullName}`, said(result)]);
+    const whole = readStatus(file.status) === "fail" && (own.length === 0 || (file.errors ?? []).length > 0);
     return whole ? [[file.testPath, said(file)], ...own] : own;
   });
   return [...files, ...(record.unhandledErrors ?? []).map((error): [string, string] => [`unhandled error: ${error.message}`, error.message ?? ""])];
