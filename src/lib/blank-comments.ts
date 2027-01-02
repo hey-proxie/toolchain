@@ -49,6 +49,10 @@ const endOfString = readerOf(/"[^"\\\n\r]*(?:\\(?:\r\n|[\s\S])[^"\\\n\r]*)*"?|'[
 /** The text of a template literal, up to its closing backtick or its next `${`. */
 const endOfTemplateText = readerOf(/[^`\\$]*(?:(?:\\[\s\S]|\$(?!\{))[^`\\$]*)*/y);
 const endOfRegexLiteral = readerOf(/\/(?:\\.|\[(?:\\.|[^\]\\\n\r])*\]|[^\\/[\n\r])+\/[a-z]*/y);
+/** As far as a regex literal can reach: U+2028 and U+2029 may stand in one, though not behind a `\`. */
+const endOfRegexLine = readerOf(/[^\n\r]*/y);
+/** A `\` and the character it escapes, as a regex literal may hold them. */
+const endOfRegexEscape = readerOf(/\\./y);
 
 /**
  * `parentheses` holds each `(` still open. `notElements` holds each `<` found to start no JSX element: every `<` of an
@@ -79,7 +83,10 @@ type Scan = {
   entriesLeft: number;
   skippedDependent: boolean;
   noCloserFrom: number;
+  regexBodies: RegexBodies | null;
 };
+/** For each index of one line from `from` on: 1 where a regex literal's body read from there reaches its closing `/`. */
+type RegexBodies = Readonly<{ from: number; closes: Uint8Array }>;
 type Comment = [start: number, end: number];
 /** The comments found, in the order of the text. Those of braces that are remembered are one entry, so that no level of nesting copies them again. */
 type Comments = (Comment | Comments)[];
@@ -169,7 +176,7 @@ export function blankComments(text: string, { jsx = false }: Readonly<{ jsx?: bo
 }
 
 function scanAndBlank(text: string, { jsx }: { jsx: boolean }): string {
-  const scan: Scan = { text, comments: [], parentheses: noParentheses(), openElements: 0, notElements: new Set(), runsOut: new Map(), closes: new Map(), entriesLeft: text.length, skippedDependent: false, noCloserFrom: Infinity };
+  const scan: Scan = { text, comments: [], parentheses: noParentheses(), openElements: 0, notElements: new Set(), runsOut: new Map(), closes: new Map(), entriesLeft: text.length, skippedDependent: false, noCloserFrom: Infinity, regexBodies: null };
   const stack: Frame[] = [codeFrame({ from: text.startsWith("#!") ? endOfLine(text, 0) : 0, jsx, lowestDepth: -Infinity })];
   while (stack.length > 0) advance(scan, stack, stack[stack.length - 1]);
   return blankRanges(scan);
@@ -504,7 +511,7 @@ function readSlash(scan: Scan, at: number, previous: string): Step {
   const { text } = scan;
   const commentEnd = endOfComment(scan, at);
   if (commentEnd > at) return { end: record(scan, [at, commentEnd]), previous };
-  const end = mayBeginRegex(text, at, previous) ? endOfRegexLiteral(text, at) : at;
+  const end = mayBeginRegex(text, at, previous) ? endOfRegex(scan, at) : at;
   return end > at ? { end, previous: OPERAND } : { end: at + 1, previous: "/" };
 }
 
@@ -527,6 +534,47 @@ function record(scan: Scan, comment: Comment): number {
   return comment[1];
 }
 
+/**
+ * `endOfRegexLiteral` at the `/` at `at` in `scan`. An attempt that fails may have read to the end of its line, and each later `/` there would do so again (HEY-686): after the first
+ * failure the whole line is worked out once, and an attempt that cannot close is not made. The whole of it: a failed element is read again from further back.
+ */
+function endOfRegex(scan: Scan, at: number): number {
+  const { text, regexBodies } = scan;
+  const known = regexBodies !== null && at >= regexBodies.from && at < regexBodies.from + regexBodies.closes.length;
+  if (known && !regexBodies.closes[at + 1 - regexBodies.from]) return at;
+  const end = endOfRegexLiteral(text, at);
+  if (end === at && !known) scan.regexBodies = regexBodiesFrom(text, startOfRegexLine(text, at));
+  return end;
+}
+
+/** Where the line of `at` begins, as far back as a regex literal at `at` or before it can stand. It reads back no further than that. */
+function startOfRegexLine(text: string, at: number): number {
+  let from = at;
+  while (from > 0 && text[from - 1] !== "\n" && text[from - 1] !== "\r") from--;
+  return from;
+}
+
+/**
+ * The `RegexBodies` of the line of `text` from `from`, worked out from its end backwards, as `endOfRegexLiteral` reads it: each character begins one thing only, so what follows from an
+ * index is what follows from the index after that thing. `inClass` is the same answer for an index inside a `[…]`, at the next index and the one after it.
+ */
+function regexBodiesFrom(text: string, from: number): RegexBodies {
+  const closes = new Uint8Array(endOfRegexLine(text, from) - from);
+  let inClass = 0;
+  let inClassAfter = 0;
+  for (let index = closes.length - 1; index >= 0; index--) {
+    const char = text[from + index];
+    const escapes = char === "\\" && endOfRegexEscape(text, from + index) > from + index;
+    const next = closes[index + 1] ?? 0;
+    const pastEscape = escapes ? (closes[index + 2] ?? 0) : 0;
+    closes[index] = char === "/" ? 1 : char === "\\" ? pastEscape : char === "[" ? inClass : next;
+    const classPastEscape = escapes ? inClassAfter : 0;
+    inClassAfter = inClass;
+    inClass = char === "]" ? next : char === "\\" ? classPastEscape : inClass;
+  }
+  return { from, closes };
+}
+
 /** Whether the `/` at `at` in `text` may open a regex literal after the token `previous`. `</` closes a JSX tag: nothing compares a value with a regex literal. */
 function mayBeginRegex(text: string, at: number, previous: string): boolean {
   return text[at - 1] !== "<" && (!endsAnOperand(previous) || followsABlock(text, at, previous));
@@ -540,7 +588,7 @@ function followsABlock(text: string, at: number, previous: string): boolean {
 /** Whether the `/` at `at` in `text` starts its line: only whitespace is written before it on that line. It reads back over that whitespace and no further, so a long line costs nothing (A11-690). */
 function startsItsLine(text: string, at: number): boolean {
   for (let index = at - 1; index >= 0; index--) {
-    if (text[index] === "\n") return true;
+    if (/[\n\r\u2028\u2029]/.test(text[index])) return true;
     if (!/\s/.test(text[index])) return false;
   }
   return true;
