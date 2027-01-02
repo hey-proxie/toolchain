@@ -65,6 +65,10 @@ import { createPlannedFiles, type PlannedFiles } from "./planned-files.ts";
 import { FULL_REPORT_FLAG, createVerdictReporter } from "./verdict-reporter.ts";
 import { takeRunRecord } from "./verification/run-record.ts";
 
+// HEY-710: a consumer's `tsc` under the shared base (`declaration`) writes the type of the config it exports, and under pnpm it can name that
+// type only through this module (TS2883 without this line).
+export type { RstestConfig } from "@rstest/core";
+
 type Env = Record<string, string | undefined>;
 type RunIdentity = { root: string; env: Env; now: Date; pid: number };
 type Reporters = NonNullable<RstestConfig["reporters"]> & unknown[];
