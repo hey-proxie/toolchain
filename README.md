@@ -169,7 +169,7 @@ Every input has a neutral default; set only what differs.
 
 Everything else (`forks` and isolated, the CI-only build cache, the local worker cap, the `json` run record, the verdict line) is the same everywhere on purpose.
 
-A config that exports the result as it is type-checks under the shared base. One that spreads it into a new object needs a type, or `tsc` stops with TS2883: either `defineConfig({ ...shared, … })` with `defineConfig` from `@rstest/core`, or `const config: RstestConfig = { ...shared, … }` with `import type { RstestConfig } from "@hey-proxie/toolchain/rstest-config"`.
+A config that exports the result as it is type-checks under the shared base. One that exports a spread of it needs a type, or `tsc` stops with TS2883: either `defineConfig({ ...shared, … })` with `defineConfig` from `@rstest/core`, or `const config: RstestConfig = { ...shared, … }` with `import type { RstestConfig } from "@hey-proxie/toolchain/rstest-config"`.
 
 ### The verdict line
 
