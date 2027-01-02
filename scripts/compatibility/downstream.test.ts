@@ -77,6 +77,14 @@ test("the failed tests of run records are named with their messages, and only pa
   });
 });
 
+test("the failed tests of an rstest 1.x report are named, which says failed and not fail (HEY-709)", () => {
+  const report = { files: [
+    { testPath: "a.test.ts", status: "failed", results: [{ fullName: "bad", status: "failed" }, { fullName: "good", status: "passed" }] },
+    { testPath: "b.test.ts", status: "failed", results: [] },
+  ] };
+  assert.deepEqual(failedTests([report]).failed, ["a.test.ts > bad", "b.test.ts"]);
+});
+
 test("the report keeps one row to a line", () => {
   const text = renderReport([{ repository: "example-org/a", commit: "0123456789", today: "1.0.0", supplied: false, rows: [{ check: "c", result: "pass", detail: "x | y\nz" }] }]);
   assert.equal(text.split("\n")[2], "| `example-org/a` | 0123456 | 1.0.0 | c | pass | x \\| y z |");

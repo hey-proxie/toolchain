@@ -34,7 +34,7 @@ pnpm add -D @hey-proxie/toolchain @rstest/core@^0.12.3 typescript@^7 @types/node
 pnpm pkg set type=module
 ```
 
-Keep `@rstest/core` in the range above: a newer one is outside the peer range, and its runs are not read correctly. `@rslib/core` (`^1.0.3`) is a peer for a repository that builds, and `@rstest/coverage-v8` an optional peer for `merge-child-coverage`.
+Keep `@rstest/core` in the range above: it is the one the package declares and `toolchain doctor` checks. `@rslib/core` (`^1.0.3`) is a peer for a repository that builds, and `@rstest/coverage-v8` an optional peer for `merge-child-coverage`.
 
 **2. Extend the TypeScript base.**
 

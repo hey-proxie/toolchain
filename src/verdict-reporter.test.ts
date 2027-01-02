@@ -6,7 +6,11 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { createPlannedFiles, type PlannedFiles } from "./planned-files.ts";
+import { readRunRecords } from "./verification/run-record.ts";
 import { createVerdictReporter, FULL_REPORT_FLAG, verdictLine } from "./verdict-reporter.ts";
 
 const THREE_TESTS = 3;
@@ -201,4 +205,85 @@ test("beside a cut-off file, a file that would not load and an unhandled error a
   const broken = { status: "fail", testPath: "/r/b.test.ts", errors: [{ message: "SyntaxError" }] };
   assert.equal(report({ results: [broken, cut(exited("SIGTERM"))], testResults: [], unhandledErrors: [new Error("x")] }).written,
     "VERDICT fail: 1 of 2 files has no result: c.test.ts, 1 file failed, 1 unhandled error, ended by SIGTERM\n");
+});
+
+/** One run in each vocabulary: 0.12's words, and what 1.x renamed them to. */
+const VOCABULARIES = { "0.12": { pass: "pass", fail: "fail", skip: "skip" }, "1.x": { pass: "passed", fail: "failed", skip: "skipped" } };
+type Words = (typeof VOCABULARIES)["1.x"];
+
+const READ: { name: string; run: (words: Words) => Parameters<typeof verdictLine>[0]; line: string }[] = [
+  { name: "one passing test", line: "VERDICT pass: 1 test in 1 file",
+    run: ({ pass }) => ({ results: [file(pass)], testResults: [{ status: pass }] }) },
+  { name: "one failing test", line: "VERDICT fail: 1 of 1 test failed in 1 file",
+    run: ({ fail }) => ({ results: [file(fail)], testResults: [{ status: fail }] }) },
+  { name: "a file that does not load", line: "VERDICT fail: 0 of 0 tests failed in 1 file, 1 file failed",
+    run: ({ fail }) => ({ results: [file(fail)], testResults: [] }) },
+  { name: "one skipped and one todo", line: "VERDICT REFUSED: 0 tests run (2 skipped)",
+    run: ({ skip }) => ({ results: [file(skip)], testResults: [{ status: skip }, { status: "todo" }] }) },
+  { name: "one of each", line: "VERDICT fail: 1 of 2 tests failed in 3 files",
+    run: ({ pass, fail, skip }) => ({ results: [file(pass), file(fail), file(skip)],
+      testResults: [{ status: pass }, { status: fail }, { status: skip }, { status: "todo" }] }) },
+];
+
+test("each run is read the same in the words of rstest 0.12 and 1.x (HEY-709)", () => {
+  for (const [version, words] of Object.entries(VOCABULARIES)) {
+    for (const { name, run, line } of READ) {
+      assert.equal(verdictLine(run(words)), line, `${version}, ${name}`);
+      assert.deepEqual(report(run(words)), { written: `${line}\n`, exitCode: undefined }, `${version}, ${name}`);
+    }
+  }
+});
+
+/** The record one run leaves. */
+function recordOfRun(run: Parameters<typeof verdictLine>[0]) {
+  const dir = mkdtempSync(join(tmpdir(), "verdict-record-"));
+  try {
+    const record = join(dir, "record.jsonl");
+    createVerdictReporter({ write: () => {}, root: "/r", proc: {}, record }).onTestRunEnd(run);
+    return readRunRecords(record).records[0];
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test("the run record of a 1.x run counts its tests and knows a failed one (HEY-709)", () => {
+  const passing = recordOfRun({ results: [file("passed")], testResults: [{ status: "passed" }] });
+  assert.deepEqual([passing.tests, passing.assertionFailed], [{ passed: 1, failed: 0, skipped: 0, todo: 0 }, false]);
+  const mixed = recordOfRun({ results: [file("failed")],
+    testResults: [{ status: "passed" }, { status: "failed" }, { status: "skipped" }, { status: "todo" }] });
+  assert.deepEqual([mixed.tests, mixed.assertionFailed], [{ passed: 1, failed: 1, skipped: 1, todo: 1 }, true]);
+});
+
+const UNKNOWN_FILE = { results: [file("errored")], testResults: pass(1) };
+const UNKNOWN_TEST = { results: [file("pass")], testResults: [...pass(1), { status: "errored" }] };
+const NOT_KNOWN = "1 result with a status this reporter does not know: errored";
+
+test("a status of a file or of a test that is not known is red and named (HEY-709)", () => {
+  for (const run of [UNKNOWN_FILE, UNKNOWN_TEST]) {
+    const line = `VERDICT fail: 0 of 1 test failed in 1 file, ${NOT_KNOWN}`;
+    assert.deepEqual(report(run), { written: `${line}\n`, exitCode: 1 });
+    assert.equal(report(run, { quietWhenComplete: true }).written, `${line}\n`, "the exit code is not red without a reason");
+    assert.equal(recordOfRun(run).assertionFailed, true);
+  }
+  assert.equal(verdictLine({ results: [file("zz")], testResults: [{ status: "errored" }, { status: "zz" }] }),
+    "VERDICT fail: 0 of 0 tests failed in 1 file, 3 results with a status this reporter does not know: errored, zz");
+});
+
+test("an unknown status is told beside a missing file, and leaves another exit code and a signalled run's line (HEY-709)", () => {
+  assert.equal(verdictLine({ ...UNKNOWN_TEST, missing: ["c.test.ts"] }), `VERDICT fail: 1 of 2 files has no result: c.test.ts, ${NOT_KNOWN}`);
+  assert.equal(verdictLine({ ...UNKNOWN_TEST, signal: "SIGTERM" }), "VERDICT fail: the run was ended by SIGTERM");
+  assert.equal(report(UNKNOWN_TEST, { exitCode: 2 }).exitCode, 2);
+});
+
+test("a file failed by a dead worker alone is no assertion failure, and one with an error of its own is", () => {
+  const diedTest = { status: "fail", testPath: "/r/c.test.ts", errors: [{ message: "Worker exited unexpectedly (code=1, signal=null)" }] };
+  const onFile = (errors: { message: string }[]) =>
+    recordOfRun({ results: [{ status: "fail", testPath: "/r/c.test.ts", errors }], testResults: [diedTest] }).assertionFailed;
+  assert.equal(onFile([]), false);
+  assert.equal(onFile([{ message: "teardown" }]), true);
+});
+
+test("the run record of a 1.x run names the files that failed, which later choices of tests read (HEY-709)", () => {
+  const record = recordOfRun({ results: [{ status: "failed", testPath: "/r/a.test.ts" }, { status: "passed", testPath: "/r/b.test.ts" }], testResults: [] });
+  assert.deepEqual(record.failed, [{ path: "/r/a.test.ts" }]);
 });

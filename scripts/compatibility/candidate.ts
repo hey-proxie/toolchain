@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { binCases, runBins } from "./bins.ts";
 import { runChecks, type Check, type Failure, type Print } from "./checks.ts";
 import {
-  PACKAGE_NAME, assertNoLeak, importEverySpecifier, installedDir, newConsumer, npmInstall, peerSpecs, readManifest, runOneTest, specifiersOf,
+  PACKAGE_NAME, assertNoLeak, importEverySpecifier, installedDir, newConsumer, npmInstall, peerSpecs, readManifest, runOneTest, runOnRstest1, specifiersOf,
   typecheckAsConsumer, type Manifest,
 } from "./consumer.ts";
 import { runExpectedFailures } from "./failures.ts";
@@ -45,13 +45,14 @@ function shippedChecks(installed: Installed): Check[] {
 }
 
 function behaviourChecks(installed: Installed): Check[] {
-  const { sandbox, consumer, manifest, repository } = installed;
+  const { sandbox, consumer, tarball, manifest, repository } = installed;
   const expectedDependabot = readFileSync(join(repository, "scripts/compatibility/expected-dependabot.yml"), "utf8");
   return [
     { name: "isolation", run: () => assertNoLeak(sandbox, consumer, { name: "eslint", repository }) },
     { name: "loaded", run: () => checkLoaded(installed) },
     { name: "config", run: () => checkTsconfigBase(installed) },
     { name: "test run", run: () => runOneTest(sandbox, consumer) },
+    { name: "rstest 1.x", run: () => runOnRstest1(sandbox, tarball.path) },
     { name: "bins", run: () => runBins(sandbox, consumer, { bins: Object.keys(manifest.bin ?? {}), cases: binCases({ expectedDependabot }) }) },
     { name: "expected failures", run: () => runExpectedFailures(sandbox, consumer) },
   ];
