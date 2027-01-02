@@ -40,7 +40,7 @@ Keep `@rstest/core` in the range above: a newer one is outside the peer range, a
 
 ```json
 // tsconfig.json
-{ "extends": "@hey-proxie/toolchain/tsconfig.base.json", "include": ["src/**/*.ts"] }
+{ "extends": "@hey-proxie/toolchain/tsconfig.base.json", "include": ["src/**/*.ts", "rstest.config.ts"] }
 ```
 
 `strict`, NodeNext, `declaration`; `declarationMap` and `sourceMap` off; no `composite`, `outDir` or `rootDir`.
@@ -168,6 +168,8 @@ Every input has a neutral default; set only what differs.
 | `run` | no | `{ env, now, pid }`, injectable so a test can drive the run record |
 
 Everything else (`forks` and isolated, the CI-only build cache, the local worker cap, the `json` run record, the verdict line) is the same everywhere on purpose.
+
+A config that exports the result as it is type-checks under the shared base. One that exports a spread of it needs a type, or `tsc` stops with TS2883: either `defineConfig({ ...shared, … })` with `defineConfig` from `@rstest/core`, or `const config: RstestConfig = { ...shared, … }` with `import type { RstestConfig } from "@hey-proxie/toolchain/rstest-config"`.
 
 ### The verdict line
 
