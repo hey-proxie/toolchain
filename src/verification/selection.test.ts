@@ -5,11 +5,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
-import { mkdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { readVerificationDocument, type VerificationDocument } from "../verification.ts";
 import { sandboxGitEnv } from "../lib/git-env.ts";
+import { runChild } from "./child.ts";
 import { plan } from "./commands.ts";
 import { describeDocument } from "./human.ts";
 import { providersFor } from "./providers.ts";
@@ -413,4 +414,33 @@ test("a package's own rstest is asked where the root has none", () => {
   git(root, "branch", "base");
   change(root, "tool/a.mjs", "export const a = 2;\n");
   assert.deepEqual(would(planned(root)), { files: { "tool/a.test.mjs": "reaches:tool/a.mjs" }, reasons: ["selection-in-shadow"] });
+});
+
+test("a plan with a problem is not skipped: nothing changed does not hide that the tests cannot be listed", () => {
+  const root = workspace({ ...ON, "rstest.config.mjs": 'throw new Error("broken");\n' });
+  const document = planned(root);
+  assert.deepEqual([document.status, document.problems.map(({ code }) => code)], ["infrastructure-error", ["LIST_FAILED"]]);
+});
+
+test("a package that depends on a dependent is a dependent too", () => {
+  const root = workspace({
+    "packages/top/package.json": json({ name: "@w/top", type: "module", dependencies: { "@w/app": "workspace:*" } }),
+    "packages/top/test/top.test.ts": testing("", "assert.ok(true);"),
+  });
+  change(root, "packages/core/src/math.ts");
+  assert.equal(would(planned(root)).files["packages/top/test/top.test.ts"], "depends-on:@w/core");
+});
+
+test("a change known to run everything asks rstest about no file", () => {
+  const asked = 'if (process.argv.includes("--related")) (await import("node:fs")).writeFileSync(join(import.meta.dirname, "node_modules", "asked"), "");';
+  const root = workspace({ "env.mjs": "export const flag = 1;\n", "rstest.config.mjs": config(`import "./env.mjs";\n${asked}`) });
+  change(root, "env.mjs", "export const flag = 2;\n");
+  const ran = checked(root);
+  assert.deepEqual([ran.document.status, ran.document.fallbackReasons], ["pass", ["widens:env.mjs", "selection-in-shadow"]], ran.stderr);
+  assert.equal(existsSync(join(root, "node_modules", "asked")), false);
+});
+
+test("a process given a time limit is ended at it", async () => {
+  const ended = await runChild({ command: process.execPath, args: ["-e", "setTimeout(() => {}, 30_000)"], cwd: PACKAGE, env, stdout: 2, timeout: 500 }, { signal: null });
+  assert.equal(ended.signal, "SIGTERM");
 });
