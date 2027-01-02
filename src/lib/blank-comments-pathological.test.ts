@@ -98,7 +98,7 @@ test(".tsx: 30,000 `(` closed one after another under unclosed elements are read
   assert.equal(blankedInTime(`${code}${comment}`, true, 2000), `${code}${withSpaces(comment)}`);
 });
 
-for (const unclosed of ["[/", "[/${", "\\/>)"]) {
+for (const unclosed of ["[/", "[/${", "\\/>)", "[/\\]"]) {
   test(`\`${unclosed}\` 60,000 times on one line, each \`/\` a regex literal that never closes, is read in linear time (HEY-686)`, () => {
     const code = `${unclosed.repeat(60_000)}\n`;
     const comment = "// end";
